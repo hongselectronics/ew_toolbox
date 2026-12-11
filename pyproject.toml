@@ -4,10 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ew-toolbox"
-version = "0.1.0"
-description = "Electronic warfare calculators and plotting tools"
+version = "0.2.0"
+description = "Electronic warfare calculators and an open radar pulse deinterleaving benchmark"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "matplotlib>=3.7"]
+license = { text = "MIT" }
+authors = [{ name = "Jeremy Hong" }]
+keywords = ["electronic warfare", "ELINT", "ESM", "radar", "deinterleaving", "PRI", "signal processing"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+ew-toolbox = "ew_toolbox.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ew_toolbox*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

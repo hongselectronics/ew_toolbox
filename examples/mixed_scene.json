@@ -1,0 +1,109 @@
+{
+  "emitters": [
+    {
+      "name": "search_constant",
+      "pri_mode": "constant",
+      "pri_s": [
+        0.0012
+      ],
+      "freq_hz": 3100000000.0,
+      "pw_s": 1.5e-06,
+      "amp_db": -20,
+      "jitter_frac": 0.0,
+      "pulses_per_dwell": 32,
+      "freq_agile_hz": 0.0,
+      "scan_period_s": 0.1,
+      "beamwidth_deg": 4.0,
+      "sidelobe_db": -25.0,
+      "start_s": null
+    },
+    {
+      "name": "track_jitter",
+      "pri_mode": "jitter",
+      "pri_s": [
+        0.00025
+      ],
+      "freq_hz": 9400000000.0,
+      "pw_s": 5e-07,
+      "amp_db": -30,
+      "jitter_frac": 0.05,
+      "pulses_per_dwell": 32,
+      "freq_agile_hz": 0.0,
+      "scan_period_s": 0.0,
+      "beamwidth_deg": 3.0,
+      "sidelobe_db": -25.0,
+      "start_s": null
+    },
+    {
+      "name": "stagger_3pos",
+      "pri_mode": "stagger",
+      "pri_s": [
+        0.00041,
+        0.00047,
+        0.00053
+      ],
+      "freq_hz": 5600000000.0,
+      "pw_s": 1e-06,
+      "amp_db": -25,
+      "jitter_frac": 0.0,
+      "pulses_per_dwell": 32,
+      "freq_agile_hz": 0.0,
+      "scan_period_s": 0.0,
+      "beamwidth_deg": 3.0,
+      "sidelobe_db": -25.0,
+      "start_s": null
+    },
+    {
+      "name": "dwell_switch",
+      "pri_mode": "dwell_switch",
+      "pri_s": [
+        0.0007,
+        0.00082
+      ],
+      "freq_hz": 9600000000.0,
+      "pw_s": 2e-06,
+      "amp_db": -35,
+      "jitter_frac": 0.0,
+      "pulses_per_dwell": 24,
+      "freq_agile_hz": 0.0,
+      "scan_period_s": 0.0,
+      "beamwidth_deg": 3.0,
+      "sidelobe_db": -25.0,
+      "start_s": null
+    },
+    {
+      "name": "sliding",
+      "pri_mode": "sliding",
+      "pri_s": [
+        0.0003,
+        0.00042
+      ],
+      "freq_hz": 15200000000.0,
+      "pw_s": 8e-07,
+      "amp_db": -28,
+      "jitter_frac": 0.0,
+      "pulses_per_dwell": 40,
+      "freq_agile_hz": 0.0,
+      "scan_period_s": 0.0,
+      "beamwidth_deg": 3.0,
+      "sidelobe_db": -25.0,
+      "start_s": null
+    }
+  ],
+  "receiver": {
+    "toa_noise_s": 5e-08,
+    "freq_noise_hz": 1000000.0,
+    "pw_noise_frac": 0.02,
+    "amp_noise_db": 1.0,
+    "miss_prob": 0.05,
+    "spurious_rate_hz": 1500,
+    "sensitivity_db": -60.0,
+    "dead_time_s": 2e-07,
+    "band_hz": [
+      2000000000.0,
+      18000000000.0
+    ]
+  },
+  "duration_s": 0.5,
+  "seed": 2026
+}
