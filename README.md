@@ -18,7 +18,7 @@ Open-source electronic warfare analysis tools in Python. There are two parts:
 
 ---
 
-## Why a deinterleaving benchmark?
+## Why a deinterleaving testbed?
 
 An ESM receiver sees one interleaved stream of pulses from every radar in view.
 It records each pulse as a **pulse descriptor word** (PDW): time of arrival,
@@ -26,9 +26,16 @@ frequency, pulse width and amplitude. *Deinterleaving* separates that stream bac
 into individual emitters and estimates each one's pulse repetition interval
 (PRI).
 
-Published deinterleaving work is hard to compare. Most papers test on private
-or ad-hoc synthetic data with different impairment models and different metrics.
-This project provides:
+The Alan Turing Institute's
+[Turing Synthetic Radar Dataset](https://github.com/alan-turing-institute/turing-deinterleaving-challenge)
+(TSRD; Gunn et al., 2026) provides a large fixed benchmark aimed mainly at
+learned methods. This testbed is complementary. It offers controllable
+single-axis difficulty sweeps, so you can see *where* an algorithm breaks, plus
+reference implementations of the classic TOA-based methods. It also extends to
+real radio hardware: a cabled SDR loopback path turns the same scenarios into
+RF and measures PDWs from the captured IQ.
+
+What it includes:
 
 - **A seeded generator** for constant, jittered, staggered, dwell-and-switch and
   sliding PRI emitters. It models receiver impairments: TOA, frequency and PW
@@ -49,6 +56,12 @@ This project provides:
   - PRI estimation error
 - **Difficulty sweeps** over emitter count, missed-pulse probability, PRI jitter
   and spurious-pulse rate. Each produces a CSV and a figure.
+- **An IQ front end**:
+  - baseband waveform synthesis
+  - a pulse detector that measures PDWs from IQ
+  - truth alignment that handles unknown latency and carrier offset
+  - cabled-loopback drivers for USRP B205mini-i / B206mini-i (UHD) and
+    ADALM-Pluto (pyadi-iio)
 
 Method details, design decisions and the current results are in
 [`docs/deinterleaving.md`](docs/deinterleaving.md).
@@ -119,6 +132,21 @@ result = deinterleave(pdws, "sdif", DeinterleaveConfig(presort=True))
 print(score(sc, pdws.label, result))
 ```
 
+## SDR loopback (IQ front end)
+
+The same scenarios can be played through real radios, **cabled TX → ≥30 dB
+attenuator → RX with no antennas**. The captured IQ goes through a pulse
+detector, and the resulting PDWs are deinterleaved and scored:
+
+```bash
+ew-toolbox iq-sim --n-emitters 8 --seed 4 --out-prefix sim          # no hardware: simulated link
+ew-toolbox iq-loopback --tx-device b205mini --i-have-an-attenuator --out-prefix b205_loop
+ew-toolbox iq-loopback --tx-device pluto --rx-device b206mini --i-have-an-attenuator --out-prefix pluto_to_b206
+```
+
+Setup, safety notes, levels and simulated performance are in
+[`docs/iq_loopback.md`](docs/iq_loopback.md).
+
 ## Benchmark results
 
 ![Emitter-count sweep](docs/benchmark/n_emitters.png)
@@ -162,8 +190,15 @@ ew_toolbox/
     metrics.py      ARI, pulse accuracy, emitter recovery, PRI error
     benchmark.py    difficulty sweeps, CSV I/O, summaries
     plots.py        PDW, histogram, PRI-transform and benchmark figures
+  iq/
+    waveform.py     scenario -> baseband IQ, simulated link, cf32 I/O
+    detect.py       IQ -> PDWs (pulse detector)
+    align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
+    pipeline.py     detect -> align -> deinterleave -> score
+    sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
 docs/
   deinterleaving.md   method notes and results
+  iq_loopback.md      SDR loopback setup and IQ front end
   benchmark/          benchmark CSVs and figures
 examples/
   mixed_scene.json
@@ -176,6 +211,7 @@ tests/
 - D. J. Milojević and B. M. Popović, "Improved algorithm for the deinterleaving of radar pulses," *IEE Proc. F*, 139(1), 1992.
 - K. Nishiguchi and M. Kobayashi, "Improved algorithm for estimating pulse repetition intervals," *IEEE Trans. AES*, 36(2), 2000.
 - R. G. Wiley, *ELINT: The Interception and Analysis of Radar Signals*, Artech House, 2006.
+- E. Gunn, A. Hosford, R. Jones, L. Zeitler, I. Groves and V. Nockles, "The Turing Synthetic Radar Dataset: A dataset for pulse deinterleaving," arXiv:2602.03856, 2026.
 
 ## License
 

@@ -49,7 +49,57 @@ def build_parser() -> argparse.ArgumentParser:
     hop.add_argument("--hop-set-bw-hz", type=float, required=True)
 
     _add_deinterleave_commands(sub)
+    _add_iq_commands(sub)
     return parser
+
+
+def _add_iq_scenario_args(p) -> None:
+    p.add_argument("--scenario", help="Scenario JSON with IF offsets (overrides the random options)")
+    p.add_argument("--n-emitters", type=int, default=6)
+    p.add_argument("--modes", default="constant,jitter,stagger")
+    p.add_argument("--duration-s", type=float, default=0.1, help="Waveform period (played cyclically)")
+    p.add_argument("--fs", type=float, default=20e6, help="Sample rate (Hz)")
+    p.add_argument("--seed", type=int, default=0)
+
+
+def _add_iq_commands(sub) -> None:
+    from .deinterleave.algorithms import METHODS
+    from .iq.sdr import DEVICE_KINDS
+
+    sim = sub.add_parser("iq-sim", help="Synthesize IQ, pass it through a simulated radio link, detect, deinterleave, score")
+    _add_iq_scenario_args(sim)
+    sim.add_argument("--snr-db", type=float, default=45.0, help="Noise relative to a full-scale tone")
+    sim.add_argument("--cfo-hz", type=float, default=2.5e3)
+    sim.add_argument("--method", choices=METHODS, default="sdif")
+    sim.add_argument("--out-prefix", help="Save capture (.cf32), metadata (.json), PDWs (.csv) and a plot (.png)")
+
+    lb = sub.add_parser("iq-loopback", help="Cabled SDR loopback: play a generic scenario and capture it (30+ dB attenuator!)")
+    _add_iq_scenario_args(lb)
+    lb.add_argument("--tx-device", choices=DEVICE_KINDS, required=True)
+    lb.add_argument("--rx-device", choices=DEVICE_KINDS, help="Default: same radio as --tx-device")
+    lb.add_argument("--tx-uhd-args", help='UHD device args for the TX radio, e.g. "serial=3456ABC"')
+    lb.add_argument("--rx-uhd-args", help="UHD device args for the RX radio")
+    lb.add_argument("--tx-pluto-uri", default="ip:192.168.2.1")
+    lb.add_argument("--rx-pluto-uri", help="Default: same as --tx-pluto-uri")
+    lb.add_argument("--fc", type=float, default=2.45e9, help="Centre frequency (Hz); default 2.45 GHz")
+    lb.add_argument("--tx-gain", type=float, help="UHD: gain dB (default 50). Pluto: attenuation <= 0 dB (default -30)")
+    lb.add_argument("--rx-gain", type=float, help="Receive gain dB (default 30)")
+    lb.add_argument("--rx-antenna", default="RX2", help="UHD receive port (default RX2)")
+    lb.add_argument("--tx-antenna", default="TX/RX", help="UHD transmit port (default TX/RX)")
+    lb.add_argument("--method", choices=METHODS, default="sdif")
+    lb.add_argument("--out-prefix", default="loopback")
+    lb.add_argument("--i-have-an-attenuator", action="store_true",
+                    help="Confirm TX is cabled to RX through >= 30 dB of attenuation with no antenna attached")
+
+    pr = sub.add_parser("iq-process", help="Re-run detection/deinterleaving on a saved capture (.cf32 + .json)")
+    pr.add_argument("--capture", required=True)
+    pr.add_argument("--meta", required=True)
+    pr.add_argument("--method", choices=METHODS, default="sdif")
+    pr.add_argument("--threshold-db", type=float, default=10.0)
+
+    wf = sub.add_parser("iq-waveform", help="Write a scenario's baseband waveform (.cf32) + truth for other tools")
+    _add_iq_scenario_args(wf)
+    wf.add_argument("--out-prefix", default="waveform")
 
 
 def _add_deinterleave_commands(sub) -> None:
@@ -164,6 +214,124 @@ def main() -> None:
 
     elif args.cmd in ("pdw-sim", "deinterleave", "benchmark", "plot-pdw"):
         _run_deinterleave_command(args)
+
+    elif args.cmd in ("iq-sim", "iq-loopback", "iq-process", "iq-waveform"):
+        _run_iq_command(args)
+
+
+def _iq_wave(args):
+    from .deinterleave import Scenario
+    from .iq import random_iq_scenario, synthesize
+
+    if args.scenario:
+        sc = Scenario.from_json(args.scenario)
+    else:
+        sc = random_iq_scenario(args.n_emitters, fs=args.fs, duration_s=args.duration_s,
+                                seed=args.seed, modes=tuple(args.modes.split(",")))
+    return synthesize(sc, args.fs)
+
+
+def _save_run(prefix: str, wave, rx, meta: dict, result=None) -> None:
+    import json
+
+    from .iq import save_cf32
+
+    save_cf32(f"{prefix}.cf32", rx)
+    meta = {**meta, "fs": wave.fs, "period_s": wave.period_s, "n_samples": int(rx.size),
+            "format": "cf32_le (interleaved float32 I/Q)", "scenario": wave.scenario.to_dict()}
+    with open(f"{prefix}.json", "w") as fh:
+        json.dump(meta, fh, indent=2)
+    saved = [f"{prefix}.cf32", f"{prefix}.json"]
+    if result is not None:
+        from .deinterleave import PDWs
+        from .deinterleave.plots import plot_pdws
+
+        p = result.pdws
+        PDWs(p.toa, p.freq, p.pw, p.amp, result.deinterleave.labels).to_csv(f"{prefix}_pdws.csv")
+        fig = plot_pdws(p, result.deinterleave.labels, f"{meta.get('source', 'capture')} — {result.method} + presort",
+                        freq_scale=1e6, freq_label="IF offset (MHz)")
+        fig.savefig(f"{prefix}.png", dpi=140)
+        saved += [f"{prefix}_pdws.csv", f"{prefix}.png"]
+    print("Saved " + ", ".join(saved))
+
+
+def _print_scenario(wave) -> None:
+    print(f"Waveform: {len(wave.scenario.emitters)} emitters, {len(wave.truth)} pulses, "
+          f"{wave.period_s * 1e3:.0f} ms at {wave.fs / 1e6:g} MS/s ({wave.iq.size:,} samples)")
+    for e in wave.scenario.emitters:
+        pri = ", ".join(f"{p * 1e6:.1f}" for p in e.pri_s)
+        print(f"  {e.name}: {e.pri_mode:<9} PRI [{pri}] us  IF {e.freq_hz / 1e6:+6.2f} MHz  PW {e.pw_s * 1e6:.2f} us")
+
+
+def _run_iq_command(args) -> None:
+    import json
+
+    from .iq import format_report, load_cf32, run_pipeline, synthesize
+    from .iq.detect import DetectorConfig
+
+    if args.cmd == "iq-sim":
+        from .iq import simulate_channel
+
+        wave = _iq_wave(args)
+        _print_scenario(wave)
+        rx = simulate_channel(wave.iq, wave.fs, int(1.3 * wave.iq.size), snr_db=args.snr_db,
+                              delay_s=0.0137, cfo_hz=args.cfo_hz, gain_db=-6, seed=args.seed)
+        r = run_pipeline(wave, rx, wave.fs, args.method)
+        print(format_report(r))
+        if args.out_prefix:
+            _save_run(args.out_prefix, wave, rx, {"source": "simulated link", "snr_db": args.snr_db}, r)
+
+    elif args.cmd == "iq-waveform":
+        from .iq import save_cf32
+
+        wave = _iq_wave(args)
+        _print_scenario(wave)
+        save_cf32(f"{args.out_prefix}.cf32", wave.iq)
+        wave.truth.to_csv(f"{args.out_prefix}_truth.csv")
+        wave.scenario.to_json(f"{args.out_prefix}_scenario.json")
+        print(f"Saved {args.out_prefix}.cf32, {args.out_prefix}_truth.csv, {args.out_prefix}_scenario.json "
+              f"(peak 0.7 full scale; truth freq = IF offset in Hz)")
+
+    elif args.cmd == "iq-loopback":
+        from .iq.sdr import RadioSettings, loopback, open_radio
+
+        if not args.i_have_an_attenuator and "sim" not in (args.tx_device, args.rx_device or args.tx_device):
+            raise SystemExit(
+                "Refusing to transmit. Cable TX to RX through at least 30 dB of attenuation with no antenna "
+                "attached, then re-run with --i-have-an-attenuator.")
+        wave = _iq_wave(args)
+        _print_scenario(wave)
+        rx_kind = args.rx_device or args.tx_device
+        same = rx_kind == args.tx_device and (args.rx_uhd_args or args.tx_uhd_args) == args.tx_uhd_args \
+            and (args.rx_pluto_uri or args.tx_pluto_uri) == args.tx_pluto_uri
+        tx = open_radio(args.tx_device, args.tx_uhd_args, args.tx_pluto_uri, args.tx_antenna, args.rx_antenna)
+        rxr = tx if same else open_radio(rx_kind, args.rx_uhd_args, args.rx_pluto_uri or args.tx_pluto_uri,
+                                         args.tx_antenna, args.rx_antenna)
+        print(f"TX: {tx.describe()}   RX: {rxr.describe()}   fc {args.fc / 1e9:.4f} GHz")
+        settings = RadioSettings(fs=args.fs, fc=args.fc, tx_gain_db=args.tx_gain, rx_gain_db=args.rx_gain)
+        try:
+            rx = loopback(tx, rxr, wave.iq, settings)
+        finally:
+            tx.close()
+            if rxr is not tx:
+                rxr.close()
+        if getattr(rxr, "rx_overflows", 0):
+            print(f"WARNING: {rxr.rx_overflows} receive overflows (samples dropped) - lower --fs or use USB 3.")
+        r = run_pipeline(wave, rx, wave.fs, args.method)
+        print(format_report(r))
+        _save_run(args.out_prefix, wave, rx, {
+            "source": f"loopback {tx.describe()} -> {rxr.describe()}", "fc_hz": args.fc,
+            "tx_gain_db": args.tx_gain, "rx_gain_db": args.rx_gain}, r)
+
+    elif args.cmd == "iq-process":
+        from .deinterleave import Scenario
+
+        with open(args.meta) as fh:
+            meta = json.load(fh)
+        wave = synthesize(Scenario.from_dict(meta["scenario"]), meta["fs"])
+        rx = load_cf32(args.capture)
+        r = run_pipeline(wave, rx, wave.fs, args.method, detector=DetectorConfig(threshold_db=args.threshold_db))
+        print(format_report(r))
 
 
 def _run_deinterleave_command(args) -> None:

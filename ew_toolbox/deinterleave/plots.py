@@ -24,19 +24,24 @@ _METRIC_LABEL = {
 }
 
 
+# tab10 without its grey (index 7), which would look like "unassigned"
+_CLUSTER_COLORS = [plt.get_cmap("tab10")(i) for i in (0, 1, 2, 3, 4, 5, 6, 8, 9)]
+
+
 def _label_colors(labels: np.ndarray):
-    cmap = plt.get_cmap("tab10")
-    return [cmap(int(l) % 10) if l >= 0 else (0.6, 0.6, 0.6, 0.5) for l in labels]
+    k = len(_CLUSTER_COLORS)
+    return [_CLUSTER_COLORS[int(l) % k] if l >= 0 else (0.6, 0.6, 0.6, 0.5) for l in labels]
 
 
-def plot_pdws(pdws: PDWs, labels: np.ndarray | None = None, title: str = "PDW stream"):
+def plot_pdws(pdws: PDWs, labels: np.ndarray | None = None, title: str = "PDW stream",
+              freq_scale: float = 1e9, freq_label: str = "Frequency (GHz)"):
     """Three panels: frequency vs TOA, PW vs TOA, and successive delta-TOA vs TOA."""
     lab = pdws.label if labels is None else labels
     col = _label_colors(lab)
     fig, ax = plt.subplots(3, 1, figsize=(9, 8), sharex=True, constrained_layout=True)
     t_ms = pdws.toa * 1e3
-    ax[0].scatter(t_ms, pdws.freq / 1e9, c=col, s=6)
-    ax[0].set_ylabel("Frequency (GHz)")
+    ax[0].scatter(t_ms, pdws.freq / freq_scale, c=col, s=6)
+    ax[0].set_ylabel(freq_label)
     ax[1].scatter(t_ms, pdws.pw * 1e6, c=col, s=6)
     ax[1].set_ylabel("Pulse width (µs)")
     ax[1].set_yscale("log")

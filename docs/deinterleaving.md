@@ -67,12 +67,13 @@ ran at the same time, the merged train is reported as a stagger.
 | CDIF | cumulative difference histogram over levels 1…c. A level-1 candidate is confirmed only if the histogram at 2× its PRI also exceeds the threshold | Mardia 1989 |
 | SDIF | level-c difference histogram alone, with threshold x(E − c)·e^(−τ/kN); smallest PRI first | Milojević & Popović 1992 |
 | PRI transform | magnitude of Σ exp(2πi·tₙ/(tₙ − tₘ)) over pulse pairs, which cancels sub-harmonics; three-part threshold (α·C, β·T/τ, γ·noise) | Nishiguchi & Kobayashi 2000 |
-| presort (optional) | gap clustering on frequency (15 MHz) then on log PW (25 %), before any of the above | standard ESM practice |
+| presort (optional) | gap clustering on frequency (15 MHz) then on log PW (25 %), before any of the above. A `density` mode splits at sparse histogram bins instead, so a few overlap-corrupted pulses can't bridge two emitters; the IQ pipeline uses it | standard ESM practice |
 
 ### 3.1 Departures from the published algorithms
 
 These were added because the plain implementations failed in specific, repeatable
-ways on the generator's scenes. Each one has a regression test.
+ways on the generator's scenes or on the IQ loopback path. Each one has a
+regression test.
 
 1. **Integrated histograms.** Each histogram value is the count within ±3 % of
    that PRI rather than in one fine bin. Without this, a jittered PRI spreads
@@ -98,7 +99,20 @@ ways on the generator's scenes. Each one has a regression test.
    multiple of the true PRI, sequence search returns n interleaved sub-trains.
    When the merged positions are evenly spaced with random residuals, the
    result is reported as one periodic train at frame/n.
-6. **Segmented PRI transform** (`prit_segment_s = 0.02`). Over a 0.1–0.2 s
+6. **Step-pattern test for gappy trains.** A chain with missed pulses
+   (coverage ≤ 90 %) is accepted only if its "single-step or not" sequence
+   shows no autocorrelation (lags 1–3, limit max(0.5, 2.5/√n)), and only if it
+   has at least 8 steps so the test means something. Following a stagger at
+   one of its sub-intervals can produce chains that alternate 1- and 2-step
+   gaps (302 µs, then 354 + 252 = 2 × 302 µs). Real missed pulses don't repeat
+   like that.
+7. **Harmonic merge.** Concurrent trains with the same RF/PW signature whose
+   PRIs are 2–4× each other are merged into one emitter. Some 4-position
+   staggers have nearly equal pairwise sums (101.7 + 130.6 ≈ 144.8 + 87.1 ≈
+   232 µs), so half their pulses form a genuinely periodic train at frame/2.
+   The merged train keeps the frame if the longer train is a stagger,
+   otherwise the shorter PRI.
+8. **Segmented PRI transform** (`prit_segment_s = 0.02`). Over a 0.1–0.2 s
    record, tₙ/τ reaches thousands of cycles, so ordinary 50 ns TOA noise
    scrambles the phase of high-PRF trains. The phase reference restarts every
    20 ms, and segment magnitudes are summed non-coherently. Set
@@ -150,7 +164,7 @@ rerun reproduces the CSVs exactly. Reproduce with:
 ew-toolbox benchmark --trials 10 --out-dir docs/benchmark
 ```
 
-The full run takes about 10 minutes on one CPU core.
+The full run takes 10–15 minutes on one CPU core.
 
 ### 5.1 Results
 
@@ -163,43 +177,43 @@ The full run takes about 10 minutes on one CPU core.
 
 | | 1 emitter | 4 | 10 | 30 % missed | 10 k spurious/s |
 |---|---|---|---|---|---|
-| CDIF | 1.00 | 0.75 | 0.01 | 0.48 | 0.03 |
-| SDIF | 1.00 | 0.70 | 0.02 | 0.48 | 0.13 |
-| PRI transform | 0.70 | 0.55 | 0.06 | 0.13 | 0.10 |
-| CDIF + presort | 1.00 | 1.00 | 0.96 | 0.95 | 1.00 |
-| SDIF + presort | 1.00 | 1.00 | 0.97 | 0.95 | 1.00 |
-| PRI transform + presort | 0.70 | 0.80 | 0.63 | 0.55 | 0.60 |
+| CDIF | 1.00 | 0.68 | 0.01 | 0.50 | 0.03 |
+| SDIF | 1.00 | 0.70 | 0.02 | 0.45 | 0.13 |
+| PRI transform | 0.70 | 0.58 | 0.06 | 0.13 | 0.10 |
+| CDIF + presort | 1.00 | 1.00 | 0.98 | 0.98 | 1.00 |
+| SDIF + presort | 1.00 | 1.00 | 0.99 | 0.98 | 1.00 |
+| PRI transform + presort | 0.70 | 0.80 | 0.63 | 0.58 | 0.58 |
 
 ### 5.2 Observations
 
 1. **Presorting matters more than the choice of TOA algorithm.** Without
    presort, every method degrades steeply past about four emitters: recovery
-   falls to 5–17 % at six, with 7–20 false clusters per scene. With presort,
-   CDIF and SDIF stay at ≥ 96 % recovery and ≥ 95 % pulse accuracy up to ten
+   falls to 5–15 % at six, with 7–18 false clusters per scene. With presort,
+   CDIF and SDIF stay at ≥ 98 % recovery and ≥ 96 % pulse accuracy up to ten
    emitters, with under one false cluster per scene.
 2. **Spurious pulses are absorbed by presorting.** Spurious pulses scattered
-   across 2–18 GHz rarely share a frequency/PW cell with a real emitter.
-   Without presort, CDIF builds up to 44 false clusters per scene at
-   10 000 spurious pulses/s.
-3. **Missed pulses are handled gracefully.** With presort, recovery is 95 % at
-   a 30 % miss rate. Pulse accuracy falls from 1.00 to 0.91, and PRI error
+   across 2–18 GHz rarely share a frequency/PW cell with a real emitter: with
+   presort there are no false clusters even at 10 000 spurious pulses/s.
+   Without presort, CDIF builds up to 42 false clusters per scene.
+3. **Missed pulses are handled gracefully.** With presort, recovery is 98 % at
+   a 30 % miss rate. Pulse accuracy falls from 1.00 to 0.95, and PRI error
    stays below 0.1 %.
 4. **The jitter cliff comes from the tolerance setting, not the method.**
-   Recovery is flat up to ±5 % jitter and drops sharply at ±8 %, just beyond
-   the ±7 % top step of the tolerance ladder. Widening the ladder extends the
-   range, at the cost of more false trains in dense scenes.
+   Recovery is flat up to ±5 % jitter, then falls to 83 % at ±8 % and 55 % at
+   ±12 %, past the ±7 % top step of the tolerance ladder. Widening the ladder
+   extends the range, at the cost of more false trains in dense scenes.
 5. **The PRI transform has a structural blind spot for staggers.** Each stagger
    position has its own phase, so the positions partly cancel at the frame
    period, and roughly 30 % of baseline emitters (the staggered ones) are
    never found. On constant and jittered emitters with presort it matches
    CDIF/SDIF (1.00 recovery up to ±5 % jitter) and is the fastest method
-   (≤ 0.05 s per scene).
+   (≤ 0.3 s per scene).
 6. **CDIF vs SDIF.** With presort they are nearly identical everywhere. Without
    presort, CDIF's cumulative histogram builds more false clusters in dense
-   scenes (45 against 19 at ten emitters) and runs about 10× slower (8 s
-   against 0.8 s).
-7. **Runtime.** With presort, every method finishes a 10-emitter, 0.1 s scene
-   in under 0.4 s in pure Python/NumPy.
+   scenes (44 against 18 at ten emitters) and runs about 10× slower (10 s
+   against 1 s).
+7. **Runtime.** With presort, a 10-emitter, 0.1 s scene takes under 0.8 s with
+   SDIF and under 2 s with CDIF, in pure Python/NumPy.
 
 ### 5.3 Limitations and next steps
 
@@ -213,9 +227,12 @@ The full run takes about 10 minutes on one CPU core.
 - **Agile and overlapping emitters.** Frequency-agile emitters defeat
   frequency presorting, and two emitters inside one presort cell must be
   separated on TOA alone. Both deserve their own sweeps.
+- **IQ path.** PDWs can now come from waveforms instead of directly from the
+  model: synthesized IQ, a simulated link or a cabled SDR loopback, then a
+  pulse detector. See [`iq_loopback.md`](iq_loopback.md). Its detector is a
+  single wideband channel, so overlapping pulses merge; a channelized
+  detector is the next step there.
 - **Planned additions:**
-  - an IQ-level pulse simulator with a detector, so PDWs come from waveforms
-    rather than directly from the model
   - the improved PRI transform with time-origin shifts for jitter
   - learned deinterleavers (clustering, sequence models) scored on the same
     harness

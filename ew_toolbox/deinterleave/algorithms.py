@@ -62,6 +62,11 @@ class DeinterleaveConfig:
     presort: bool = False
     presort_freq_gap_hz: float = 15e6
     presort_pw_gap_frac: float = 0.25
+    # "gap": split where consecutive sorted values differ by > gap.
+    # "density": split at gap-wide histogram bins holding <= presort_outlier_frac
+    # of the pulses, so a few overlap-corrupted pulses cannot bridge two emitters.
+    presort_mode: str = "gap"
+    presort_outlier_frac: float = 0.01
 
 
 @dataclass
@@ -107,10 +112,29 @@ def deinterleave(pdws: PDWs, method: str = "sdif", config: DeinterleaveConfig | 
 
 def presort(pdws: PDWs, cfg: DeinterleaveConfig) -> list[np.ndarray]:
     """Gap-based clustering on frequency, then on log pulse width."""
+    split = _gap_split if cfg.presort_mode == "gap" else (
+        lambda v, i, g: _density_split(v, i, g, cfg.presort_outlier_frac))
     groups = []
-    for fg in _gap_split(pdws.freq, np.arange(len(pdws)), cfg.presort_freq_gap_hz):
-        groups.extend(_gap_split(np.log(np.maximum(pdws.pw, 1e-12)), fg, np.log1p(cfg.presort_pw_gap_frac)))
+    for fg in split(pdws.freq, np.arange(len(pdws)), cfg.presort_freq_gap_hz):
+        groups.extend(split(np.log(np.maximum(pdws.pw, 1e-12)), fg, np.log1p(cfg.presort_pw_gap_frac)))
     return groups
+
+
+def _density_split(values: np.ndarray, idx: np.ndarray, width: float, outlier_frac: float) -> list[np.ndarray]:
+    """Split at sparse histogram bins; pulses inside sparse bins form their own groups."""
+    if idx.size == 0:
+        return []
+    v = values[idx]
+    lo = v.min()
+    b = ((v - lo) / width).astype(int)
+    counts = np.bincount(b)
+    sparse = counts <= max(1, outlier_frac * idx.size)
+    # label runs of dense bins; each sparse bin is its own (small) group
+    run_id = np.cumsum(np.concatenate([[1], (sparse[1:] | sparse[:-1]).astype(int)]))
+    gid = run_id[b]
+    order = np.argsort(gid, kind="stable")
+    breaks = np.nonzero(np.diff(gid[order]))[0] + 1
+    return np.split(idx[order], breaks)
 
 
 def _gap_split(values: np.ndarray, idx: np.ndarray, gap: float) -> list[np.ndarray]:
@@ -343,7 +367,8 @@ def sequence_search(toa: np.ndarray, pri: float, cfg: DeinterleaveConfig, tol_re
             continue
         span = toa[chain[-1]] - toa[chain[0]]
         expected = round(span / pri) + 1
-        if len(chain) / expected >= cfg.min_coverage:
+        cov = len(chain) / expected
+        if cov >= cfg.min_coverage and (cov > 0.9 or _steps_random(toa[chain], pri)):
             idx = np.asarray(chain)
             used[idx] = True
             trains.append(idx)
@@ -369,6 +394,31 @@ def _extract(toa: np.ndarray, remaining: np.ndarray, pri: float, cfg: Deinterlea
         if n > 1.15 * best_n:
             best, best_n = chains, n
     return [Train(remaining[c], _estimate_pri(toa[c], pri)) for c in best]
+
+
+def _steps_random(toa: np.ndarray, pri: float, max_lag: int = 3) -> bool:
+    """Reject trains whose missed-pulse pattern repeats.
+
+    Following a stagger at one of its sub-intervals can produce chains that
+    alternate 1-step and 2-step gaps (e.g. 302 us, then 354+252 = 2x302 us).
+    Real missed pulses are random. The test uses the indicator "this gap is a
+    single PRI step", which is robust to occasional genuine misses, and a
+    threshold that scales with chain length (max(0.5, 2.5/sqrt(n))) so short
+    random chains are not rejected by chance.
+    """
+    s = (np.round(np.diff(toa) / pri) <= 1).astype(float)
+    n = s.size
+    if s.std() == 0:
+        return True
+    if n < 8:
+        return False  # too short to tell a gappy train from a stagger artefact
+    r = s - s.mean()
+    var = float(np.dot(r, r))
+    limit = max(0.5, 2.5 / np.sqrt(n))
+    for lag in range(1, max_lag + 1):
+        if abs(float(np.dot(r[lag:], r[:-lag]))) / var > limit:
+            return False
+    return True
 
 
 def _residuals_random(toa: np.ndarray, pri: float, max_lag: int = 4, limit: float = 0.6,
@@ -444,9 +494,60 @@ def _merge_trains(pdws: PDWs, trains: list[Train], cfg: DeinterleaveConfig) -> l
                 break
         else:
             merged.append(Train(tr.indices.copy(), tr.pri_s))
+    merged = _merge_harmonic(pdws, merged, cfg)
     for m in merged:
         _collapse_uniform_stagger(pdws.toa, m, cfg)
     return merged
+
+
+def _merge_harmonic(pdws: PDWs, trains: list[Train], cfg: DeinterleaveConfig) -> list[Train]:
+    """Merge concurrent same-signature trains whose PRIs are integer multiples.
+
+    Two cases produce them from one emitter:
+
+    * a stagger whose pairwise sub-interval sums are (nearly) equal - e.g.
+      101.7+130.6 ~ 144.8+87.1 ~ 232 us - so half its pulses form a genuinely
+      periodic train at frame/2 while the rest are found at the frame;
+    * a periodic emitter partly extracted at 2x its PRI.
+
+    The merged train keeps the larger PRI when that train is a stagger (its
+    frame), otherwise the smaller one.
+    """
+    out = sorted(trains, key=lambda t: t.pri_s)
+    changed = True
+    while changed:
+        changed = False
+        for i, a in enumerate(out):
+            for j in range(i + 1, len(out)):
+                b = out[j]
+                k = round(b.pri_s / a.pri_s)
+                if k < 2 or k > 4 or abs(b.pri_s - k * a.pri_s) > _tol(b.pri_s, cfg, cfg.tol_ladder_rel[1]):
+                    continue
+                if not (_same_signature(pdws, a, b, cfg) and _concurrent(pdws.toa, a, b)):
+                    continue
+                keep_b = b.kind == "stagger"
+                a.indices = np.sort(np.concatenate([a.indices, b.indices]))
+                a.pri_s = b.pri_s if keep_b else a.pri_s
+                a.kind = "stagger" if keep_b else a.kind
+                a.n_positions = b.n_positions + 1 if keep_b else a.n_positions
+                del out[j]
+                changed = True
+                break
+            if changed:
+                break
+    return out
+
+
+def _same_signature(pdws: PDWs, a: Train, b: Train, cfg: DeinterleaveConfig) -> bool:
+    fa, fb = np.median(pdws.freq[a.indices]), np.median(pdws.freq[b.indices])
+    wa, wb = np.median(pdws.pw[a.indices]), np.median(pdws.pw[b.indices])
+    return abs(fa - fb) <= cfg.presort_freq_gap_hz * 4 and abs(np.log(wa / wb)) <= np.log1p(cfg.presort_pw_gap_frac)
+
+
+def _concurrent(toa: np.ndarray, a: Train, b: Train) -> bool:
+    a0, a1 = toa[a.indices].min(), toa[a.indices].max()
+    b0, b1 = toa[b.indices].min(), toa[b.indices].max()
+    return min(a1, b1) - max(a0, b0) > 0.5 * min(a1 - a0, b1 - b0)
 
 
 def _collapse_uniform_stagger(toa_all: np.ndarray, tr: Train, cfg: DeinterleaveConfig) -> None:
