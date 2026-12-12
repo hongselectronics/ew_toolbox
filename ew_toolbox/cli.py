@@ -69,6 +69,9 @@ def _add_hf_commands(sub) -> None:
     _add_iono_args(r)
     r.add_argument("--freq", type=float, default=14.0, help="MHz")
     r.add_argument("--max-range-km", type=float, default=3500.0)
+    r.add_argument("--target-range-km", type=float, help="Draw an aircraft at this ground range and show if it is illuminated")
+    r.add_argument("--target-alt-km", type=float, default=10.0)
+    r.add_argument("--target-window-km", type=float, default=50.0, help="Range cell half-width for illumination")
     r.add_argument("--out", default="hf_rays.png")
 
     sw = sub.add_parser("hf-sweep", help="Animated GIF: ray fan as frequency sweeps up")
@@ -76,6 +79,9 @@ def _add_hf_commands(sub) -> None:
     sw.add_argument("--fmin", type=float, default=3.0)
     sw.add_argument("--fmax", type=float, default=30.0)
     sw.add_argument("--fstep", type=float, default=0.75)
+    sw.add_argument("--target-range-km", type=float, help="Add an aircraft target at this ground range")
+    sw.add_argument("--target-alt-km", type=float, default=10.0)
+    sw.add_argument("--target-window-km", type=float, default=50.0, help="Range cell half-width for illumination")
     sw.add_argument("--out", default="hf_sweep.gif")
 
     io = sub.add_parser("hf-ionogram", help="Synthetic vertical and/or oblique ionogram (PNG)")
@@ -323,19 +329,34 @@ def _run_hf_command(args) -> None:
         return
 
     from .hf import plots as P
-    from .hf.raytrace import muf_vs_range, skip_distances
+    from .hf.raytrace import muf_vs_range, skip_distances, trace_fan
 
     iono = _ionosphere_from_args(args)
     if args.cmd == "hf-rays":
-        P.plot_ray_fan(iono, args.freq, max_range_km=args.max_range_km).savefig(args.out, dpi=140)
+        P.plot_ray_fan(iono, args.freq, max_range_km=args.max_range_km, target_range_km=args.target_range_km,
+                       target_alt_km=args.target_alt_km, target_window_km=args.target_window_km).savefig(args.out, dpi=140)
         sk = skip_distances(iono, [args.freq], step_km=0.5)[0]
         msg = "below the peak plasma frequency: no skip zone" if sk == 0 else (
             "all rays escape" if not np.isfinite(sk) else f"skip distance {sk:,.0f} km")
         print(f"{args.freq:g} MHz: {msg}. Saved {args.out}")
     elif args.cmd == "hf-sweep":
         freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
-        P.animate_frequency_sweep(iono, args.out, freqs)
+        P.animate_frequency_sweep(iono, args.out, freqs, target_range_km=args.target_range_km,
+                                  target_alt_km=args.target_alt_km, target_window_km=args.target_window_km)
         print(f"Saved {args.out} ({freqs.size} frames)")
+        if args.target_range_km:
+            from .hf.raytrace import target_hits as _th
+
+            lit = []
+            for f in freqs:
+                ff = trace_fan(iono, float(f), np.arange(1.0, 70.0, 0.25), record_paths=True)
+                if _th(ff, args.target_range_km, args.target_alt_km, args.target_window_km)[0].any():
+                    lit.append(f)
+            if lit:
+                print(f"Target at {args.target_range_km:,.0f} km illuminated from {min(lit):g} to {max(lit):g} MHz "
+                      f"({len(lit)} of {freqs.size} frequencies)")
+            else:
+                print("Target never illuminated in this sweep")
     elif args.cmd == "hf-ionogram":
         P.plot_vertical_ionogram(iono).savefig(f"{args.out_prefix}_vertical.png", dpi=140)
         print(f"Saved {args.out_prefix}_vertical.png")

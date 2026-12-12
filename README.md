@@ -155,11 +155,11 @@ Setup, safety notes, levels and simulated performance are in
 
 ## HF propagation and HF radar
 
-![HF ray fan, frequency sweep](docs/hf/frequency_sweep.gif)
+![HF ray fan, frequency sweep with an aircraft target and range display](docs/hf/frequency_sweep.gif)
 
 ```bash
 ew-toolbox hf-dashboard --foF2 8 --freq 14 --out hf_dashboard.png
-ew-toolbox hf-sweep --out sweep.gif
+ew-toolbox hf-sweep --target-range-km 1500 --out sweep.gif
 ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
 ew-toolbox hf-bragg --freq 13.4 --current 0.4
 ```
@@ -168,6 +168,8 @@ ew-toolbox hf-bragg --freq 13.4 --current 0.4
 - ray tracing through quasi-parabolic E/F1/F2 layers, or any tabulated
   profile such as IRI or ionosonde data
 - skip distance, MUF and coverage maps
+- target illumination by frequency, with the echo's group range by
+  propagation mode (the OTH radar frequency-management view)
 - synthetic ionograms
 - surface-wave attenuation over sea vs land
 - HF surface-wave radar Bragg sea echo

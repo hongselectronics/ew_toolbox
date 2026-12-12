@@ -15,6 +15,7 @@ from .raytrace import (
     oblique_ionogram,
     skip_distance,
     skip_distances,
+    target_hits,
     trace_fan,
     vertical_ionogram,
 )
@@ -22,6 +23,6 @@ from .surface import bragg_frequency_hz, ground_wave_field_dbuv, sea_echo_spectr
 
 __all__ = [
     "EARTH_RADIUS_KM", "Ionosphere", "ProfileTable", "QPLayer", "RayFan", "trace_fan", "skip_distance",
-    "skip_distances", "muf", "muf_vs_range", "vertical_ionogram", "oblique_ionogram", "coverage_map",
+    "skip_distances", "target_hits", "muf", "muf_vs_range", "vertical_ionogram", "oblique_ionogram", "coverage_map",
     "bragg_frequency_hz", "ground_wave_field_dbuv", "sea_echo_spectrum",
 ]

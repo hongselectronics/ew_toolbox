@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .ionosphere import Ionosphere, ProfileTable
+from .ionosphere import EARTH_RADIUS_KM, Ionosphere, ProfileTable
 
 N2_FLOOR = 1e-6  # avoid the 1/n singularity at exact vertical reflection
 
@@ -40,6 +40,7 @@ class RayFan:
     phase_km: np.ndarray
     apex_km: np.ndarray  # highest point of the ray (height above ground)
     paths: list[tuple[np.ndarray, np.ndarray]] = field(default_factory=list)  # (ground_km, height_km) per ray
+    land_p_km: np.ndarray | None = None  # impact parameter r*cos(beta) of the final straight leg
 
 
 def _as_table(iono) -> ProfileTable:
@@ -108,6 +109,7 @@ def trace_fan(iono, f_mhz, elevations_deg, step_km: float = 0.5,
     group = np.full(m, np.nan)
     phase = np.full(m, np.nan)
     apex = np.full(m, hb)
+    land_p = np.full(m, np.nan)
     steps_th, steps_h, steps_act = [], [], []
     down_legs: dict[int, tuple[np.ndarray, np.ndarray]] = {}
     ds_ = step_km
@@ -130,6 +132,7 @@ def trace_fan(iono, f_mhz, elevations_deg, step_km: float = 0.5,
                 frac = (s[0, exits] - rb) / (s[0, exits] - new[0, exits])
                 at_b = s[:, exits] + frac * (new[:, exits] - s[:, exits])
                 p = at_b[0] * np.cos(at_b[2])
+                land_p[idx[exits]] = p
                 dth2, ds2, rr_dn, th_dn = _vacuum_leg(at_b[0], np.full(p.size, re), p)
                 at_b[1] += dth2
                 at_b[3] += ds2
@@ -171,7 +174,7 @@ def trace_fan(iono, f_mhz, elevations_deg, step_km: float = 0.5,
                 h.append(down_legs[j][1])
             paths.append((np.concatenate(g), np.concatenate(h)))
     f_out = float(f_arr[0]) if np.ndim(f_mhz) == 0 else f_arr
-    return RayFan(f_out, elev, landed, ground, group, phase, apex, paths)
+    return RayFan(f_out, elev, landed, ground, group, phase, apex, paths, land_p)
 
 
 # ---------------------------------------------------------------------------
@@ -323,3 +326,44 @@ def coverage_map(iono, freqs_mhz, range_edges_km, elevations_deg=None, step_km: 
         g = G[i][np.isfinite(G[i])]
         out[i], _ = np.histogram(g, range_edges_km)
     return out
+
+
+def target_hits(fan: RayFan, target_range_km: float, target_alt_km: float = 10.0,
+                window_km: float = 50.0, re_km: float | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Which rays illuminate a target at (ground range, altitude), and the echo's group range.
+
+    A ray illuminates the target when its **descending** leg crosses the
+    target altitude within +/- ``window_km`` of the target's ground range
+    (think of the window as the radar's range cell). For a monostatic
+    over-the-horizon radar the echo returns along the same path, so the
+    measured (one-way) **group range** is the group path from the radar to
+    the crossing point: the landing group path minus the final straight leg
+    from the target altitude down to the ground. Requires a fan traced with
+    ``record_paths=True``.
+
+    Returns (hit mask, ground range of the crossing, group range at the
+    target); the last two are nan for rays that never cross.
+    """
+    if not fan.paths:
+        raise ValueError("trace the fan with record_paths=True")
+    n = len(fan.paths)
+    cross = np.full(n, np.nan)
+    group_t = np.full(n, np.nan)
+    for j, (g, h) in enumerate(fan.paths):
+        if not fan.landed[j] or h.size < 2:
+            continue
+        down = np.nonzero((h[:-1] >= target_alt_km) & (h[1:] < target_alt_km))[0]
+        if down.size:
+            i = down[-1]
+            w = (h[i] - target_alt_km) / (h[i] - h[i + 1])
+            cross[j] = g[i] + w * (g[i + 1] - g[i])
+            p = fan.land_p_km[j] if fan.land_p_km is not None else np.nan
+            if np.isfinite(p):
+                re = re_km if re_km is not None else EARTH_RADIUS_KM
+                rt = re + target_alt_km
+                leg = np.sqrt(max(rt ** 2 - p ** 2, 0.0)) - np.sqrt(max(re ** 2 - p ** 2, 0.0))
+                group_t[j] = fan.group_km[j] - leg
+            else:
+                group_t[j] = fan.group_km[j]
+    hits = np.abs(cross - target_range_km) <= window_km
+    return hits, cross, group_t

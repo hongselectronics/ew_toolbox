@@ -13,7 +13,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
 
 from .ionosphere import Ionosphere
-from .raytrace import _as_table, coverage_map, oblique_ionogram, skip_distances, trace_fan, vertical_ionogram
+from .raytrace import _as_table, coverage_map, oblique_ionogram, skip_distances, target_hits, trace_fan, vertical_ionogram
 from .surface import (
     DRY_GROUND,
     SEA,
@@ -25,6 +25,16 @@ from .surface import (
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 ESCAPED = "#b3b3b3"
+HIT = "#008a17"  # rays that illuminate the target
+
+# Simple top-view aircraft marker (nose pointing left, toward the radar)
+from matplotlib.path import Path as _Path  # noqa: E402
+
+AIRCRAFT = _Path(
+    [(-1.0, 0.0), (-0.7, 0.12), (-0.1, 0.12), (0.25, 0.9), (0.45, 0.9), (0.3, 0.12), (0.75, 0.12), (0.9, 0.45),
+     (1.0, 0.45), (0.95, 0.0), (1.0, -0.45), (0.9, -0.45), (0.75, -0.12), (0.3, -0.12), (0.45, -0.9),
+     (0.25, -0.9), (-0.1, -0.12), (-0.7, -0.12), (-1.0, 0.0)],
+    [_Path.MOVETO] + [_Path.LINETO] * 17 + [_Path.CLOSEPOLY])
 IONO_CMAP = LinearSegmentedColormap.from_list("iono", ["#ffffff", "#c9ddf7", "#6aa6ec", "#1d5fb0", "#0b2e5c"])
 RAY_CMAP = LinearSegmentedColormap.from_list("rays", ["#f9c9a8", "#f47230", "#a8400c"])
 DENSITY_CMAP = LinearSegmentedColormap.from_list("dens", ["#eef0fb", "#a99cf0", "#6a4ce2", "#2d1a8a"])
@@ -53,6 +63,18 @@ def _xy(ground_km, h_km, re_km, vex):
 # Ray fans
 # ---------------------------------------------------------------------------
 
+def _frame_limits(prof, max_range_km, vex):
+    """Axis limits that just contain Earth, ionosphere and height labels (no dead space)."""
+    re = prof.re_km
+    top = prof.top_km + 100
+    x_far, y_far = _xy([max_range_km], [0.0], re, vex)
+    x_top, _ = _xy([max_range_km], [top], re, vex)
+    left = -0.075 * max_range_km  # room for the height labels
+    right = max(x_far[0], x_top[0]) + 0.01 * max_range_km
+    bottom = y_far[0] - 40 * vex
+    return (left, right), (bottom, vex * top * 1.02)
+
+
 def _draw_background(ax, iono, max_range_km, vex):
     prof = _as_table(iono)
     re = prof.re_km
@@ -72,21 +94,43 @@ def _draw_background(ax, iono, max_range_km, vex):
             hx, hy = _xy(g, np.full_like(g, hh), re, vex)
             ax.plot(hx, hy, color=GRID, lw=0.5, zorder=1)
             ax.text(hx[0] - 0.01 * max_range_km, hy[0], f"{hh} km", fontsize=7, color=INK2, ha="right", va="center")
+    xl, yl = _frame_limits(prof, max_range_km, vex)
+    ax.set_xlim(*xl)
+    ax.set_ylim(*yl)
     ax.set_aspect("equal")
     ax.axis("off")
     return mesh
 
 
+def _draw_radar(ax, prof, vex):
+    x, y = _xy([0.0], [0.0], prof.re_km, vex)
+    ax.plot(x, y, marker="^", ms=9, color=INK, zorder=6)
+    ax.annotate("radar", (x[0], y[0]), (0, -14), textcoords="offset points", ha="center", fontsize=8, color=INK)
+
+
+def _target_xy(prof, target_range_km, target_alt_km, vex):
+    x, y = _xy([target_range_km], [target_alt_km], prof.re_km, vex)
+    return x[0], y[0]
+
+
 def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 3500.0,
-                 vex: float = 3.0, ax=None, title: str | None = None):
-    """Rays over a curved Earth, coloured by launch elevation; escaped rays dashed grey."""
+                 vex: float = 3.0, ax=None, title: str | None = None,
+                 target_range_km: float | None = None, target_alt_km: float = 10.0, target_window_km: float = 50.0):
+    """Rays over a curved Earth, coloured by launch elevation; escaped rays dashed grey.
+
+    With ``target_range_km`` set, an aircraft is drawn at that range and
+    altitude, and rays that illuminate it are highlighted.
+    """
     elev = np.arange(2, 62, 2.0) if elevations_deg is None else np.asarray(elevations_deg)
     fan = trace_fan(iono, f_mhz, elev, record_paths=True)
     prof = _as_table(iono)
     own = ax is None
     if own:
-        fig, ax = plt.subplots(figsize=(11, 4.2), constrained_layout=True)
+        xl, yl = _frame_limits(prof, max_range_km, vex)
+        w = 11.0
+        fig, ax = plt.subplots(figsize=(w + 1.6, w * (yl[1] - yl[0]) / (xl[1] - xl[0]) + 0.5), constrained_layout=True)
     mesh = _draw_background(ax, prof, max_range_km, vex)
+    n_hits = 0
     norm = plt.Normalize(elev.min(), elev.max())
     for (g, h), e, ok in zip(fan.paths, fan.elevation_deg, fan.landed):
         keep = g <= max_range_km * 1.02
@@ -95,19 +139,37 @@ def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 
             ax.plot(x, y, color=RAY_CMAP(norm(e)), lw=1.0, zorder=3)
         else:
             ax.plot(x, y, color=ESCAPED, lw=0.8, ls=(0, (3, 2)), zorder=2)
+    _draw_radar(ax, prof, vex)
+    if target_range_km is not None:
+        # fine fan so the answer doesn't depend on the display spacing
+        ff = trace_fan(prof, f_mhz, np.arange(1.0, 70.0, 0.25), record_paths=True)
+        hm, _, gt = target_hits(ff, target_range_km, target_alt_km, target_window_km, re_km=prof.re_km)
+        idx = np.nonzero(hm)[0]
+        n_hits = idx.size
+        for j in idx[np.unique(np.linspace(0, max(idx.size - 1, 0), min(4, idx.size)).round().astype(int))] if idx.size else []:
+            g, h = ff.paths[j]
+            keep = g <= max_range_km * 1.02
+            ax.plot(*_xy(g[keep], h[keep], prof.re_km, vex), color=HIT, lw=2.0, zorder=5)
+        tx, ty = _target_xy(prof, target_range_km, target_alt_km, vex)
+        ax.plot(tx, ty, marker=AIRCRAFT, ms=16, color=HIT if n_hits else INK, zorder=7)
+        state = (f"illuminated: elev {ff.elevation_deg[idx].min():.1f}-{ff.elevation_deg[idx].max():.1f}°\n"
+                 f"group range {np.nanmin(gt[idx]):,.0f}-{np.nanmax(gt[idx]):,.0f} km" if n_hits else "not illuminated")
+        ax.annotate(f"target {target_range_km:,.0f} km\n{state}", (tx, ty), (0, 22), textcoords="offset points",
+                    ha="center", fontsize=8, color=INK, zorder=8,
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
     skip = np.nanmin(fan.ground_km) if fan.landed.any() else np.nan
-    if np.isfinite(skip) and f_mhz > prof.fmax_mhz:
+    if np.isfinite(skip) and f_mhz > prof.fmax_mhz and target_range_km is None:
         sx, sy = _xy([skip], [0], prof.re_km, vex)
         ax.annotate(f"skip distance\n{skip:,.0f} km", (sx[0], sy[0]), (sx[0], sy[0] - 230 * vex / 3),
                     ha="center", fontsize=8, color=INK, arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
     ax.set_title(title or f"HF ray fan at {f_mhz:g} MHz (foF2 {prof.fmax_mhz:.1f} MHz, heights ×{vex:g})",
                  fontsize=10, color=INK, loc="left")
     if own:
-        cb = fig.colorbar(mesh, ax=ax, shrink=0.6, pad=0.01)
+        cb = fig.colorbar(mesh, ax=ax, shrink=0.8, pad=0.01)
         cb.set_label("Plasma frequency (MHz)", fontsize=8)
         cb.ax.tick_params(labelsize=7)
         sm = plt.cm.ScalarMappable(norm=norm, cmap=RAY_CMAP)
-        cb2 = fig.colorbar(sm, ax=ax, shrink=0.6, pad=0.01)
+        cb2 = fig.colorbar(sm, ax=ax, shrink=0.8, pad=0.01)
         cb2.set_label("Launch elevation (°)", fontsize=8)
         cb2.ax.tick_params(labelsize=7)
         return fig
@@ -115,21 +177,92 @@ def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 
 
 
 def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=None,
-                            max_range_km: float = 3500.0, vex: float = 3.0, fps: int = 6):
-    """GIF of the ray fan as frequency sweeps up: the skip zone opens and high rays escape."""
+                            max_range_km: float = 3500.0, vex: float = 3.0, fps: int = 6,
+                            target_range_km: float | None = None, target_alt_km: float = 10.0,
+                            target_window_km: float = 50.0, width_in: float = 10.0, dpi: int = 100):
+    """GIF of the ray fan as frequency sweeps up: the skip zone opens and high rays escape.
+
+    With ``target_range_km`` set, an aircraft sits at that range and altitude.
+    Each frame says whether a one-hop path illuminates it (rays highlighted),
+    and a strip under the plot fills in which frequencies reach it. That is
+    the frequency-management problem of an over-the-horizon radar.
+    """
     from matplotlib.animation import FuncAnimation, PillowWriter
 
     prof = _as_table(iono)
-    freqs = np.arange(3.0, 30.5, 0.75) if freqs_mhz is None else np.asarray(freqs_mhz)
+    freqs = np.arange(3.0, 30.5, 0.75) if freqs_mhz is None else np.asarray(freqs_mhz, dtype=float)
     elev = np.arange(2, 62, 2.0) if elevations_deg is None else np.asarray(elevations_deg)
     fans = [trace_fan(prof, float(f), elev, record_paths=True) for f in freqs]
-    fig, ax = plt.subplots(figsize=(10, 3.8), dpi=100)
-    fig.subplots_adjust(left=0.02, right=0.98, top=0.88, bottom=0.02)
+    has_target = target_range_km is not None
+    # Illumination uses a fine fan (0.25 deg) so the answer doesn't depend on
+    # the display spacing; up to MAX_HIT_RAYS of the illuminating rays are drawn.
+    MAX_HIT_RAYS = 4
+    fine_elev = np.arange(1.0, 70.0, 0.25)
+    hit_info = []
+    for f in freqs:
+        if not has_target:
+            hit_info.append(None)
+            continue
+        ff = trace_fan(prof, float(f), fine_elev, record_paths=True)
+        hm, _, gt = target_hits(ff, target_range_km, target_alt_km, target_window_km, re_km=prof.re_km)
+        idx = np.nonzero(hm)[0]
+        pick = idx[np.unique(np.linspace(0, idx.size - 1, min(MAX_HIT_RAYS, idx.size)).round().astype(int))] if idx.size else idx
+        hit_info.append((ff, idx, pick, gt))
+
+    # Figure sized to the geometry so there is no dead space left/right
+    xl, yl = _frame_limits(prof, max_range_km, vex)
+    plot_h = width_in * (yl[1] - yl[0]) / (xl[1] - xl[0])
+    title_h, strip_h = 0.35, (2.1 if has_target else 0.0)
+    fig = plt.figure(figsize=(width_in, plot_h + title_h + strip_h), dpi=dpi)
+    H = plot_h + title_h + strip_h
+    ax = fig.add_axes([0.0, strip_h / H, 1.0, plot_h / H])
     _draw_background(ax, prof, max_range_km, vex)
+    _draw_radar(ax, prof, vex)
+    title = fig.text(0.01, 1 - 0.5 * title_h / H, "", fontsize=10, color=INK, va="center")
+    status = fig.text(0.99, 1 - 0.5 * title_h / H, "", fontsize=10, color=INK, va="center", ha="right")
     norm = plt.Normalize(elev.min(), elev.max())
     lines = [ax.plot([], [], lw=1.0)[0] for _ in elev]
-    title = ax.set_title("", fontsize=10, loc="left", color=INK)
-    skip_txt = ax.text(0.99, 0.95, "", transform=ax.transAxes, ha="right", va="top", fontsize=9, color=INK)
+    hit_lines = [ax.plot([], [], lw=2.2, color=HIT, zorder=5)[0] for _ in range(MAX_HIT_RAYS)]
+    plane = None
+    if has_target:
+        tx, ty = _target_xy(prof, target_range_km, target_alt_km, vex)
+        plane = ax.plot(tx, ty, marker=AIRCRAFT, ms=15, color=INK, zorder=7)[0]
+        ax.annotate(f"target  {target_range_km:,.0f} km, {target_alt_km:g} km alt", (tx, ty), (0, 22),
+                    textcoords="offset points", ha="center", fontsize=8, color=INK, zorder=8,
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
+        # Range display: echo group range vs frequency, revealed as the sweep runs
+        rax = fig.add_axes([0.075, 0.28 * strip_h / H, 0.9, 0.62 * strip_h / H])
+        step = np.median(np.diff(freqs)) if freqs.size > 1 else 1.0
+        rax.set_xlim(freqs.min() - step / 2, freqs.max() + step / 2)
+        pts = {"E": ([], [], []), "F": ([], [], [])}  # f, group range, frame index
+        all_g = []
+        for k, (f, info) in enumerate(zip(freqs, hit_info)):
+            ff, idx, _, gt = info
+            for j in idx:
+                mode = "E" if ff.apex_km[j] < 150.0 else "F"
+                pts[mode][0].append(f)
+                pts[mode][1].append(gt[j])
+                pts[mode][2].append(k)
+                all_g.append(gt[j])
+        lo = min(all_g + [target_range_km]) if all_g else target_range_km
+        hi = max(all_g + [target_range_km]) if all_g else target_range_km * 1.3
+        pad = 0.08 * (hi - lo + 100)
+        rax.set_ylim(lo - pad, hi + pad)
+        rax.axhline(target_range_km, color=INK2, lw=0.9, ls="--")
+        rax.text(freqs.max() + step / 2, target_range_km, "true ground range ", ha="right", va="bottom",
+                 fontsize=7, color=INK2)
+        mode_style = {"E": (SERIES[2], "1E echo"), "F": (SERIES[0], "1F echo")}
+        scat = {}
+        for mode, (color, name) in mode_style.items():
+            scat[mode] = rax.scatter([], [], s=10, color=color, label=name, zorder=3)
+        gaps = [rax.axvspan(f - step / 2, f + step / 2, color="#eeeeee", lw=0, zorder=0, visible=False) for f in freqs]
+        cursor = rax.axvline(freqs[0], color=INK, lw=1.0)
+        rax.set_xlabel("Frequency (MHz)  ·  grey = target not illuminated", fontsize=8, color=INK2, labelpad=1)
+        rax.set_ylabel("Group range (km)", fontsize=8, color=INK2)
+        rax.legend(fontsize=7, frameon=False, loc="upper left", ncol=2)
+        _style(rax)
+        for mode in pts:
+            pts[mode] = tuple(np.asarray(a) for a in pts[mode])
 
     def update(i):
         fan = fans[i]
@@ -139,15 +272,47 @@ def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=
             ln.set_data(x, y)
             ln.set_color(RAY_CMAP(norm(e)) if ok else ESCAPED)
             ln.set_linestyle("-" if ok else (0, (3, 2)))
+        for hl in hit_lines:
+            hl.set_data([], [])
+        f = float(fan.f_mhz)
+        title.set_text(f"OTH ray fan  {f:5.2f} MHz   (foF2 {prof.fmax_mhz:.1f} MHz, heights ×{vex:g})")
         skip = np.nanmin(fan.ground_km) if fan.landed.any() else np.nan
-        title.set_text(f"Frequency sweep: {fan.f_mhz:5.2f} MHz   (foF2 {prof.fmax_mhz:.1f} MHz, heights ×{vex:g})")
-        if fan.f_mhz <= prof.fmax_mhz:
-            skip_txt.set_text("below foF2: no skip zone")
-        elif np.isfinite(skip):
-            skip_txt.set_text(f"skip distance {skip:,.0f} km")
+        lit = False
+        if has_target:
+            ff, idx, pick, gt = hit_info[i]
+            lit = idx.size > 0
+            for hl, j in zip(hit_lines, pick):
+                g, h = ff.paths[j]
+                keep = g <= max_range_km * 1.02
+                hl.set_data(*_xy(g[keep], h[keep], prof.re_km, vex))
+            for mode, (fx, gy, kk) in pts.items():
+                m = kk <= i
+                scat[mode].set_offsets(np.column_stack([fx[m], gy[m]]) if m.any() else np.zeros((0, 2)))
+            if lit:
+                msg = (f"TARGET ILLUMINATED: elev {ff.elevation_deg[idx].min():.1f}-{ff.elevation_deg[idx].max():.1f}°, "
+                       f"echo group range {np.nanmin(gt[idx]):,.0f}-{np.nanmax(gt[idx]):,.0f} km")
+            else:
+                fskip = np.nanmin(ff.ground_km) if ff.landed.any() else np.nan
+                if not ff.landed.any():
+                    why = "all rays escape"
+                elif np.isfinite(fskip) and fskip > target_range_km:
+                    why = f"target inside skip zone (skip {fskip:,.0f} km)"
+                else:
+                    why = "beyond one-hop reach"
+                msg = f"not illuminated: {why}"
+                gaps[i].set_visible(True)
+            plane.set_color(HIT if lit else INK)
+            cursor.set_xdata([f, f])
         else:
-            skip_txt.set_text("all rays escape")
-        return lines + [title, skip_txt]
+            if f <= prof.fmax_mhz:
+                msg = "below foF2: no skip zone"
+            elif np.isfinite(skip):
+                msg = f"skip distance {skip:,.0f} km"
+            else:
+                msg = "all rays escape"
+        status.set_text(msg)
+        status.set_color(HIT if lit else INK)
+        return lines
 
     anim = FuncAnimation(fig, update, frames=len(fans), blit=False)
     anim.save(out_path, writer=PillowWriter(fps=fps))

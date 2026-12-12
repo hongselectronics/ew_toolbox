@@ -14,6 +14,7 @@ from ew_toolbox.hf import (
     trace_fan,
     vertical_ionogram,
 )
+from ew_toolbox.hf import target_hits
 from ew_toolbox.hf.surface import DRY_GROUND, SEA, current_from_shift, norton_attenuation
 
 IONO = Ionosphere.simple()
@@ -132,6 +133,35 @@ def test_tabulated_profile_gives_same_muf():
     assert muf_vs_range(tab, [1500.0], grid)[0] == pytest.approx(muf_vs_range(IONO, [1500.0], grid)[0], abs=0.3)
 
 
+def test_target_illumination_follows_muf():
+    """A target at 1500 km is reachable below MUF(1500) and sits in the skip zone above it."""
+    fine = np.arange(1.0, 70.0, 0.25)
+    below = trace_fan(IONO, 14.0, fine, record_paths=True)
+    above = trace_fan(IONO, 19.0, fine, record_paths=True)
+    hits_b, cross_b, group_b = target_hits(below, 1500.0, 10.0, 50.0)
+    hits_a, _, _ = target_hits(above, 1500.0, 10.0, 50.0)
+    assert hits_b.any() and not hits_a.any()
+    assert np.all(np.abs(cross_b[hits_b] - 1500.0) <= 50.0)
+    # echo group range: longer than the ground range, shorter than the landing group path
+    assert np.all(group_b[hits_b] > cross_b[hits_b]) and np.all(group_b[hits_b] < below.group_km[hits_b])
+
+
+def test_echo_group_range_breit_tuve_flat_earth():
+    """Flat Earth: group path to a point at altitude a = straight-line path to that point via the virtual apex."""
+    fan = trace_fan(FLAT, 10.0, [20.0], record_paths=True)
+    d_land = fan.ground_km[0]
+    a = 5.0
+    hits, cross, gt = target_hits(fan, d_land - a / np.tan(np.radians(20.0)), a, 5.0, re_km=FLAT.re_km)
+    assert hits[0]
+    expected = fan.group_km[0] - a / np.sin(np.radians(20.0))
+    assert gt[0] == pytest.approx(expected, rel=2e-3)
+
+
+def test_target_hits_needs_paths():
+    with pytest.raises(ValueError):
+        target_hits(trace_fan(IONO, 12.0, [10.0]), 1500.0)
+
+
 # ---------------------------------------------------------------- surface wave and Bragg
 
 def test_bragg_frequency_known_values():
@@ -172,5 +202,9 @@ def test_figures_render(tmp_path):
     P.plot_ground_wave().savefig(tmp_path / "gw.png")
     P.plot_sea_echo().savefig(tmp_path / "sea.png")
     P.animate_frequency_sweep(IONO, str(tmp_path / "sweep.gif"), freqs_mhz=[6.0, 12.0], elevations_deg=[10, 30])
+    P.animate_frequency_sweep(IONO, str(tmp_path / "sweep_t.gif"), freqs_mhz=[12.0, 20.0], elevations_deg=[10, 30],
+                              target_range_km=1500.0)
+    P.plot_ray_fan(IONO, 12.0, elevations_deg=[5, 15, 30], target_range_km=1500.0).savefig(tmp_path / "fan_t.png")
     assert all((tmp_path / n).stat().st_size > 1000 for n in
-               ("fan.png", "prof.png", "vi.png", "oi.png", "cov.png", "muf.png", "gw.png", "sea.png", "sweep.gif"))
+               ("fan.png", "prof.png", "vi.png", "oi.png", "cov.png", "muf.png", "gw.png", "sea.png", "sweep.gif",
+                "sweep_t.gif", "fan_t.png"))

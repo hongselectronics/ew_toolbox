@@ -17,7 +17,7 @@ tabulated profile (see [Using a real profile](#using-a-real-profile)).
 ```bash
 ew-toolbox hf-dashboard --foF2 8 --freq 14 --out hf_dashboard.png
 ew-toolbox hf-rays --freq 9 --out rays_9MHz.png
-ew-toolbox hf-sweep --out sweep.gif
+ew-toolbox hf-sweep --target-range-km 1500 --target-alt-km 10 --out sweep.gif
 ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
 ew-toolbox hf-ionogram --foF2 10 --foF1 4.5 --foE 3.2 --oblique-range-km 1500
 ew-toolbox hf-coverage --foF2 8
@@ -29,7 +29,7 @@ What each command does:
 
 - `hf-dashboard`: one-page summary figure
 - `hf-rays`: ray fan at one frequency
-- `hf-sweep`: animated GIF, 3 → 30 MHz
+- `hf-sweep`: animated GIF, 3 → 30 MHz, with an optional aircraft target and range display
 - `hf-muf`: one-hop MUF table
 - `hf-ionogram`: synthetic vertical and oblique ionograms
 - `hf-coverage`: ray-landing density, showing the skip zone and caustic
@@ -84,7 +84,40 @@ there's no skip zone. As frequency rises:
 - rays bunch up just beyond the skip distance. This caustic is where HF
   signals are strongest.
 
-![Frequency sweep](hf/frequency_sweep.gif)
+### Target illumination and echo range
+
+**The target.** Pass `--target-range-km` (and optionally `--target-alt-km`,
+default 10 km) to `hf-sweep` or `hf-rays` to place an aircraft in the scene.
+This is the over-the-horizon radar frequency-management problem in one
+picture: which frequencies put energy on the target, and where it shows up
+in range.
+
+**What counts as illuminated.** A ray illuminates the target when its
+descending leg crosses the target's altitude within ±`--target-window-km`
+(default 50 km, standing in for the radar's range cell) of its ground range.
+Illumination is computed from a fine 0.25° fan, so the answer doesn't depend
+on the display spacing. Up to four illuminating rays are drawn in green.
+
+**The range display.** The panel under the animation plots the echo's
+**group range** against frequency, coloured by propagation mode. Group range
+is what the radar actually measures: the one-way group path to the target,
+computed at the target crossing rather than at the ground. Grey bands mark
+frequencies where the target isn't illuminated. Group range exceeds the true
+ground range (dashed line), because of the slant geometry and ionospheric
+retardation:
+- **1E echoes** sit just above the true range;
+- **1F echoes** sit 100–250 km beyond it, spreading further toward the MUF.
+
+**Validation.** A flat-earth unit test checks the group range at the target
+against the Breit–Tuve geometry.
+
+**Illumination is not detection.** Whether the radar actually *detects* the
+aircraft also depends on transmit power, antenna gain, radar cross-section,
+absorption, clutter and noise. None of those are modelled here.
+
+![Frequency sweep with target](hf/frequency_sweep.gif)
+
+![Target illumination at 12 MHz](hf/ray_fan_target_12MHz.png)
 
 ### MUF, skip and coverage
 
