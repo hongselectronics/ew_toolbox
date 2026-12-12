@@ -2,14 +2,20 @@
 
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
-Open-source electronic warfare analysis tools in Python. There are two parts:
+Open-source electronic warfare analysis tools in Python. There are three parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. It has three pieces:
    - a synthetic pulse-environment generator with ground truth
    - reference implementations of the classic deinterleaving algorithms
    - a scoring harness that sweeps scenario difficulty
-2. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
+2. **HF propagation and HF radar tools**:
+   - curved-Earth ionospheric ray tracing
+   - MUF, skip distance and coverage
+   - synthetic vertical and oblique ionograms
+   - ground-wave and sea-echo (Bragg) models
+   - figure and animation generators
+3. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
    and related formulas with CLI, GUI and plots.
 
 > Everything here is generic and educational: open-literature methods and
@@ -147,6 +153,30 @@ ew-toolbox iq-loopback --tx-device pluto --rx-device b206mini --i-have-an-attenu
 Setup, safety notes, levels and simulated performance are in
 [`docs/iq_loopback.md`](docs/iq_loopback.md).
 
+## HF propagation and HF radar
+
+![HF ray fan, frequency sweep](docs/hf/frequency_sweep.gif)
+
+```bash
+ew-toolbox hf-dashboard --foF2 8 --freq 14 --out hf_dashboard.png
+ew-toolbox hf-sweep --out sweep.gif
+ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
+ew-toolbox hf-bragg --freq 13.4 --current 0.4
+```
+
+**What it covers:**
+- ray tracing through quasi-parabolic E/F1/F2 layers, or any tabulated
+  profile such as IRI or ionosonde data
+- skip distance, MUF and coverage maps
+- synthetic ionograms
+- surface-wave attenuation over sea vs land
+- HF surface-wave radar Bragg sea echo
+
+**Validation.** The ray tracer matches the Breit–Tuve and Martyn theorems to
+better than 0.1 %.
+
+**Details:** [`docs/hf.md`](docs/hf.md).
+
 ## Benchmark results
 
 ![Emitter-count sweep](docs/benchmark/n_emitters.png)
@@ -196,9 +226,15 @@ ew_toolbox/
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
+  hf/
+    ionosphere.py   quasi-parabolic layers, tabulated profiles
+    raytrace.py     ray tracing, skip/MUF, ionograms, coverage
+    surface.py      ground wave (Norton), HFSWR Bragg sea echo
+    plots.py        ray fans, sweep GIF, ionograms, coverage, dashboard
 docs/
   deinterleaving.md   method notes and results
   iq_loopback.md      SDR loopback setup and IQ front end
+  hf.md, hf/          HF propagation guide and figures
   benchmark/          benchmark CSVs and figures
 examples/
   mixed_scene.json

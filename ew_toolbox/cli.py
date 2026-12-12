@@ -50,7 +50,63 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_deinterleave_commands(sub)
     _add_iq_commands(sub)
+    _add_hf_commands(sub)
     return parser
+
+
+def _add_iono_args(p) -> None:
+    g = p.add_argument_group("ionosphere (generic quasi-parabolic layers)")
+    g.add_argument("--foF2", type=float, default=8.0, help="F2 critical frequency, MHz")
+    g.add_argument("--hmF2", type=float, default=300.0, help="F2 peak height, km")
+    g.add_argument("--ymF2", type=float, default=100.0, help="F2 semi-thickness, km")
+    g.add_argument("--foF1", type=float, default=0.0, help="F1 critical frequency, MHz (0 = no F1)")
+    g.add_argument("--foE", type=float, default=3.0, help="E critical frequency, MHz (0 = no E)")
+    g.add_argument("--profile", help="CSV with columns height_km,plasma_freq_mhz (e.g. from IRI or an ionosonde); overrides the layers")
+
+
+def _add_hf_commands(sub) -> None:
+    r = sub.add_parser("hf-rays", help="Ray fan over a curved Earth at one frequency (PNG)")
+    _add_iono_args(r)
+    r.add_argument("--freq", type=float, default=14.0, help="MHz")
+    r.add_argument("--max-range-km", type=float, default=3500.0)
+    r.add_argument("--out", default="hf_rays.png")
+
+    sw = sub.add_parser("hf-sweep", help="Animated GIF: ray fan as frequency sweeps up")
+    _add_iono_args(sw)
+    sw.add_argument("--fmin", type=float, default=3.0)
+    sw.add_argument("--fmax", type=float, default=30.0)
+    sw.add_argument("--fstep", type=float, default=0.75)
+    sw.add_argument("--out", default="hf_sweep.gif")
+
+    io = sub.add_parser("hf-ionogram", help="Synthetic vertical and/or oblique ionogram (PNG)")
+    _add_iono_args(io)
+    io.add_argument("--oblique-range-km", type=float, help="Also draw a one-hop oblique ionogram for this range")
+    io.add_argument("--out-prefix", default="hf_ionogram")
+
+    mu = sub.add_parser("hf-muf", help="MUF and skip distance for one-hop paths (table)")
+    _add_iono_args(mu)
+    mu.add_argument("--ranges-km", default="500,1000,1500,2000,2500,3000")
+
+    cv = sub.add_parser("hf-coverage", help="Ray-landing density vs frequency and range (PNG)")
+    _add_iono_args(cv)
+    cv.add_argument("--max-range-km", type=float, default=4000.0)
+    cv.add_argument("--out", default="hf_coverage.png")
+
+    db = sub.add_parser("hf-dashboard", help="One-page HF summary figure (PNG)")
+    _add_iono_args(db)
+    db.add_argument("--freq", type=float, default=14.0)
+    db.add_argument("--oblique-range-km", type=float, default=1500.0)
+    db.add_argument("--out", default="hf_dashboard.png")
+
+    gw = sub.add_parser("hf-groundwave", help="Surface-wave field vs distance, sea vs land (table + PNG)")
+    gw.add_argument("--freqs", default="3,5,13,25", help="MHz, comma separated")
+    gw.add_argument("--distances-km", default="10,50,100,200")
+    gw.add_argument("--out", default="hf_groundwave.png")
+
+    bg = sub.add_parser("hf-bragg", help="HF surface-wave radar sea echo: Bragg lines and current shift")
+    bg.add_argument("--freq", type=float, default=13.4, help="Radar frequency, MHz")
+    bg.add_argument("--current", type=float, default=0.4, help="Radial surface current, m/s (toward radar +)")
+    bg.add_argument("--out", default="hf_bragg.png")
 
 
 def _add_iq_scenario_args(p) -> None:
@@ -217,6 +273,87 @@ def main() -> None:
 
     elif args.cmd in ("iq-sim", "iq-loopback", "iq-process", "iq-waveform"):
         _run_iq_command(args)
+
+    elif args.cmd.startswith("hf-"):
+        _run_hf_command(args)
+
+
+def _ionosphere_from_args(args):
+    from .hf.ionosphere import Ionosphere, ProfileTable
+
+    if getattr(args, "profile", None):
+        import csv
+
+        with open(args.profile, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        h = [float(r["height_km"]) for r in rows]
+        fp = [float(r["plasma_freq_mhz"]) for r in rows]
+        return ProfileTable.from_profile(h, fp)
+    return Ionosphere.simple(foF2=args.foF2, hmF2=args.hmF2, ymF2=args.ymF2, foE=args.foE, foF1=args.foF1)
+
+
+def _run_hf_command(args) -> None:
+    import numpy as np
+
+    if args.cmd == "hf-bragg":
+        from .hf import plots as P
+        from .hf.surface import bragg_frequency_hz, bragg_wavelength_m
+
+        fb = bragg_frequency_hz(args.freq)
+        shift = 2 * args.current * args.freq * 1e6 / 299_792_458.0
+        print(f"Radar {args.freq:g} MHz: Bragg lines at +/-{fb:.4f} Hz; resonant ocean wavelength "
+              f"{bragg_wavelength_m(args.freq):.2f} m; {args.current:+.2f} m/s radial current shifts both by "
+              f"{shift * 1e3:+.1f} mHz")
+        P.plot_sea_echo(args.freq, args.current).savefig(args.out, dpi=140)
+        print(f"Saved {args.out}")
+        return
+    if args.cmd == "hf-groundwave":
+        from .hf import plots as P
+        from .hf.surface import DRY_GROUND, SEA, WET_GROUND, ground_wave_field_dbuv
+
+        freqs = [float(x) for x in args.freqs.split(",")]
+        d = np.array([float(x) for x in args.distances_km.split(",")])
+        print("Field strength, dBuV/m, 1 kW short monopole, flat-earth Norton (good to ~50-100 km):")
+        print(f"{'MHz':>5} {'ground':>11} " + " ".join(f"{x:>8.0f}km" for x in d))
+        for f in freqs:
+            for name, g in (("sea", SEA), ("wet ground", WET_GROUND), ("dry ground", DRY_GROUND)):
+                print(f"{f:5g} {name:>11} " + " ".join(f"{v:10.1f}" for v in ground_wave_field_dbuv(d, f, **g)))
+        P.plot_ground_wave(freqs).savefig(args.out, dpi=140)
+        print(f"Saved {args.out}")
+        return
+
+    from .hf import plots as P
+    from .hf.raytrace import muf_vs_range, skip_distances
+
+    iono = _ionosphere_from_args(args)
+    if args.cmd == "hf-rays":
+        P.plot_ray_fan(iono, args.freq, max_range_km=args.max_range_km).savefig(args.out, dpi=140)
+        sk = skip_distances(iono, [args.freq], step_km=0.5)[0]
+        msg = "below the peak plasma frequency: no skip zone" if sk == 0 else (
+            "all rays escape" if not np.isfinite(sk) else f"skip distance {sk:,.0f} km")
+        print(f"{args.freq:g} MHz: {msg}. Saved {args.out}")
+    elif args.cmd == "hf-sweep":
+        freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
+        P.animate_frequency_sweep(iono, args.out, freqs)
+        print(f"Saved {args.out} ({freqs.size} frames)")
+    elif args.cmd == "hf-ionogram":
+        P.plot_vertical_ionogram(iono).savefig(f"{args.out_prefix}_vertical.png", dpi=140)
+        print(f"Saved {args.out_prefix}_vertical.png")
+        if args.oblique_range_km:
+            P.plot_oblique_ionogram(iono, args.oblique_range_km).savefig(f"{args.out_prefix}_oblique.png", dpi=140)
+            print(f"Saved {args.out_prefix}_oblique.png")
+    elif args.cmd == "hf-muf":
+        ranges = np.array([float(x) for x in args.ranges_km.split(",")])
+        mv = muf_vs_range(iono, ranges)
+        print("One-hop MUF (no magnetic field, generic layer model):")
+        for d, m in zip(ranges, mv):
+            print(f"  {d:7.0f} km : {'n/a' if np.isnan(m) else f'{m:5.2f} MHz'}")
+    elif args.cmd == "hf-coverage":
+        P.plot_coverage(iono, max_range_km=args.max_range_km).savefig(args.out, dpi=140)
+        print(f"Saved {args.out}")
+    elif args.cmd == "hf-dashboard":
+        P.hf_dashboard(iono, args.freq, args.oblique_range_km).savefig(args.out, dpi=120)
+        print(f"Saved {args.out}")
 
 
 def _iq_wave(args):

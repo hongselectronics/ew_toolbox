@@ -1,0 +1,184 @@
+# HF propagation and HF radar tools
+
+`ew_toolbox.hf` covers the two ways HF radars see past the horizon:
+
+- **Skywave:** refraction off the ionosphere, as used by over-the-horizon radar and long-haul HF links.
+- **Surface wave:** a vertically polarized ground wave that hugs a conducting sea, as used by coastal HF surface-wave radars that map ocean currents.
+
+Everything here uses textbook models and generic parameters. The ionosphere is
+whatever you specify: nothing predicts a real day. For a specific date and
+place, take foF2, hmF2 and the rest from IRI or a nearby ionosonde, or load a
+tabulated profile (see [Using a real profile](#using-a-real-profile)).
+
+![HF dashboard](hf/dashboard.png)
+
+## Quick start
+
+```bash
+ew-toolbox hf-dashboard --foF2 8 --freq 14 --out hf_dashboard.png
+ew-toolbox hf-rays --freq 9 --out rays_9MHz.png
+ew-toolbox hf-sweep --out sweep.gif
+ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
+ew-toolbox hf-ionogram --foF2 10 --foF1 4.5 --foE 3.2 --oblique-range-km 1500
+ew-toolbox hf-coverage --foF2 8
+ew-toolbox hf-groundwave --freqs 5,13,25
+ew-toolbox hf-bragg --freq 13.4 --current 0.4
+```
+
+What each command does:
+
+- `hf-dashboard`: one-page summary figure
+- `hf-rays`: ray fan at one frequency
+- `hf-sweep`: animated GIF, 3 → 30 MHz
+- `hf-muf`: one-hop MUF table
+- `hf-ionogram`: synthetic vertical and oblique ionograms
+- `hf-coverage`: ray-landing density, showing the skip zone and caustic
+- `hf-groundwave`: sea vs land field-strength table and plot
+- `hf-bragg`: sea-echo Doppler, Bragg lines and current shift
+
+Every ionosphere command accepts `--foF2 --hmF2 --ymF2 --foF1 --foE`, or
+`--profile file.csv`.
+
+## Skywave
+
+### Ionosphere model (`ionosphere.py`)
+
+**Layers.** E, F1 and F2 are **quasi-parabolic** layers (Croft & Hoogasian,
+1968), each set by its critical frequency, peak height and semi-thickness.
+They're combined by taking the maximum plasma frequency at each height,
+which gives a valley-free profile.
+
+**No magnetic field.** The refractive index is n² = 1 − fp²/f², so there's no
+O/X splitting and no absorption.
+
+### Ray tracing (`raytrace.py`)
+
+**Method.** Rays are traced over a spherical Earth with Bouguer's invariant
+(n·r·cos β) conserved. Integration is fixed-step RK4 through the ionosphere.
+Below the lowest ionization the legs are straight lines, computed exactly.
+
+**Outputs per ray:**
+- landing range
+- group path P′ (∫ds/n)
+- phase path
+- apex height
+- the full trajectory, for plotting
+
+**Speed.** A single call can trace thousands of (frequency, elevation) pairs.
+A 200-ray fan takes about 0.3 s.
+
+**Validation.** Both classic results hold to better than 0.1 %. Each is a
+unit test.
+
+| Theorem | Statement (flat Earth, no field) |
+|---|---|
+| Breit–Tuve | group path = equivalent straight-line path D / cos β₀ |
+| Martyn | triangle apex height (D/2)·tan β₀ = vertical virtual height at f·sin β₀ |
+
+![Ray fan](hf/ray_fan_14MHz.png)
+
+**How the fan changes with frequency.** Below foF2, every ray comes back and
+there's no skip zone. As frequency rises:
+- the high-angle rays punch through (dashed grey);
+- the **skip distance** grows, leaving a zone with no skywave coverage;
+- rays bunch up just beyond the skip distance. This caustic is where HF
+  signals are strongest.
+
+![Frequency sweep](hf/frequency_sweep.gif)
+
+### MUF, skip and coverage
+
+**MUF and skip distance.** The MUF for a one-hop path is the highest
+frequency whose skip distance is still shorter than the path. `muf_vs_range`
+traces a frequency grid once and inverts it; `muf` bisects for one range.
+
+![MUF day and night](hf/muf_day_night.png)
+
+**Coverage map.** This shows where a uniform fan of rays lands, for each
+frequency:
+- the orange curve is the skip distance, which is the MUF curve read sideways;
+- the dark ridge just past it is the caustic;
+- empty cells are the skip zone.
+
+![Coverage](hf/coverage.png)
+
+### Synthetic ionograms
+
+**Vertical ionogram.** Virtual height is h′(f) = ∫dh/n. Each grid cell is
+integrated exactly, which handles the singularity at reflection. The cusps at
+foE, foF1 and foF2 are group retardation near each layer peak.
+
+![Vertical ionogram](hf/vertical_ionogram.png)
+
+**Oblique ionogram.** This shows group path against frequency for a fixed
+range. Each layer contributes a low ray and a high (Pedersen) ray, which merge
+at that layer's MUF (the "nose"). Modes are labelled 1E or 1F from the ray's
+apex height.
+
+![Oblique ionogram](hf/oblique_ionogram_1500km.png)
+
+### Using a real profile
+
+Any height and plasma-frequency profile can be used. That includes IRI output
+and true-height profiles inverted from an ionosonde. Save it as CSV with the
+columns `height_km,plasma_freq_mhz`:
+
+```bash
+ew-toolbox hf-muf --profile my_profile.csv --ranges-km 1000,2000
+```
+
+```python
+from ew_toolbox.hf import ProfileTable, trace_fan
+prof = ProfileTable.from_profile(heights_km, plasma_freq_mhz)
+fan = trace_fan(prof, 12.0, elevations_deg=range(2, 60, 2))
+```
+
+## Surface wave and HF surface-wave radar (`surface.py`)
+
+### Ground wave
+
+The model is flat-earth Sommerfeld–Norton attenuation, using Norton's
+numerical distance and the Wait/Bremmer rational fit for vertical
+polarization. Sea water (about 5 S/m) keeps the attenuation small. Over dry
+land the field is 50–60 dB weaker at 100 km (3–25 MHz), which is why HF
+surface-wave radars sit on the coast and look out to sea.
+
+The flat-earth form is good to roughly 50–100 km. Beyond that, Earth
+curvature adds diffraction loss (ITU-R P.368 / GRWAVE), so the plot stops
+at 150 km.
+
+![Ground wave](hf/ground_wave.png)
+
+### Sea echo and currents
+
+**Bragg scatter.** First-order HF sea echo comes from ocean waves half the
+radar wavelength long (Crombie, 1955; Barrick, 1972). They give two Doppler
+lines at ±f_B = ±√(g f / π c). That's ±0.374 Hz at 13.4 MHz, from 11.2 m
+ocean waves.
+
+**Current mapping.** A radial surface current v shifts both lines by 2v/λ;
+inverting that shift is how coastal HF radars map currents.
+
+**The plotted spectrum is illustrative:** first-order lines, a smooth
+second-order continuum, Rayleigh speckle and noise.
+
+![Sea echo](hf/sea_echo.png)
+
+## Limitations
+
+- **No geomagnetic field.** O/X splitting, absorption, and the extra
+  ionospheric tilts and gradients a 3-D ray tracer handles are all left out.
+- **Spherically layered ionosphere.** There are no horizontal gradients, so
+  everything is one-hop and in-plane.
+- **The layer model is a teaching and coverage model, not a forecast.**
+- **The ground-wave model is flat-earth only.**
+- **The sea-echo spectrum is a cartoon of the physics, not an inversion.**
+
+## References
+
+- J. M. Kelso, *Radio Ray Propagation in the Ionosphere*, McGraw-Hill, 1964.
+- K. Davies, *Ionospheric Radio*, Peter Peregrinus / IEE, 1990.
+- T. A. Croft and H. Hoogasian, "Exact ray calculations in a quasi-parabolic ionosphere with no magnetic field," *Radio Science*, 3(1), 1968.
+- E. C. Jordan and K. G. Balmain, *Electromagnetic Waves and Radiating Systems*, 2nd ed., Prentice-Hall, 1968, ch. 16.
+- D. D. Crombie, "Doppler spectrum of sea echo at 13.56 Mc./s.," *Nature*, 175, 1955.
+- D. E. Barrick, "First-order theory and analysis of MF/HF/VHF scatter from the sea," *IEEE Trans. Antennas Propag.*, 20(1), 1972.
