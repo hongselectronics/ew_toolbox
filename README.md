@@ -160,7 +160,9 @@ Setup, safety notes, levels and simulated performance are in
 ```bash
 ew-toolbox hf-dashboard --foF2 8 --freq 14 --out hf_dashboard.png
 ew-toolbox hf-sweep --target-range-km 1500 --out sweep.gif
+ew-toolbox hf-sounding-video --target-range-km 1500 --out hf_sounding.mp4   # needs: pip install -e ".[video]"
 ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
+ew-toolbox hf-range-doppler --freq 12 --coast-km 1200
 ew-toolbox hf-bragg --freq 13.4 --current 0.4
 ```
 
@@ -170,6 +172,12 @@ ew-toolbox hf-bragg --freq 13.4 --current 0.4
 - skip distance, MUF and coverage maps
 - target illumination by frequency, with the echo's group range by
   propagation mode (the OTH radar frequency-management view)
+- a sounding video with audio: the dechirped output of an oblique chirp
+  sounder, where each propagation mode is a whistle whose pitch is its group
+  delay
+- targets over land or ocean: illustrative OTH range–Doppler maps with land
+  clutter at 0 Hz and sea clutter at the Bragg lines, in aircraft mode
+  (short integration) and ship mode (long integration)
 - synthetic ionograms
 - surface-wave attenuation over sea vs land
 - HF surface-wave radar Bragg sea echo
@@ -232,6 +240,8 @@ ew_toolbox/
     ionosphere.py   quasi-parabolic layers, tabulated profiles
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
     surface.py      ground wave (Norton), HFSWR Bragg sea echo
+    rangedoppler.py OTH range-Doppler maps with land/sea clutter
+    video.py        sounding video with chirp-sounder audio
     plots.py        ray fans, sweep GIF, ionograms, coverage, dashboard
 docs/
   deinterleaving.md   method notes and results

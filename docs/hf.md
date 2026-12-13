@@ -30,6 +30,11 @@ What each command does:
 - `hf-dashboard`: one-page summary figure
 - `hf-rays`: ray fan at one frequency
 - `hf-sweep`: animated GIF, 3 → 30 MHz, with an optional aircraft target and range display
+- `hf-sounding-video`: the same sweep as an MP4 with the sound of an oblique chirp sounding
+- `hf-range-doppler`: illustrative OTH range–Doppler maps (aircraft vs ship mode), with land and sea clutter
+
+`hf-rays`, `hf-sweep` and `hf-sounding-video` also accept `--coast-km`, which
+draws land up to that range and ocean beyond it.
 - `hf-muf`: one-hop MUF table
 - `hf-ionogram`: synthetic vertical and oblique ionograms
 - `hf-coverage`: ray-landing density, showing the skip zone and caustic
@@ -117,7 +122,44 @@ absorption, clutter and noise. None of those are modelled here.
 
 ![Frequency sweep with target](hf/frequency_sweep.gif)
 
-![Target illumination at 12 MHz](hf/ray_fan_target_12MHz.png)
+![Target illumination at 12 MHz, over the ocean](hf/ray_fan_target_12MHz.png)
+
+### Sounding video with audio
+
+`hf-sounding-video` renders the target sweep as an MP4 (H.264 + AAC) with a
+soundtrack: what an **oblique chirp sounder** would play from a receiver at
+the target's position.
+
+```bash
+python -m pip install -e ".[video]"
+ew-toolbox hf-sounding-video --target-range-km 1500 --out hf_sounding.mp4 --wav hf_sounding.wav --spectrogram sounding.png
+```
+
+The `video` extra installs `imageio-ffmpeg`, which bundles ffmpeg.
+
+**Why each mode is a whistle.** A chirp sounder sweeps its transmitter
+linearly at k Hz/s, while a synchronized receiver at the far end sweeps in
+step. Mixing the two ("dechirping") turns each propagation mode into a beat
+tone at f = k · P′ / c. **Pitch is proportional to group delay**, so each
+whistle in the audio is one mode, moving exactly like the dots in the range
+panel:
+
+- **1E:** a steady tone just above the true range;
+- **1F low ray:** rises with frequency;
+- **1F high (Pedersen) ray:** starts high and glides down to meet the low ray
+  at the MUF, the "nose" you can hear;
+- **above the MUF:** the tones stop and only receiver hiss remains (the
+  skip zone).
+
+**Display parameters.** The sweep runs about 100× faster than a real sounder,
+so the chirp rate is a display setting (`--chirp-rate-khz-s`, default 150).
+At that rate, 1500 km of group path is 750 Hz. Loudness follows how many rays
+reach the target. Slow fading and receiver noise are added for realism.
+
+**The spectrogram of the soundtrack is an oblique ionogram,** with group range
+on the right axis:
+
+![Sounding audio spectrogram](hf/sounding_spectrogram.png)
 
 ### MUF, skip and coverage
 
@@ -152,9 +194,22 @@ apex height.
 
 ### Using a real profile
 
-Any height and plasma-frequency profile can be used. That includes IRI output
-and true-height profiles inverted from an ionosonde. Save it as CSV with the
-columns `height_km,plasma_freq_mhz`:
+Tabulated profiles can come from IRI output or from an ionosonde true-height
+inversion. For the CLI, use a CSV with the header `height_km,plasma_freq_mhz`
+and one height–frequency pair per row.
+
+- Provide at least one pair of finite values. Use height in kilometers and
+  plasma frequency in megahertz.
+- List heights in strictly increasing order and include each height only once.
+  Plasma frequencies must be nonnegative. Zero is valid.
+- In Python, pass two one-dimensional sequences or arrays of equal length.
+  The optional `dh_km` is the finite, positive sampling step in kilometers
+  (default `0.05`). The grid starts at 0 km and must contain at least two
+  points, which requires a positive maximum input height.
+
+`ProfileTable.from_profile` raises `ValueError` when these checks fail.
+It interpolates squared plasma frequency linearly and uses zero outside the
+input height range.
 
 ```bash
 ew-toolbox hf-muf --profile my_profile.csv --ranges-km 1000,2000
@@ -164,6 +219,47 @@ ew-toolbox hf-muf --profile my_profile.csv --ranges-km 1000,2000
 from ew_toolbox.hf import ProfileTable, trace_fan
 prof = ProfileTable.from_profile(heights_km, plasma_freq_mhz)
 fan = trace_fan(prof, 12.0, elevations_deg=range(2, 60, 2))
+```
+
+### Targets over the ocean: range–Doppler (`rangedoppler.py`)
+
+**What changes over sea.** For skywave OTH radar, the propagation to a
+target over the ocean is the same as over land. What changes is the
+**clutter**: the backscatter from the whole illuminated footprint, which the
+target has to be seen against.
+- **Land clutter** sits at 0 Hz Doppler.
+- **Sea clutter** splits into the two first-order Bragg lines at ±f_B
+  (±0.353 Hz at 12 MHz), with a weaker second-order continuum.
+
+**How the map is built.** `hf-range-doppler` uses the ray trace for all the
+geometry:
+- clutter appears only at the group ranges where rays actually land (nothing
+  in the skip zone, brightest at the caustic);
+- footprint before `--coast-km` is land, beyond it is sea;
+- each target appears only if a one-hop path illuminates it, at its echo
+  group range and at Doppler 2·v·f/c.
+
+**Levels are illustrative.** Clutter-to-noise and target SNR are parameters,
+not a radar equation.
+
+**Two processing modes:**
+
+| | Aircraft mode | Ship mode |
+|---|---|---|
+| Coherent integration time (CIT) | ~2 s | ~40 s |
+| Doppler span | ±30 Hz | ±1.2 Hz |
+| Sea clutter | collapses to a narrow ridge near 0 Hz | Bragg lines resolved |
+| What it finds | a 250 m/s aircraft (+20 Hz), far outside the clutter | a 6 m/s ship (+0.48 Hz), just outside a Bragg line |
+
+**High rays and the coast.** Land clutter also appears *above* the coast's
+group range. High-angle (Pedersen) rays landing on land come back with longer
+group paths, so land and sea echoes overlap in range.
+
+![OTH range-Doppler: aircraft vs ship mode](hf/range_doppler_oth_modes.png)
+
+```bash
+ew-toolbox hf-range-doppler --freq 12 --coast-km 1200 --aircraft-range-km 1500 --aircraft-speed 250 --ship-range-km 1300 --ship-speed 6
+ew-toolbox hf-sweep --target-range-km 1500 --coast-km 1200 --out sweep_ocean.gif
 ```
 
 ## Surface wave and HF surface-wave radar (`surface.py`)

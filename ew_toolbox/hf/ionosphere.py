@@ -151,9 +151,48 @@ class ProfileTable:
 
     @classmethod
     def from_profile(cls, h_km, plasma_freq_mhz, re_km: float = EARTH_RADIUS_KM, dh_km: float = 0.05) -> "ProfileTable":
+        """Resample paired height (km) and plasma-frequency (MHz) samples.
+
+        Provide nonempty, one-dimensional arrays of equal length with finite
+        values, strictly increasing heights, and nonnegative frequencies.
+        The finite, positive step ``dh_km`` must yield at least two grid points.
+        Invalid samples or spacing raise ``ValueError``.
+        """
         h_in = np.asarray(h_km, dtype=float)
-        fp2_in = np.asarray(plasma_freq_mhz, dtype=float) ** 2
-        h = np.arange(0.0, h_in.max() + dh_km, dh_km)
+        fp_in = np.asarray(plasma_freq_mhz, dtype=float)
+        if h_in.ndim != 1 or fp_in.ndim != 1:
+            raise ValueError("h_km and plasma_freq_mhz must be one-dimensional")
+        if not h_in.size or not fp_in.size:
+            raise ValueError("h_km and plasma_freq_mhz must be nonempty")
+        if h_in.size != fp_in.size:
+            raise ValueError("h_km and plasma_freq_mhz must have the same length")
+        if not np.isfinite(h_in).all():
+            raise ValueError("h_km must contain only finite values")
+        if not np.isfinite(fp_in).all():
+            raise ValueError("plasma_freq_mhz must contain only finite values")
+        if np.any(h_in[1:] <= h_in[:-1]):
+            raise ValueError("h_km must be strictly increasing")
+        if np.any(fp_in < 0):
+            raise ValueError("plasma_freq_mhz must be nonnegative")
+        if np.ndim(dh_km) != 0 or np.iscomplexobj(dh_km):
+            raise ValueError("dh_km must be a finite positive scalar")
+        try:
+            dh_km = float(dh_km)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("dh_km must be a finite positive scalar") from exc
+        if not np.isfinite(dh_km) or dh_km <= 0:
+            raise ValueError("dh_km must be a finite positive scalar")
+
+        with np.errstate(over="ignore"):
+            fp2_in = fp_in ** 2
+        if not np.isfinite(fp2_in).all():
+            raise ValueError("plasma_freq_mhz must remain finite when squared")
+        try:
+            h = np.arange(0.0, float(h_in[-1]) + dh_km, dh_km)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError("dh_km cannot produce a grid for the supplied heights") from exc
+        if h.size < 2:
+            raise ValueError("h_km and dh_km must produce at least two grid points")
         fp2 = np.interp(h, h_in, fp2_in, left=0.0, right=0.0)
         grad = np.gradient(fp2, dh_km)
         nz = np.nonzero(fp2 > 0)[0]

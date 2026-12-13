@@ -204,7 +204,88 @@ def test_figures_render(tmp_path):
     P.animate_frequency_sweep(IONO, str(tmp_path / "sweep.gif"), freqs_mhz=[6.0, 12.0], elevations_deg=[10, 30])
     P.animate_frequency_sweep(IONO, str(tmp_path / "sweep_t.gif"), freqs_mhz=[12.0, 20.0], elevations_deg=[10, 30],
                               target_range_km=1500.0)
-    P.plot_ray_fan(IONO, 12.0, elevations_deg=[5, 15, 30], target_range_km=1500.0).savefig(tmp_path / "fan_t.png")
+    P.plot_ray_fan(IONO, 12.0, elevations_deg=[5, 15, 30], target_range_km=1500.0, coast_km=800.0).savefig(
+        tmp_path / "fan_t.png")
     assert all((tmp_path / n).stat().st_size > 1000 for n in
                ("fan.png", "prof.png", "vi.png", "oi.png", "cov.png", "muf.png", "gw.png", "sea.png", "sweep.gif",
                 "sweep_t.gif", "fan_t.png"))
+
+
+# ---------------------------------------------------------------- sounding audio / video
+
+def _hit_info(freqs, target=1500.0):
+    out = []
+    for f in freqs:
+        ff = trace_fan(IONO, float(f), np.arange(1.0, 70.0, 0.25), record_paths=True)
+        hm, _, gt = target_hits(ff, target, 10.0, 50.0)
+        idx = np.nonzero(hm)[0]
+        out.append((ff, idx, idx[:4], gt))
+    return out
+
+
+def test_echo_tracks_and_audio_pitch():
+    from ew_toolbox.hf.video import C_KM_S, echo_tracks, synthesize_sounding_audio
+
+    info = _hit_info([12.0, 19.0])  # below and above MUF(1500 km)
+    tracks = echo_tracks(info)
+    names = {v for v, _, _ in tracks[0]}
+    assert {"1E low", "1F low"} <= names and tracks[1] == []
+    sr, fps, k = 8000, 2.0, 150e3
+    audio = synthesize_sounding_audio(info, fps, sr, k, noise_db=-80)
+    assert audio.dtype == np.int16 and audio.size == int(len(info) / fps * sr)
+    first = audio[: sr // 2].astype(float)
+    spec = np.abs(np.fft.rfft(first * np.hanning(first.size)))
+    f_peak = np.fft.rfftfreq(first.size, 1 / sr)[np.argmax(spec)]
+    expected = [k * g / C_KM_S for _, g, _ in tracks[0]]
+    assert min(abs(f_peak - e) for e in expected) < 15.0  # strongest tone is one of the echo pitches
+    assert np.sqrt(np.mean(audio[-sr // 4:].astype(float) ** 2)) < 0.05 * 32767  # skip zone: noise only
+
+
+def test_sounding_video_renders(tmp_path):
+    from ew_toolbox.hf.video import ffmpeg_exe, make_sounding_video
+
+    try:
+        ffmpeg_exe()
+    except RuntimeError:
+        pytest.skip("ffmpeg not available")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    out = tmp_path / "s.mp4"
+    make_sounding_video(IONO, str(out), freqs_mhz=[10.0, 14.0, 20.0], fps=2, dpi=40,
+                        wav_path=str(tmp_path / "s.wav"), spectrogram_path=str(tmp_path / "s.png"))
+    assert out.stat().st_size > 1000 and (tmp_path / "s.wav").stat().st_size > 1000
+    assert (tmp_path / "s.png").stat().st_size > 1000
+
+
+# ---------------------------------------------------------------- range-Doppler, land / sea
+
+def test_range_doppler_clutter_and_targets():
+    from ew_toolbox.hf.rangedoppler import Target, range_doppler_map
+    from ew_toolbox.hf.surface import bragg_frequency_hz
+
+    ac = Target("aircraft", 1500.0, 10.0, 250.0, 25.0)
+    rd = range_doppler_map(IONO, 12.0, coast_km=None, targets=[ac], cit_s=40.0, doppler_span_hz=1.2, seed=1)
+    sea = range_doppler_map(IONO, 12.0, coast_km=0.0, targets=[], cit_s=40.0, doppler_span_hz=1.2, seed=1)
+    col = lambda m, f: m.power_db[:, np.argmin(np.abs(m.doppler_hz - f))].max()  # noqa: E731
+    fb = bragg_frequency_hz(12.0)
+    # all land: clutter at 0 Hz, not at the Bragg lines; all sea: the reverse
+    assert col(rd, 0.0) > col(rd, fb) + 15
+    assert col(sea, fb) > col(sea, 0.0) + 10
+    # no clutter inside the skip zone
+    assert rd.power_db[rd.group_km < 900].max() < 15
+    # aircraft: illuminated, at its Doppler (outside this narrow span, so reported but not drawn)
+    t = rd.targets[0]
+    assert t["illuminated"] and t["doppler_hz"] == pytest.approx(2 * 250 * 12e6 / 299_792_458.0)
+    assert 1450 < t["group_km"] < 1700
+
+
+def test_aircraft_stands_out_in_aircraft_mode():
+    from ew_toolbox.hf.rangedoppler import Target, range_doppler_map
+
+    rd = range_doppler_map(IONO, 12.0, coast_km=0.0, targets=[Target("ac", 1500.0, 10.0, 250.0, 25.0)],
+                           cit_s=2.0, doppler_span_hz=30.0, seed=2)
+    t = rd.targets[0]
+    k = np.argmin(np.abs(rd.group_km - t["group_km"]))
+    j = np.argmin(np.abs(rd.doppler_hz - t["doppler_hz"]))
+    assert rd.power_db[k, j] > 15  # well above noise, far from the clutter ridge

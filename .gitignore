@@ -7,3 +7,6 @@ dist/
 benchmark_results/
 # raw IQ captures are large; keep them out of git
 *.cf32
+# rendered media from the CLI (keep docs/ assets)
+*.mp4
+*.wav

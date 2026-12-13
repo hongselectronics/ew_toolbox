@@ -75,7 +75,16 @@ def _frame_limits(prof, max_range_km, vex):
     return (left, right), (bottom, vex * top * 1.02)
 
 
-def _draw_background(ax, iono, max_range_km, vex):
+LAND_FILL, LAND_EDGE = "#d9d2c3", "#8a7f6a"
+SEA_FILL, SEA_EDGE = "#9cc4e8", "#3d7fbf"
+
+
+def _draw_background(ax, iono, max_range_km, vex, coast_km: float | None = None):
+    """Ionosphere shading, height grid and the Earth surface.
+
+    With ``coast_km`` set, the surface is land from the radar to the coast and
+    ocean beyond it.
+    """
     prof = _as_table(iono)
     re = prof.re_km
     top = prof.top_km + 100
@@ -87,8 +96,22 @@ def _draw_background(ax, iono, max_range_km, vex):
     mesh = ax.pcolormesh(X, Y, np.ma.masked_less_equal(fp, 0.05), cmap=IONO_CMAP, shading="auto",
                          vmin=0, vmax=max(prof.fmax_mhz, 1e-3), rasterized=True)
     ex, ey = _xy(g, np.zeros_like(g), re, vex)
-    ax.fill_between(ex, ey, ey - 40 * vex, color="#d9d2c3", lw=0)
-    ax.plot(ex, ey, color="#8a7f6a", lw=1.2)
+    if coast_km is None or coast_km >= max_range_km:
+        ax.fill_between(ex, ey, ey - 40 * vex, color=LAND_FILL, lw=0)
+        ax.plot(ex, ey, color=LAND_EDGE, lw=1.2)
+    else:
+        land = g <= coast_km
+        sea = g >= coast_km
+        ax.fill_between(ex[land], ey[land], ey[land] - 40 * vex, color=LAND_FILL, lw=0)
+        ax.plot(ex[land], ey[land], color=LAND_EDGE, lw=1.2)
+        ax.fill_between(ex[sea], ey[sea], ey[sea] - 40 * vex, color=SEA_FILL, lw=0)
+        ax.plot(ex[sea], ey[sea], color=SEA_EDGE, lw=1.2)
+        cx, cy = _xy([coast_km], [0.0], re, vex)
+        ax.annotate("coast", (cx[0], cy[0]), (0, -16), textcoords="offset points", ha="center", fontsize=7,
+                    color=INK2)
+        mx, my = _xy([0.5 * (coast_km + max_range_km)], [0.0], re, vex)
+        ax.text(mx[0], my[0] - 20 * vex, "ocean", ha="center", va="center", fontsize=8, color=SEA_EDGE,
+                rotation=-np.degrees(0.5 * (coast_km + max_range_km) / re) * 1.6, style="italic")
     for hh in (100, 200, 300, 400):
         if hh < top:
             hx, hy = _xy(g, np.full_like(g, hh), re, vex)
@@ -115,7 +138,8 @@ def _target_xy(prof, target_range_km, target_alt_km, vex):
 
 def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 3500.0,
                  vex: float = 3.0, ax=None, title: str | None = None,
-                 target_range_km: float | None = None, target_alt_km: float = 10.0, target_window_km: float = 50.0):
+                 target_range_km: float | None = None, target_alt_km: float = 10.0, target_window_km: float = 50.0,
+                 coast_km: float | None = None):
     """Rays over a curved Earth, coloured by launch elevation; escaped rays dashed grey.
 
     With ``target_range_km`` set, an aircraft is drawn at that range and
@@ -129,7 +153,7 @@ def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 
         xl, yl = _frame_limits(prof, max_range_km, vex)
         w = 11.0
         fig, ax = plt.subplots(figsize=(w + 1.6, w * (yl[1] - yl[0]) / (xl[1] - xl[0]) + 0.5), constrained_layout=True)
-    mesh = _draw_background(ax, prof, max_range_km, vex)
+    mesh = _draw_background(ax, prof, max_range_km, vex, coast_km)
     n_hits = 0
     norm = plt.Normalize(elev.min(), elev.max())
     for (g, h), e, ok in zip(fan.paths, fan.elevation_deg, fan.landed):
@@ -154,7 +178,8 @@ def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 
         ax.plot(tx, ty, marker=AIRCRAFT, ms=16, color=HIT if n_hits else INK, zorder=7)
         state = (f"illuminated: elev {ff.elevation_deg[idx].min():.1f}-{ff.elevation_deg[idx].max():.1f}°\n"
                  f"group range {np.nanmin(gt[idx]):,.0f}-{np.nanmax(gt[idx]):,.0f} km" if n_hits else "not illuminated")
-        ax.annotate(f"target {target_range_km:,.0f} km\n{state}", (tx, ty), (0, 22), textcoords="offset points",
+        over = "" if coast_km is None else (" (over ocean)" if target_range_km > coast_km else " (over land)")
+        ax.annotate(f"target {target_range_km:,.0f} km{over}\n{state}", (tx, ty), (0, 22), textcoords="offset points",
                     ha="center", fontsize=8, color=INK, zorder=8,
                     bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
     skip = np.nanmin(fan.ground_km) if fan.landed.any() else np.nan
@@ -176,19 +201,16 @@ def plot_ray_fan(iono, f_mhz: float, elevations_deg=None, max_range_km: float = 
     return ax
 
 
-def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=None,
-                            max_range_km: float = 3500.0, vex: float = 3.0, fps: int = 6,
-                            target_range_km: float | None = None, target_alt_km: float = 10.0,
-                            target_window_km: float = 50.0, width_in: float = 10.0, dpi: int = 100):
-    """GIF of the ray fan as frequency sweeps up: the skip zone opens and high rays escape.
+def _build_sweep(iono, freqs_mhz=None, elevations_deg=None, max_range_km: float = 3500.0, vex: float = 3.0,
+                 target_range_km: float | None = None, target_alt_km: float = 10.0,
+                 target_window_km: float = 50.0, width_in: float = 10.0, dpi: int = 100,
+                 coast_km: float | None = None):
+    """Shared figure + per-frame update for the GIF and the sounding video.
 
-    With ``target_range_km`` set, an aircraft sits at that range and altitude.
-    Each frame says whether a one-hop path illuminates it (rays highlighted),
-    and a strip under the plot fills in which frequencies reach it. That is
-    the frequency-management problem of an over-the-horizon radar.
+    Returns (fig, update, freqs, hit_info). ``hit_info[i]`` is
+    (fine fan, illuminating ray indices, drawn subset, echo group range per ray)
+    or None without a target.
     """
-    from matplotlib.animation import FuncAnimation, PillowWriter
-
     prof = _as_table(iono)
     freqs = np.arange(3.0, 30.5, 0.75) if freqs_mhz is None else np.asarray(freqs_mhz, dtype=float)
     elev = np.arange(2, 62, 2.0) if elevations_deg is None else np.asarray(elevations_deg)
@@ -213,10 +235,15 @@ def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=
     xl, yl = _frame_limits(prof, max_range_km, vex)
     plot_h = width_in * (yl[1] - yl[0]) / (xl[1] - xl[0])
     title_h, strip_h = 0.35, (2.1 if has_target else 0.0)
-    fig = plt.figure(figsize=(width_in, plot_h + title_h + strip_h), dpi=dpi)
     H = plot_h + title_h + strip_h
+    # whole, even pixel dimensions (H.264 needs even sizes)
+    w_px = int(round(width_in * dpi / 2)) * 2
+    h_px = int(round(H * dpi / 2)) * 2
+    width_in, H = w_px / dpi, h_px / dpi
+    plot_h = H - title_h - strip_h
+    fig = plt.figure(figsize=(width_in, H), dpi=dpi)
     ax = fig.add_axes([0.0, strip_h / H, 1.0, plot_h / H])
-    _draw_background(ax, prof, max_range_km, vex)
+    _draw_background(ax, prof, max_range_km, vex, coast_km)
     _draw_radar(ax, prof, vex)
     title = fig.text(0.01, 1 - 0.5 * title_h / H, "", fontsize=10, color=INK, va="center")
     status = fig.text(0.99, 1 - 0.5 * title_h / H, "", fontsize=10, color=INK, va="center", ha="right")
@@ -227,7 +254,8 @@ def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=
     if has_target:
         tx, ty = _target_xy(prof, target_range_km, target_alt_km, vex)
         plane = ax.plot(tx, ty, marker=AIRCRAFT, ms=15, color=INK, zorder=7)[0]
-        ax.annotate(f"target  {target_range_km:,.0f} km, {target_alt_km:g} km alt", (tx, ty), (0, 22),
+        over = "" if coast_km is None else (" over ocean" if target_range_km > coast_km else " over land")
+        ax.annotate(f"target  {target_range_km:,.0f} km, {target_alt_km:g} km alt{over}", (tx, ty), (0, 22),
                     textcoords="offset points", ha="center", fontsize=8, color=INK, zorder=8,
                     bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
         # Range display: echo group range vs frequency, revealed as the sweep runs
@@ -314,7 +342,27 @@ def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=
         status.set_color(HIT if lit else INK)
         return lines
 
-    anim = FuncAnimation(fig, update, frames=len(fans), blit=False)
+    return fig, update, freqs, hit_info
+
+
+def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=None,
+                            max_range_km: float = 3500.0, vex: float = 3.0, fps: int = 6,
+                            target_range_km: float | None = None, target_alt_km: float = 10.0,
+                            target_window_km: float = 50.0, width_in: float = 10.0, dpi: int = 100,
+                            coast_km: float | None = None):
+    """GIF of the ray fan as frequency sweeps up: the skip zone opens and high rays escape.
+
+    With ``target_range_km`` set, an aircraft sits at that range and altitude.
+    Each frame says whether a one-hop path illuminates it (rays highlighted),
+    and a range panel under the plot fills in the echo group range for each
+    frequency, by mode. That is the frequency-management problem of an
+    over-the-horizon radar.
+    """
+    from matplotlib.animation import FuncAnimation, PillowWriter
+
+    fig, update, freqs, _ = _build_sweep(iono, freqs_mhz, elevations_deg, max_range_km, vex, target_range_km,
+                                         target_alt_km, target_window_km, width_in, dpi, coast_km)
+    anim = FuncAnimation(fig, update, frames=len(freqs), blit=False)
     anim.save(out_path, writer=PillowWriter(fps=fps))
     plt.close(fig)
     return out_path

@@ -72,6 +72,7 @@ def _add_hf_commands(sub) -> None:
     r.add_argument("--target-range-km", type=float, help="Draw an aircraft at this ground range and show if it is illuminated")
     r.add_argument("--target-alt-km", type=float, default=10.0)
     r.add_argument("--target-window-km", type=float, default=50.0, help="Range cell half-width for illumination")
+    r.add_argument("--coast-km", type=float, help="Land up to this ground range, ocean beyond")
     r.add_argument("--out", default="hf_rays.png")
 
     sw = sub.add_parser("hf-sweep", help="Animated GIF: ray fan as frequency sweeps up")
@@ -82,7 +83,37 @@ def _add_hf_commands(sub) -> None:
     sw.add_argument("--target-range-km", type=float, help="Add an aircraft target at this ground range")
     sw.add_argument("--target-alt-km", type=float, default=10.0)
     sw.add_argument("--target-window-km", type=float, default=50.0, help="Range cell half-width for illumination")
+    sw.add_argument("--coast-km", type=float, help="Land up to this ground range, ocean beyond")
     sw.add_argument("--out", default="hf_sweep.gif")
+
+    sv = sub.add_parser("hf-sounding-video",
+                        help="MP4 of the swept ray fan with a target, plus the sound of an oblique chirp sounding")
+    _add_iono_args(sv)
+    sv.add_argument("--target-range-km", type=float, default=1500.0)
+    sv.add_argument("--target-alt-km", type=float, default=10.0)
+    sv.add_argument("--target-window-km", type=float, default=50.0)
+    sv.add_argument("--fmin", type=float, default=3.0)
+    sv.add_argument("--fmax", type=float, default=30.0)
+    sv.add_argument("--fstep", type=float, default=0.2)
+    sv.add_argument("--fps", type=int, default=8)
+    sv.add_argument("--chirp-rate-khz-s", type=float, default=150.0,
+                    help="Sets pitch: beat tone = chirp rate x group delay (150 kHz/s: 1500 km -> 750 Hz)")
+    sv.add_argument("--coast-km", type=float, help="Land up to this ground range, ocean beyond")
+    sv.add_argument("--out", default="hf_sounding.mp4")
+    sv.add_argument("--wav", help="Also save the soundtrack as WAV")
+    sv.add_argument("--spectrogram", help="Also save a spectrogram of the soundtrack (PNG)")
+
+    rd = sub.add_parser("hf-range-doppler",
+                        help="Illustrative OTH range-Doppler maps (aircraft vs ship mode) with land/sea clutter")
+    _add_iono_args(rd)
+    rd.add_argument("--freq", type=float, default=12.0, help="Radar frequency, MHz")
+    rd.add_argument("--coast-km", type=float, default=1200.0, help="Land up to this ground range, ocean beyond")
+    rd.add_argument("--aircraft-range-km", type=float, default=1500.0)
+    rd.add_argument("--aircraft-alt-km", type=float, default=10.0)
+    rd.add_argument("--aircraft-speed", type=float, default=250.0, help="Radial speed m/s, + toward the radar")
+    rd.add_argument("--ship-range-km", type=float, default=1300.0)
+    rd.add_argument("--ship-speed", type=float, default=6.0, help="Radial speed m/s, + toward the radar")
+    rd.add_argument("--out", default="hf_range_doppler.png")
 
     io = sub.add_parser("hf-ionogram", help="Synthetic vertical and/or oblique ionogram (PNG)")
     _add_iono_args(io)
@@ -334,7 +365,8 @@ def _run_hf_command(args) -> None:
     iono = _ionosphere_from_args(args)
     if args.cmd == "hf-rays":
         P.plot_ray_fan(iono, args.freq, max_range_km=args.max_range_km, target_range_km=args.target_range_km,
-                       target_alt_km=args.target_alt_km, target_window_km=args.target_window_km).savefig(args.out, dpi=140)
+                       target_alt_km=args.target_alt_km, target_window_km=args.target_window_km,
+                       coast_km=args.coast_km).savefig(args.out, dpi=140)
         sk = skip_distances(iono, [args.freq], step_km=0.5)[0]
         msg = "below the peak plasma frequency: no skip zone" if sk == 0 else (
             "all rays escape" if not np.isfinite(sk) else f"skip distance {sk:,.0f} km")
@@ -342,7 +374,8 @@ def _run_hf_command(args) -> None:
     elif args.cmd == "hf-sweep":
         freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
         P.animate_frequency_sweep(iono, args.out, freqs, target_range_km=args.target_range_km,
-                                  target_alt_km=args.target_alt_km, target_window_km=args.target_window_km)
+                                  target_alt_km=args.target_alt_km, target_window_km=args.target_window_km,
+                                  coast_km=args.coast_km)
         print(f"Saved {args.out} ({freqs.size} frames)")
         if args.target_range_km:
             from .hf.raytrace import target_hits as _th
@@ -357,6 +390,37 @@ def _run_hf_command(args) -> None:
                       f"({len(lit)} of {freqs.size} frequencies)")
             else:
                 print("Target never illuminated in this sweep")
+    elif args.cmd == "hf-range-doppler":
+        from .hf.rangedoppler import Target, plot_oth_modes
+
+        fig = plot_oth_modes(iono, args.freq, args.coast_km,
+                             Target("aircraft", args.aircraft_range_km, args.aircraft_alt_km, args.aircraft_speed, 22.0),
+                             Target("ship", args.ship_range_km, 0.0, args.ship_speed, 26.0))
+        fig.savefig(args.out, dpi=130, bbox_inches="tight")
+        c = 299_792_458.0
+        for name, v in (("aircraft", args.aircraft_speed), ("ship", args.ship_speed)):
+            print(f"{name}: {v:+g} m/s -> Doppler {2 * v * args.freq * 1e6 / c:+.2f} Hz at {args.freq:g} MHz")
+        from .hf.surface import bragg_frequency_hz
+
+        print(f"sea clutter Bragg lines: +/-{bragg_frequency_hz(args.freq):.3f} Hz")
+        print(f"Saved {args.out}")
+    elif args.cmd == "hf-sounding-video":
+        from .hf.video import make_sounding_video
+
+        freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
+        print(f"Rendering {freqs.size} frames ({freqs.size / args.fps:.0f} s of video); this takes a few minutes...")
+
+        shown = set()
+
+        def prog(i, n):
+            if (i % 20 == 0 or i == n - 1) and i not in shown:
+                shown.add(i)
+                print(f"  frame {i + 1}/{n}", flush=True)
+
+        make_sounding_video(iono, args.out, args.target_range_km, args.target_alt_km, args.target_window_km,
+                            freqs, args.fps, args.chirp_rate_khz_s * 1e3, wav_path=args.wav,
+                            spectrogram_path=args.spectrogram, progress=prog, coast_km=args.coast_km)
+        print("Saved " + ", ".join(x for x in (args.out, args.wav, args.spectrogram) if x))
     elif args.cmd == "hf-ionogram":
         P.plot_vertical_ionogram(iono).savefig(f"{args.out_prefix}_vertical.png", dpi=140)
         print(f"Saved {args.out_prefix}_vertical.png")
