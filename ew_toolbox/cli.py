@@ -140,6 +140,16 @@ def _add_hf_commands(sub) -> None:
     gw.add_argument("--distances-km", default="10,50,100,200")
     gw.add_argument("--out", default="hf_groundwave.png")
 
+    sw = sub.add_parser("hf-swr", help="HF surface-wave radar: calibrated sea clutter, range-Doppler environment, "
+                                       "frequency trade-off and noise (PNGs + table)")
+    _add_iono_args(sw)
+    sw.add_argument("--freq", type=float, default=4.5, help="Radar frequency, MHz")
+    sw.add_argument("--hour", type=float, default=12.0, help="Local time, sets the external noise")
+    sw.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
+    sw.add_argument("--bandwidth-khz", type=float, default=25.0)
+    sw.add_argument("--max-range-km", type=float, default=400.0)
+    sw.add_argument("--out-prefix", default="hf_swr")
+
     bg = sub.add_parser("hf-bragg", help="HF surface-wave radar sea echo: Bragg lines and current shift")
     bg.add_argument("--freq", type=float, default=13.4, help="Radar frequency, MHz")
     bg.add_argument("--current", type=float, default=0.4, help="Radial surface current, m/s (toward radar +)")
@@ -404,6 +414,28 @@ def _run_hf_command(args) -> None:
 
         print(f"sea clutter Bragg lines: +/-{bragg_frequency_hz(args.freq):.3f} Hz")
         print(f"Saved {args.out}")
+    elif args.cmd == "hf-swr":
+        from .hf.hfswr import HFSWR, aircraft_rcs_m2, plot_swr_environment, plot_swr_frequency_tradeoff, ship_rcs_m2
+        from .hf.noise import external_noise_fa_db, plot_noise
+
+        radar = HFSWR(f_mhz=args.freq, hour=args.hour, noise_env=args.noise_env, bandwidth_khz=args.bandwidth_khz)
+        print(f"{args.freq:g} MHz, {args.hour:04.1f} h local, {args.noise_env}: external noise F_a "
+              f"{external_noise_fa_db(args.freq, args.hour, args.noise_env):.1f} dB above kT0B")
+        print(f"range cell {radar.range_cell_km:.1f} km, Bragg lines +/-{radar.bragg_hz:.3f} Hz, "
+              f"Doppler extent +/-{radar.extent_hz('ship'):.2f} Hz (ship) / +/-{radar.extent_hz('air'):.2f} Hz (air)")
+        print(f"{'range km':>9} {'sea CNR':>8} {'4.2 kt ship':>12} {'0.5 kt boat':>12} {'aircraft (20 s)':>16}")
+        for r in (50, 100, 150, 200, 300, 400):
+            print(f"{r:9d} {float(radar.sea_cnr_db(r)):8.1f} "
+                  f"{float(radar.target_snr_db(ship_rcs_m2(args.freq, 4.2), r)):12.1f} "
+                  f"{float(radar.target_snr_db(ship_rcs_m2(args.freq, 0.5), r)):12.1f} "
+                  f"{float(radar.target_snr_db(aircraft_rcs_m2(args.freq), r, radar.cit_air_s)):16.1f}")
+        print("(dB above noise per Doppler bin; ship columns use the 164 s CIT)")
+        fig, _ = plot_swr_environment(radar, iono=iono, max_range_km=args.max_range_km)
+        outs = [f"{args.out_prefix}_environment.png", f"{args.out_prefix}_frequency.png", f"{args.out_prefix}_noise.png"]
+        fig.savefig(outs[0], dpi=130, bbox_inches="tight")
+        plot_swr_frequency_tradeoff().savefig(outs[1], dpi=130, bbox_inches="tight")
+        plot_noise(environment=args.noise_env).savefig(outs[2], dpi=130, bbox_inches="tight")
+        print("Saved " + ", ".join(outs))
     elif args.cmd == "hf-sounding-video":
         from .hf.video import make_sounding_video
 

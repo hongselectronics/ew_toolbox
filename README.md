@@ -14,6 +14,7 @@ Open-source electronic warfare analysis tools in Python. There are three parts:
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
    - ground-wave and sea-echo (Bragg) models
+   - an HF surface-wave radar model calibrated to published measurements
    - figure and animation generators
 3. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
    and related formulas with CLI, GUI and plots.
@@ -164,6 +165,7 @@ ew-toolbox hf-sounding-video --target-range-km 1500 --out hf_sounding.mp4   # ne
 ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
 ew-toolbox hf-range-doppler --freq 12 --coast-km 1200
 ew-toolbox hf-bragg --freq 13.4 --current 0.4
+ew-toolbox hf-swr --freq 4.5 --hour 12
 ```
 
 **What it covers:**
@@ -181,9 +183,22 @@ ew-toolbox hf-bragg --freq 13.4 --current 0.4
 - synthetic ionograms
 - surface-wave attenuation over sea vs land
 - HF surface-wave radar Bragg sea echo
+- an HF surface-wave radar (HFSWR) model built on published numbers:
+  - sea clutter from Barrick's σ0 = −17 dB with two-way Norton loss
+  - a system constant calibrated to an operational detection (Ponsford,
+    Sevgi & Chan, 2001)
+  - external noise vs frequency and time of day
+  - a range–Doppler signal environment: second-order sea echo, the radar's
+    own echo from the ionosphere overhead, meteor trails, co-channel
+    interference, Doppler aliasing and range-cell migration
 
-**Validation.** The ray tracer matches the Breit–Tuve and Martyn theorems to
-better than 0.1 %.
+![HF surface-wave radar signal environment](docs/hf/hfswr_environment.png)
+
+**Validation.**
+- The ray tracer matches the Breit–Tuve and Martyn theorems to better than
+  0.1 %.
+- The HFSWR model reproduces the measured Bragg lines quoted by Barrick and
+  the calibration detection (tests in `tests/test_hfswr.py`).
 
 **Details:** [`docs/hf.md`](docs/hf.md).
 
@@ -240,6 +255,8 @@ ew_toolbox/
     ionosphere.py   quasi-parabolic layers, tabulated profiles
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
     surface.py      ground wave (Norton), HFSWR Bragg sea echo
+    hfswr.py        HFSWR radar equation, calibrated sea clutter, range-Doppler environment
+    noise.py        external HF noise: atmospheric, galactic, man-made
     rangedoppler.py OTH range-Doppler maps with land/sea clutter
     video.py        sounding video with chirp-sounder audio
     plots.py        ray fans, sweep GIF, ionograms, coverage, dashboard

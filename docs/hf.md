@@ -23,6 +23,7 @@ ew-toolbox hf-ionogram --foF2 10 --foF1 4.5 --foE 3.2 --oblique-range-km 1500
 ew-toolbox hf-coverage --foF2 8
 ew-toolbox hf-groundwave --freqs 5,13,25
 ew-toolbox hf-bragg --freq 13.4 --current 0.4
+ew-toolbox hf-swr --freq 4.5 --hour 12
 ```
 
 What each command does:
@@ -40,6 +41,7 @@ draws land up to that range and ocean beyond it.
 - `hf-coverage`: ray-landing density, showing the skip zone and caustic
 - `hf-groundwave`: sea vs land field-strength table and plot
 - `hf-bragg`: sea-echo Doppler, Bragg lines and current shift
+- `hf-swr`: HF surface-wave radar: link table, range–Doppler environment, frequency trade-off, noise
 
 Every ionosphere command accepts `--foF2 --hmF2 --ymF2 --foF1 --foE`, or
 `--profile file.csv`.
@@ -293,6 +295,91 @@ second-order continuum, Rayleigh speckle and noise.
 
 ![Sea echo](hf/sea_echo.png)
 
+### HF surface-wave radar model (`hfswr.py`, `noise.py`)
+
+The Bragg spectrum above shows where sea echo sits. `hfswr.py` sets **how
+strong** it is, and how strong a ship or aircraft is against it, from
+published numbers rather than guesses.
+
+**Sea clutter.** Barrick (1972) derived the first-order cross section of a
+fully developed sea near grazing: σ0 ≈ −17 dB (vertical polarization). He
+checked it against calibrated NRL measurements at 10 MHz. He also showed that
+the loss over the sea separates out as the Norton attenuation factor, once
+each way. So the echo from a range cell of area A is
+
+    CNR = K + 10 log10(λ² σ0 A T / R⁴) + 4 F_dB(R)
+
+where T is the coherent integration time (CIT), and A is range × beamwidth ×
+range-cell depth.
+
+**Targets.** Targets use the same equation with their own cross section.
+- Ships: Skolnik's empirical HF rule, σ ≈ 52 √f_MHz · D_kt^1.5 m².
+- Aircraft: in the resonant region at HF. The peak is near that of a
+  half-wave dipole on the wing, 0.86 (2 l_w)², and the median is 10–20 dB
+  lower (Kolosov et al., 1987).
+
+**The system constant K comes from a measurement.** Transmitter power,
+antenna gains and losses are all folded into one constant, K. It is
+calibrated so the model reproduces a detection reported for the operational
+Canadian HFSWR: a 4,200 grt supply vessel at 150 nmi at about 28 dB SNR,
+with the 164 s ship-mode CIT (Ponsford, Sevgi & Chan, 2001). Two inputs are
+assumptions: treating 4,200 grt as ~4.2 kt, and taking 3.6 MHz at midday as
+the operating point.
+
+**Noise is external.** At HF, atmospheric, galactic and man-made noise set
+the floor, not the receiver. `noise.py` combines three sources:
+- atmospheric noise against frequency and local time, digitized from
+  Kolosov et al. (1987) Fig. 5.3 (summer, mid-latitude)
+- galactic noise, ITU-R P.372; it reaches the ground only above foF2
+- man-made noise, the ITU-R P.372 environment lines
+
+SNRs are scaled by the noise relative to the calibration point.
+
+![External HF noise](hf/hfswr_noise.png)
+
+**The frequency trade-off.** Sea-path loss grows quickly with frequency,
+while external noise falls. By day, the lowest frequencies reach farthest.
+At night, atmospheric noise at low HF rises by 20 dB or more, and detection
+ranges shrink. This is why operational HFSWRs sit at about 3–6 MHz and
+quote longer ranges by day.
+
+![Detection range vs frequency](hf/hfswr_frequency.png)
+
+**The signal environment.** `range_doppler_environment` builds the map a
+coastal HFSWR actually sees (after Ponsford et al. 2001, Fig. 3):
+
+- **First-order Bragg lines** at ±f_B. The approaching line is stronger when
+  the wind blows toward the radar.
+- **A second-order continuum**, with peaks near ±√2 f_B (a shaped
+  approximation, not Barrick's second-order integral).
+- **The radar's own echo from the ionosphere overhead**, at the virtual
+  height h′ (and 2h′) for the radar frequency. The repo's vertical ionogram
+  supplies h′. The echo is spread in Doppler by ionospheric motion.
+- **Meteor-trail echoes**: brief, wide in Doppler, 25–35 dB above noise.
+- **Co-channel interference**: one Doppler line across every range.
+- **Doppler aliasing and range-cell migration.** The ship-mode sweep
+  repetition gives a Doppler extent of only ±2 Hz, so an aircraft at 4.5 Hz
+  aliases. During a 164 s CIT it also crosses several range cells, so it
+  smears. Air mode repeats faster and integrates for 20 s, so it sees the
+  same aircraft cleanly. This is the problem Khan & Power (1995) solved with
+  velocity-matched filtering.
+
+![HFSWR signal environment](hf/hfswr_environment.png)
+
+```bash
+ew-toolbox hf-swr --freq 4.5 --hour 12 --noise-env "quiet rural"
+```
+
+It prints a link table (sea CNR and target SNRs vs range) and writes the
+three figures.
+
+**Limits.**
+- The Norton factor is flat-earth. Earth-curvature loss beyond ~100 km is
+  only partly absorbed by the calibration, which was made at 278 km.
+- The atmospheric-noise table is one site and season.
+- Clutter and target fluctuations are simple exponential (Rayleigh-power)
+  draws.
+
 ## Limitations
 
 - **No geomagnetic field.** O/X splitting, absorption, and the extra
@@ -300,7 +387,8 @@ second-order continuum, Rayleigh speckle and noise.
 - **Spherically layered ionosphere.** There are no horizontal gradients, so
   everything is one-hop and in-plane.
 - **The layer model is a teaching and coverage model, not a forecast.**
-- **The ground-wave model is flat-earth only.**
+- **The ground-wave model is flat-earth only**; this also applies to `hfswr.py`.
+- **The HFSWR model is calibrated, not measured.** It is set by one published detection and one site's noise curves.
 - **The sea-echo spectrum is a cartoon of the physics, not an inversion.**
 
 ## References
@@ -311,3 +399,9 @@ second-order continuum, Rayleigh speckle and noise.
 - E. C. Jordan and K. G. Balmain, *Electromagnetic Waves and Radiating Systems*, 2nd ed., Prentice-Hall, 1968, ch. 16.
 - D. D. Crombie, "Doppler spectrum of sea echo at 13.56 Mc./s.," *Nature*, 175, 1955.
 - D. E. Barrick, "First-order theory and analysis of MF/HF/VHF scatter from the sea," *IEEE Trans. Antennas Propag.*, 20(1), 1972.
+- D. E. Barrick, "Remote sensing of sea state by radar," *Ocean 72, IEEE Int. Conf. Engineering in the Ocean Environment*, 1972.
+- A. M. Ponsford, L. Sevgi and H. C. Chan, "An integrated maritime surveillance system based on high-frequency surface-wave radars, Part 2: Operational status and system performance," *IEEE Antennas Propag. Mag.*, 43(5), 2001.
+- R. H. Khan and D. Power, "Aircraft detection and tracking with high frequency radar," *IEEE International Radar Conference*, 1995.
+- A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987 (transl. W. F. Barton), ch. 4–5.
+- M. I. Skolnik, *Introduction to Radar Systems*, McGraw-Hill (HF ship cross-section rule).
+- ITU-R Recommendation P.372, *Radio noise*.
