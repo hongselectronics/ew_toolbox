@@ -42,6 +42,13 @@ Open-source electronic warfare analysis tools in Python. There are six parts:
 
 ```mermaid
 flowchart LR
+  subgraph hf["HF"]
+    iono["Ionosphere model"] --> ray["Ray tracing"] --> prod["MUF, coverage, ionograms,<br/>OTH range-Doppler"]
+    sea["Ground wave and<br/>sea clutter"] --> swr["Surface-wave<br/>radar model"]
+  end
+  subgraph comms["Communications signals"]
+    wide["Wideband IQ"] --> search["Search receiver<br/>detect, lock out, lease"] --> chan["Channelizer"] --> demod["FM demodulation,<br/>CTCSS tone"]
+  end
   subgraph pulses["Radar pulses"]
     scen["Scenario generator"] --> pdw["PDWs: TOA, RF, PW,<br/>amplitude, AOA"]
     iq["IQ from an SDR or<br/>the link simulator"] --> det["Pulse detector"] --> pdw
@@ -49,16 +56,9 @@ flowchart LR
     pdw --> stream["Streaming deinterleaver<br/>with bearing tracking"]
     stream --> report["Emitter analysis<br/>PRI type, scan, report"]
     batch --> bench["Benchmark<br/>difficulty sweeps"]
-    batch --> chain["ESM chain: match emitters<br/>across receivers, pulse TDOAs"]
+    batch --> chain["ESM chain: match emitters<br/>across receivers, pulse TDOAs,<br/>clock calibration"]
   end
   chain --> geo["Geolocation<br/>TDOA, FDOA, AOA, error ellipses"]
-  subgraph comms["Communications signals"]
-    wide["Wideband IQ"] --> search["Search receiver<br/>detect, lock out, lease"] --> chan["Channelizer"] --> demod["FM demodulation,<br/>CTCSS tone"]
-  end
-  subgraph hf["HF"]
-    iono["Ionosphere model"] --> ray["Ray tracing"] --> prod["MUF, coverage, ionograms,<br/>OTH range-Doppler"]
-    sea["Ground wave and<br/>sea clutter"] --> swr["Surface-wave<br/>radar model"]
-  end
 ```
 
 ## Why a deinterleaving testbed?
