@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
-Open-source electronic warfare analysis tools in Python. There are three parts:
+Open-source electronic warfare analysis tools in Python. There are four parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. It has three pieces:
@@ -16,7 +16,13 @@ Open-source electronic warfare analysis tools in Python. There are three parts:
    - ground-wave and sea-echo (Bragg) models
    - an HF surface-wave radar model calibrated to published measurements
    - figure and animation generators
-3. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
+3. **Emitter geolocation**: TDOA, FDOA and AOA on a WGS-84 Earth.
+   - one surface solver for all three, with error ellipses checked by
+     Monte Carlo
+   - GDOP maps
+   - cross-correlation TDOA against the Cramér–Rao bound
+   - the cross-ambiguity function
+4. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
    and related formulas with CLI, GUI and plots.
 
 > Everything here is generic and educational: open-literature methods and
@@ -202,6 +208,32 @@ ew-toolbox hf-swr --freq 4.5 --hour 12
 
 **Details:** [`docs/hf.md`](docs/hf.md).
 
+## Emitter geolocation (TDOA, FDOA, AOA)
+
+![TDOA isochrons, GDOP map, TDOA+FDOA snapshots and AOA bearings](docs/geoloc/overview.png)
+
+```bash
+ew-toolbox geo-tdoa --emitter-km 9,9 --sigma-ns 30     # 4 ground receivers, GDOP map, Monte Carlo check
+ew-toolbox geo-fdoa --snapshots 1,3,10                 # two moving aircraft, plus the cross-ambiguity function
+ew-toolbox geo-aoa --sigma-deg 2                       # lines of bearing from DF sites
+ew-toolbox geo-crlb                                    # cross-correlation TDOA vs the Cramér-Rao bound
+```
+
+**What it covers:**
+- WGS-84 geodesy (ECEF, LLA, local ENU) and one Levenberg–Marquardt solver
+  that stays on the Earth's surface
+- whitened residuals, so correlated errors are handled properly. TDOAs
+  against a common reference receiver share its error, and ignoring that
+  makes the ellipse overconfident: 75 % coverage instead of 95 %.
+- 95 % error ellipses, checked by Monte Carlo coverage, plus χ² consistency
+  (a clock bias is flagged)
+- GDOP maps: accuracy vs emitter position from geometry alone
+- TDOA+FDOA from two moving platforms over several snapshots
+- the cross-ambiguity function for joint TDOA/FDOA measurement
+- AOA with proper angle wrapping
+
+**Details:** [`docs/geolocation.md`](docs/geolocation.md).
+
 ## Benchmark results
 
 ![Emitter-count sweep](docs/benchmark/n_emitters.png)
@@ -251,6 +283,14 @@ ew_toolbox/
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
+  geoloc/
+    geodesy.py      WGS-84: ECEF, LLA, local ENU frame
+    observables.py  TDOA, TDOA+FDOA (moving platforms), AOA measurement models
+    solver.py       surface Levenberg-Marquardt, error ellipses, Monte Carlo coverage, GDOP
+    dsp.py          cross-correlation TDOA, Cramer-Rao bound, cross-ambiguity function
+    scenarios.py    ready-made scenes with known truth
+    demos.py        end-to-end runs behind the geo-* commands
+    plots.py        isochrons, isodops, bearings, ellipses, GDOP, CAF
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
@@ -264,6 +304,7 @@ docs/
   deinterleaving.md   method notes and results
   iq_loopback.md      SDR loopback setup and IQ front end
   hf.md, hf/          HF propagation guide and figures
+  geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   benchmark/          benchmark CSVs and figures
 examples/
   mixed_scene.json
@@ -277,6 +318,9 @@ tests/
 - K. Nishiguchi and M. Kobayashi, "Improved algorithm for estimating pulse repetition intervals," *IEEE Trans. AES*, 36(2), 2000.
 - R. G. Wiley, *ELINT: The Interception and Analysis of Radar Signals*, Artech House, 2006.
 - E. Gunn, A. Hosford, R. Jones, L. Zeitler, I. Groves and V. Nockles, "The Turing Synthetic Radar Dataset: A dataset for pulse deinterleaving," arXiv:2602.03856, 2026.
+- D. J. Torrieri, "Statistical theory of passive location systems," *IEEE Trans. AES*, 20(2), 1984.
+- K. C. Ho and Y. T. Chan, "Geolocation of a known altitude object from TDOA and FDOA measurements," *IEEE Trans. AES*, 33(3), 1997.
+- S. Stein, "Algorithms for ambiguity function processing," *IEEE Trans. ASSP*, 29(3), 1981.
 
 ## License
 
