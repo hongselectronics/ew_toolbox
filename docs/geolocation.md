@@ -149,6 +149,46 @@ directions make the ellipse rounder. The 400-trial coverage is about 96 %.
 Bearings are nonlinear in position, though, so the linearized ellipse is
 only an approximation, and it gets worse as σR grows.
 
+## Cross-check against an independent library
+
+```bash
+pip install ewgeo            # optional, needs Python 3.12 or newer
+ew-toolbox geo-crosscheck
+```
+
+[ewgeo](https://pypi.org/project/ewgeo/) is the Python companion to
+N. A. O'Donoughue's two geolocation textbooks (see the references). It was
+written independently of this package, so where the two agree, both are
+probably right. Nothing else here needs it, and the tests that use it
+(`tests/test_against_ewgeo.py`) skip themselves when it is not installed.
+
+Against ewgeo 1.2.5:
+
+| Comparison | Cases | Worst difference |
+|---|---|---|
+| Geodetic to ECEF | 6 | 0.11 mm |
+| ECEF to geodetic | 6 | 0.11 mm |
+| Local east/north/up to ECEF | 9 | 0.11 mm |
+| TDOA range differences | 10 | 9 × 10⁻¹³ m |
+| FDOA (Doppler differences) | 6 | below 10⁻⁹ Hz |
+| TDOA error ellipse vs ewgeo's Cramér-Rao bound | 10 | 0.02 % |
+| TDOA + FDOA error ellipse vs ewgeo's bound, 1 and 3 snapshots | 6 | 0.003 % |
+
+- **The 0.1 mm in the coordinates is a constant, not an error.** ewgeo uses
+  e² = 6.69438002290 × 10⁻³ for the ellipsoid (the GRS 80 value). This
+  package derives it from the WGS-84 flattening, 6.69437999014 × 10⁻³.
+- **The FDOA row also fixes the sign convention.** Swapping which platform
+  is the reference flips the sign, and the two libraries agree on it.
+- **The ellipse rows hold the emitter height fixed**, as the solver here
+  does. ewgeo applies such a constraint through its gradient. Its own
+  gradient for an ellipsoidal Earth raises an error in 1.2.5 (a
+  matrix-multiply operator is applied to a scalar), so the local vertical is
+  supplied instead.
+- **Not compared:** AOA, because ewgeo measures an angle from the x axis of
+  one Cartesian frame and this package measures a bearing from north in each
+  site's own tangent plane. The signal-level TDOA bound is also defined
+  differently in the two.
+
 ## Limitations
 
 - **The emitter height is known.** It is solved on the surface at that
@@ -162,6 +202,8 @@ only an approximation, and it gets worse as σR grows.
 
 ## References
 
+- N. A. O'Donoughue, *Emitter Detection and Geolocation for Electronic Warfare*, Artech House, 2019.
+- N. A. O'Donoughue, *Practical Geolocation for Electronic Warfare Using MATLAB*, Artech House, 2022. Software: [ewgeo](https://pypi.org/project/ewgeo/).
 - D. J. Torrieri, "Statistical theory of passive location systems," *IEEE Trans. Aerospace and Electronic Systems*, AES-20(2), 1984.
 - K. C. Ho and Y. T. Chan, "Geolocation of a known altitude object from TDOA and FDOA measurements," *IEEE Trans. Aerospace and Electronic Systems*, 33(3), 1997. doi:10.1109/7.599239
 - S. Stein, "Algorithms for ambiguity function processing," *IEEE Trans. Acoustics, Speech, and Signal Processing*, 29(3), 1981. doi:10.1109/TASSP.1981.1163621

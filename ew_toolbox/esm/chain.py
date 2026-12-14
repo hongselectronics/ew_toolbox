@@ -22,6 +22,8 @@ Three things make the middle steps interesting.
 * **Honest covariance.** All TDOAs of an emitter share the reference
   receiver's pulses, so they are correlated; the covariance is built from the
   actual pulse counts and the pulses the pairs have in common.
+* **Calibration.** An emitter at a known position measures the clock offsets,
+  which removes the floor (``run_chain(..., calibrate=True)``).
 
 Everything is generic and synthetic. Emitter height is assumed known.
 """
@@ -35,7 +37,7 @@ import numpy as np
 
 from ..deinterleave import Emitter, PDWs, Receiver, deinterleave
 from ..deinterleave.algorithms import DeinterleaveConfig
-from ..geoloc.geodesy import C, LocalFrame
+from ..geoloc.geodesy import C, LocalFrame, ecef2lla, enu_basis
 from ..geoloc.observables import TDOA
 from ..geoloc.solver import Fix, locate
 
@@ -56,6 +58,8 @@ class ChainScene:
     seed: int = 0
     frame: LocalFrame = field(default_factory=lambda: LocalFrame(35.0, -106.5, 1600.0))
     mast_m: float = 10.0
+    calibration: tuple[int, ...] = ()     # indices of emitters whose position is known (calibration emitters)
+    survey_sigma_m: float = 0.0           # how well those positions are known (per axis, east and north)
 
     def __post_init__(self) -> None:
         self.emitters_en_km = np.atleast_2d(np.asarray(self.emitters_en_km, dtype=float))
@@ -64,6 +68,11 @@ class ChainScene:
         self.emitters_ecef = fr.ground(self.emitters_en_km[:, 0], self.emitters_en_km[:, 1])
         self.receivers_ecef = fr.ground(self.receivers_en_km[:, 0], self.receivers_en_km[:, 1], fr.h + self.mast_m)
         self.clock_s = np.zeros(len(self.receivers_ecef))
+        # Where the system believes each calibration emitter is: the truth plus a survey error. Drawn from
+        # its own random stream so that adding a calibration emitter does not change the pulses.
+        err = np.random.default_rng([self.seed, 20221]).normal(0.0, 1.0, (len(self.calibration), 2)) * self.survey_sigma_m
+        self.surveyed_ecef = {i: fr.ground(*((self.emitters_en_km[i] * 1e3 + e) / 1e3))
+                              for i, e in zip(self.calibration, err)}
 
     def generate(self) -> list[PDWs]:
         """One PDW stream per receiver. ``label`` is the true emitter index (-1 = false alarm)."""
@@ -114,6 +123,15 @@ def demo_scene(seed: int = 7, duration_s: float = 0.1, sigma_toa_ns: float = 30.
     return ChainScene(em, [(9.0, 9.0), (25.0, -8.0), (-5.0, 14.0), (-25.0, 30.0)],
                       [(0.0, 0.0), (18.0, 4.0), (6.0, 20.0), (-12.0, 10.0)], rx, sigma_clock_ns * 1e-9,
                       duration_s, seed)
+
+
+def calibration_scene(seed: int = 7, duration_s: float = 0.1, sigma_toa_ns: float = 30.0, sigma_clock_ns: float = 10.0,
+                      beacon_pri_s: float = 250e-6, beacon_km=(4.0, 9.0), survey_sigma_m: float = 0.0, **kw) -> ChainScene:
+    """``demo_scene`` plus a beacon at a surveyed position, used to measure the receivers' clock offsets."""
+    sc = demo_scene(seed, duration_s, sigma_toa_ns, sigma_clock_ns, **kw)
+    beacon = Emitter("calibration beacon", "constant", [beacon_pri_s], 2.90e9, 2.0e-6)
+    return ChainScene([*sc.emitters, beacon], np.vstack([sc.emitters_en_km, beacon_km]), sc.receivers_en_km, sc.receiver,
+                      sc.sigma_clock_s, duration_s, seed, calibration=(len(sc.emitters),), survey_sigma_m=survey_sigma_m)
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +277,126 @@ def tdoa_covariance(cands: list[TDOACandidate], sigma_toa_s: float, sigma_clock_
 
 
 # ---------------------------------------------------------------------------
+# Step 3b: clock offsets from emitters at known positions
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ClockCalibration:
+    """Estimated clock offset of every receiver relative to receiver 0, with its covariance.
+
+    A receiver's clock offset adds the same error to every pulse it timestamps, so averaging
+    pulses cannot remove it. An emitter at a known position can: its TDOAs are predictable, and
+    what is left over after subtracting the prediction is the difference of two clock offsets.
+    This is the two-stage use of calibration emitters in O'Donoughue (2022), section 6.3
+    (first estimate the measurement biases, then locate the targets with them). A timing
+    offset enters a TDOA linearly, so the first stage has a closed form here.
+    """
+
+    offsets_s: np.ndarray                 # (K,), element 0 is zero
+    cov: np.ndarray                       # (K, K), row and column 0 are zero
+    sources: list[str] = field(default_factory=list)      # calibration emitters that contributed
+    n_pairs: list[int] = field(default_factory=list)      # fewest pulse pairs averaged, per contributing emitter
+
+    @classmethod
+    def prior(cls, n_receivers: int, sigma_clock_s: float) -> ClockCalibration:
+        """No calibration: offsets unknown, each clock independent with standard deviation ``sigma_clock_s``."""
+        cov = np.zeros((n_receivers, n_receivers))
+        cov[1:, 1:] = sigma_clock_s ** 2 * (np.eye(n_receivers - 1) + 1.0)
+        return cls(np.zeros(n_receivers), cov)
+
+    def _map(self, receivers: list[int]) -> np.ndarray:
+        """Matrix that turns per-receiver offsets into the bias of each TDOA (against receivers[0])."""
+        m = np.zeros((len(receivers) - 1, len(self.offsets_s)))
+        for i, r in enumerate(receivers[1:]):
+            m[i, r] += 1.0
+            m[i, receivers[0]] -= 1.0
+        return m
+
+    def correction(self, receivers: list[int]) -> np.ndarray:
+        """Clock bias of each TDOA of an emitter seen at ``receivers`` (reference first); subtract it."""
+        return self._map(receivers) @ self.offsets_s
+
+    def tdoa_cov(self, receivers: list[int]) -> np.ndarray:
+        """What is still unknown about those biases, as a TDOA covariance (s^2)."""
+        m = self._map(receivers)
+        return m @ self.cov @ m.T
+
+    @property
+    def sigma_s(self) -> np.ndarray:
+        """Standard deviation of each receiver's offset estimate (receiver 0 is the reference: zero)."""
+        return np.sqrt(np.diag(self.cov))
+
+
+def find_group(groups: list[dict[int, TrainInfo]], em: Emitter, **tol) -> dict[int, TrainInfo] | None:
+    """The associated group whose frequency, pulse width and PRI match a known emitter's, if any."""
+    want = TrainInfo(-1, np.zeros(0, int), np.zeros(0), float(np.mean(em.pri_s)), em.freq_hz, em.pw_s)
+    best, best_d = None, 1.0
+    for g in groups:
+        d = max(signature_distance(want, t, **tol) for t in g.values())
+        if d < best_d:
+            best, best_d = g, d
+    return best
+
+
+def estimate_clock_offsets(scene: ChainScene, groups: list[dict[int, TrainInfo]], sigma_toa_s: float | None = None,
+                           sigma_clock_s: float | None = None) -> ClockCalibration:
+    """Clock offsets from the scene's calibration emitters (``scene.calibration``).
+
+    For each calibration emitter, residual = measured TDOA - TDOA predicted from its known
+    position. The residuals of all of them are combined with the prior (independent clocks,
+    ``sigma_clock_s``) by weighted least squares, so a receiver that no calibration emitter
+    reached stays almost as uncertain as it was.
+    """
+    sig = scene.receiver.toa_noise_s if sigma_toa_s is None else sigma_toa_s
+    sig_c = scene.sigma_clock_s if sigma_clock_s is None else sigma_clock_s
+    k_rx = len(scene.receivers_ecef)
+    cal = ClockCalibration.prior(k_rx, sig_c)
+    if sig_c <= 0 or k_rx < 2:
+        return cal
+    info = np.linalg.inv(cal.cov[1:, 1:])                    # information about offsets 1..K-1
+    rhs = np.zeros(k_rx - 1)
+    for idx in scene.calibration:
+        group = find_group(groups, scene.emitters[idx])
+        if group is None or len(group) < 2:
+            continue
+        rxs = sorted(group)
+        ref, x = rxs[0], scene.surveyed_ecef[idx]
+        rng_m = np.linalg.norm(scene.receivers_ecef - x, axis=1)
+        used, cands, resid = [ref], [], []
+        for r in rxs[1:]:
+            base_s = np.linalg.norm(scene.receivers_ecef[r] - scene.receivers_ecef[ref]) / C
+            predicted = (rng_m[r] - rng_m[ref]) / C
+            options = tdoa_candidates(group[r].toa, group[ref].toa, base_s + 6 * (sig + sig_c), sig)
+            if not options:
+                continue
+            c = min(options, key=lambda o: abs(o.tdoa_s - predicted))      # the position is known: no PRI ambiguity
+            if abs(c.tdoa_s - predicted) > 6 * (np.sqrt(2) * sig_c + sig):
+                continue
+            used.append(r)
+            cands.append(c)
+            resid.append(c.tdoa_s - predicted)
+        if len(used) < 2:
+            continue
+        a = cal._map(used)[:, 1:]
+        noise = tdoa_covariance(cands, sig, 0.0)                 # measurement noise only
+        if scene.survey_sigma_m > 0:                             # an error in the known position shifts the prediction
+            lat, lon, _ = ecef2lla(x)
+            e, n, _ = enu_basis(lat, lon)
+            unit = (x - scene.receivers_ecef[used]) / rng_m[used, None]
+            jac = np.column_stack([(unit[1:] - unit[0]) @ e, (unit[1:] - unit[0]) @ n]) / C      # s per metre
+            noise = noise + scene.survey_sigma_m ** 2 * jac @ jac.T
+        w = np.linalg.inv(noise)
+        info += a.T @ w @ a
+        rhs += a.T @ w @ np.asarray(resid)
+        cal.sources.append(scene.emitters[idx].name)
+        cal.n_pairs.append(min(c.n for c in cands))
+    cov = np.linalg.inv(info)
+    cal.offsets_s[1:] = cov @ rhs
+    cal.cov[1:, 1:] = cov
+    return cal
+
+
+# ---------------------------------------------------------------------------
 # Step 4: position
 # ---------------------------------------------------------------------------
 
@@ -275,6 +413,7 @@ class EmitterFix:
     truth: int = -1
     error_m: float = float("nan")
     inside: bool | None = None
+    is_calibration: bool = False         # this emitter's own position was used to calibrate the clocks
 
     @property
     def pri_s(self) -> float:
@@ -292,11 +431,17 @@ class ChainResult:
     trains: list[list[TrainInfo]]
     fixes: list[EmitterFix]
     skipped: list[str] = field(default_factory=list)
+    calibration: ClockCalibration | None = None
 
 
 def locate_group(scene: ChainScene, group: dict[int, TrainInfo], sigma_toa_s: float | None = None,
-                 sigma_clock_s: float | None = None, search_km: float = 80.0) -> EmitterFix | None:
-    """TDOAs and a surface fix for one associated emitter; None when fewer than three receivers pair up."""
+                 sigma_clock_s: float | None = None, search_km: float = 80.0,
+                 calibration: ClockCalibration | None = None) -> EmitterFix | None:
+    """TDOAs and a surface fix for one associated emitter; None when fewer than three receivers pair up.
+
+    With a ``calibration`` the estimated clock offsets are subtracted from the TDOAs, and the
+    covariance carries what is still unknown about them instead of the full clock term.
+    """
     sig = scene.receiver.toa_noise_s if sigma_toa_s is None else sigma_toa_s
     sig_c = scene.sigma_clock_s if sigma_clock_s is None else sigma_clock_s
     rxs = sorted(group)
@@ -315,7 +460,12 @@ def locate_group(scene: ChainScene, group: dict[int, TrainInfo], sigma_toa_s: fl
     for combo in itertools.islice(itertools.product(*cand_lists), 128):
         n_combo += 1
         z = np.array([c.tdoa_s for c in combo])
-        prob = TDOA(sites, sig, cov=tdoa_covariance(list(combo), sig, sig_c))
+        if calibration is None:
+            cov = tdoa_covariance(list(combo), sig, sig_c)
+        else:
+            z = z - calibration.correction(used)
+            cov = tdoa_covariance(list(combo), sig, 0.0) + calibration.tdoa_cov(used)
+        prob = TDOA(sites, sig, cov=cov)
         fix = locate(prob, z, scene.frame, half_km=search_km)
         if best is None or fix.chi2 < best[0].chi2:
             if best is not None:
@@ -336,19 +486,27 @@ def locate_group(scene: ChainScene, group: dict[int, TrainInfo], sigma_toa_s: fl
 
 
 def run_chain(scene: ChainScene, method: str = "sdif", config: DeinterleaveConfig | None = None,
-              use_truth: bool = False, streams: list[PDWs] | None = None) -> ChainResult:
-    """Generate (or take) the per-receiver streams and run all four steps."""
+              use_truth: bool = False, streams: list[PDWs] | None = None, calibrate: bool = False) -> ChainResult:
+    """Generate (or take) the per-receiver streams and run all four steps.
+
+    ``calibrate`` first measures the receivers' clock offsets from the scene's calibration
+    emitters and uses them for every fix.
+    """
     streams = scene.generate() if streams is None else streams
     trains = extract_trains(streams, method, config, use_truth)
+    groups = associate(trains)
+    cal = estimate_clock_offsets(scene, groups) if calibrate else None
+    cal_groups = [id(find_group(groups, scene.emitters[i])) for i in scene.calibration] if calibrate else []
     fixes, skipped = [], []
-    for group in associate(trains):
-        ef = locate_group(scene, group)
+    for group in groups:
+        ef = locate_group(scene, group, calibration=cal)
         if ef is None:
             t = next(iter(group.values()))
             skipped.append(f"train near {t.freq_hz / 1e9:.3f} GHz seen at only {len(group)} receiver(s)")
         else:
+            ef.is_calibration = id(group) in cal_groups
             fixes.append(ef)
-    return ChainResult(scene, streams, trains, fixes, skipped)
+    return ChainResult(scene, streams, trains, fixes, skipped, cal)
 
 
 def ellipse_vs_pulses(scene: ChainScene, emitter: int, n_pulses=(1, 3, 10, 30, 100, 300, 1000, 3000)):
@@ -365,6 +523,27 @@ def ellipse_vs_pulses(scene: ChainScene, emitter: int, n_pulses=(1, 3, 10, 30, 1
     return n, per_ns * np.sqrt(sig ** 2 / n + sig_c ** 2), per_ns * sig / np.sqrt(n)
 
 
+def ellipse_vs_dwell(scene: ChainScene, emitter: int, dwell_s=None):
+    """95 % ellipse major semi-axis (m) against dwell time: uncalibrated, calibrated, and with perfect clocks.
+
+    Pulse counts grow with the dwell, for the emitter and for the calibration emitters alike.
+    Uncalibrated, the TDOA variance is sigma^2 / N + sigma_c^2 and stops improving. Calibrated,
+    the clock term becomes sigma^2 / N_cal (combined with the prior), which keeps shrinking.
+    Assumes the clock offsets hold still for the whole dwell.
+    """
+    t = np.logspace(-3, 1, 41) if dwell_s is None else np.asarray(dwell_s, dtype=float)
+    x = scene.emitters_ecef[emitter]
+    unit = TDOA(scene.receivers_ecef, 1e-9)
+    per_ns = locate(unit, unit.model(x), scene.frame, x0=x).summary()[0]
+    sig, sig_c = scene.receiver.toa_noise_s * 1e9, scene.sigma_clock_s * 1e9
+    n = np.maximum(t / scene.emitters[emitter].mean_pri, 1.0)
+    info = np.full(t.shape, 1.0 / sig_c ** 2 if sig_c > 0 else np.inf)          # prior, then one term per beacon
+    for i in scene.calibration:
+        info = info + np.maximum(t / scene.emitters[i].mean_pri, 1.0) / sig ** 2
+    return (t, per_ns * np.sqrt(sig ** 2 / n + sig_c ** 2), per_ns * np.sqrt(sig ** 2 / n + 1.0 / info),
+            per_ns * sig / np.sqrt(n))
+
+
 def report_lines(res: ChainResult) -> list[str]:
     sc = res.scene
     head = (f"{len(sc.receivers_ecef)} receivers, {len(sc.emitters)} emitters, {sc.duration_s * 1e3:.0f} ms; "
@@ -378,8 +557,18 @@ def report_lines(res: ChainResult) -> list[str]:
         name = sc.emitters[f.truth].name if 0 <= f.truth < len(sc.emitters) else "?"
         maj, mnr, _ = f.fix.summary()
         amb = "no" if f.n_ambiguities == 1 else (f"{f.n_ambiguities} ok" if f.resolved else f"{f.n_ambiguities} ??")
+        inside = "cal" if f.is_calibration else ("yes" if f.inside else "NO")
         lines.append(f"{name:<20} {f.freq_hz / 1e9:6.3f} {f.pri_s * 1e6:8.1f} {len(f.receivers):3d} "
                      f"{min(f.n_pairs):6d} {amb:>6} {f.error_m:8.1f} {maj:8.1f} x {mnr:4.1f} "
-                     f"{'yes' if f.inside else 'NO':>3} {f.fix.chi2:6.2f}")
+                     f"{inside:>3} {f.fix.chi2:6.2f}")
     lines += [f"skipped: {s}" for s in res.skipped]
+    cal = res.calibration
+    if cal is not None:
+        true = (sc.clock_s - sc.clock_s[0]) * 1e9
+        src = ", ".join(f"{n} ({k} pulse pairs)" for n, k in zip(cal.sources, cal.n_pairs)) or "none found: prior only"
+        lines.append(f"clock offsets against receiver 0, from {src}:")
+        for r in range(1, len(cal.offsets_s)):
+            lines.append(f"  receiver {r}: estimated {cal.offsets_s[r] * 1e9:+6.2f} ns +/- {cal.sigma_s[r] * 1e9:.2f}, "
+                         f"true {true[r]:+6.2f} ns")
+        lines.append("  ('cal' marks the calibration emitter: its own position was used, so its fix is not a test)")
     return lines

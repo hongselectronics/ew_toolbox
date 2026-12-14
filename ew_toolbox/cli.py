@@ -85,6 +85,10 @@ def build_parser() -> argparse.ArgumentParser:
     ec.add_argument("--sigma-toa-ns", type=float, default=30.0, help="TOA error per pulse")
     ec.add_argument("--sigma-clock-ns", type=float, default=10.0, help="Clock offset per receiver")
     ec.add_argument("--method", default="sdif", choices=["cdif", "sdif", "pri_transform"])
+    ec.add_argument("--calibrate", action="store_true",
+                    help="Add a beacon at a known position, measure the receivers' clock offsets with it, and show "
+                         "every fix before and after")
+    ec.add_argument("--survey-m", type=float, default=0.0, help="How well the beacon's position is known (1 sigma, m)")
     ec.add_argument("--out", default="esm_chain.png")
     return parser
 
@@ -228,6 +232,9 @@ def _add_geoloc_commands(sub) -> None:
     gc.add_argument("--trials", type=int, default=100)
     gc.add_argument("--seed", type=int, default=3)
     gc.add_argument("--out", default="geo_crlb.png")
+
+    sub.add_parser("geo-crosscheck", help="Compare coordinates, TDOA/FDOA models and error ellipses with the "
+                                          "independent ewgeo library (needs: pip install ewgeo, Python 3.12+)")
 
 
 def _add_iq_scenario_args(p) -> None:
@@ -531,6 +538,22 @@ def main() -> None:
         from .esm import demo_scene, report_lines, run_chain
         from .esm.plots import plot_chain
 
+        if args.calibrate:
+            from .esm import calibration_scene
+            from .esm.plots import plot_calibration
+
+            sc = calibration_scene(args.seed, args.duration_s, args.sigma_toa_ns, args.sigma_clock_ns,
+                                   survey_sigma_m=args.survey_m)
+            streams = sc.generate()
+            before = run_chain(sc, args.method, streams=streams)
+            after = run_chain(sc, args.method, streams=streams, calibrate=True)
+            print("Clock offsets unknown:")
+            print("\n".join(report_lines(before)))
+            print("\nAfter calibration:")
+            print("\n".join(report_lines(after)[2:]))
+            plot_calibration(before, after).savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
+            return
         res = run_chain(demo_scene(args.seed, args.duration_s, args.sigma_toa_ns, args.sigma_clock_ns), args.method)
         print("\n".join(report_lines(res)))
         plot_chain(res).savefig(args.out, dpi=130)
@@ -688,6 +711,16 @@ def _run_hf_command(args) -> None:
 def _run_geoloc_command(args) -> None:
     from .geoloc import demos
 
+    if args.cmd == "geo-crosscheck":
+        from .geoloc import crosscheck
+
+        if not crosscheck.available():
+            raise SystemExit("ewgeo is not installed. It needs Python 3.12 or newer: pip install ewgeo")
+        checks = crosscheck.run_crosscheck()
+        print("\n".join(crosscheck.report_lines(checks)))
+        if not all(c.ok for c in checks):
+            raise SystemExit(1)
+        return
     if args.cmd == "geo-tdoa":
         lines, figs, _ = demos.run_tdoa(args.emitter_km, args.sigma_ns, args.trials, args.seed)
         outs = {"tdoa": args.out}

@@ -299,6 +299,10 @@ ew-toolbox geo-crlb                                    # cross-correlation TDOA 
 - TDOA+FDOA from two moving platforms over several snapshots
 - the cross-ambiguity function for joint TDOA/FDOA measurement
 - AOA with proper angle wrapping
+- an optional cross-check against [ewgeo](https://pypi.org/project/ewgeo/),
+  the independent reference code for O'Donoughue's geolocation textbooks:
+  coordinates agree to 0.1 mm and error ellipses to 0.02 %
+  (`ew-toolbox geo-crosscheck`)
 
 **Details:** [`docs/geolocation.md`](docs/geolocation.md).
 
@@ -318,6 +322,10 @@ pulse arrival-time differences into TDOAs and solves for each position.
 - **PRI ambiguity** (a PRI shorter than twice the baseline delay) is resolved
   by trying each candidate and keeping the one whose hyperbolas meet.
 - **The ellipses are honest**: 95.3 % of 600 fixes contain the true position.
+- **A calibration emitter removes the clock floor** (`esm-chain --calibrate`).
+  A beacon at a known position measures the receivers' clock offsets to
+  about 2 ns. The ellipses shrink three to five times and still contain the
+  true position in 95.4 % of 800 fixes.
 
 **Details:** [`docs/esm_chain.md`](docs/esm_chain.md).
 
@@ -406,11 +414,12 @@ ew_toolbox/
     observables.py  TDOA, TDOA+FDOA (moving platforms), AOA measurement models
     solver.py       surface Levenberg-Marquardt, error ellipses, Monte Carlo coverage, GDOP
     dsp.py          cross-correlation TDOA, Cramer-Rao bound, cross-ambiguity function
+    crosscheck.py   optional comparison with the independent ewgeo library
     scenarios.py    ready-made scenes with known truth
     demos.py        end-to-end runs behind the geo-* commands
     plots.py        isochrons, isodops, bearings, ellipses, GDOP, CAF
   esm/
-    chain.py        per-receiver deinterleaving, association, pulse TDOAs, fixes
+    chain.py        per-receiver deinterleaving, association, pulse TDOAs, clock calibration, fixes
     plots.py        chain summary figure
   search/
     spectrum.py     windowed-FFT spectra, robust noise floor, false-alarm maths
@@ -434,7 +443,7 @@ docs/
   iq_loopback.md, iq/ SDR loopback setup, IQ front end, channelized detector figure
   hf.md, hf/          HF propagation guide and figures
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
-  esm_chain.md, esm/        ESM chain guide and figure
+  esm_chain.md, esm/        ESM chain guide and figures
   search.md, search/        search receiver guide and figure
   streaming/, elint/        figures for the streaming and emitter-analysis sections
   benchmark/          benchmark CSVs and figures

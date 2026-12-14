@@ -19,6 +19,7 @@ per emitter     solve the TDOAs for a position and a 95 % ellipse    (geoloc/)
 ```bash
 ew-toolbox esm-chain                      # demo scene, prints the table below, saves the figure
 ew-toolbox esm-chain --sigma-clock-ns 0   # perfect clocks: ellipses shrink to about a metre inside the array
+ew-toolbox esm-chain --calibrate          # measure the clock offsets with a beacon at a known position
 ```
 
 ```python
@@ -90,6 +91,101 @@ geolocation step):
 End to end, with real deinterleaving, 25 scenes gave 100 of 100 emitters
 located, every ambiguity resolved, and 94 % coverage.
 
+## Calibration emitter: removing the clock floor
+
+```bash
+ew-toolbox esm-chain --calibrate                # adds a beacon at a known position; every fix before and after
+ew-toolbox esm-chain --calibrate --survey-m 2   # the beacon's position is only known to 2 m
+```
+
+![Calibration emitter](esm/calibration.png)
+
+A receiver's clock offset is the same for every pulse, so averaging never
+removes it. An emitter at a known position does. Its TDOAs can be predicted,
+and what is left after subtracting the prediction is the difference between
+two clock offsets. This is the two-stage use of calibration emitters in
+O'Donoughue (2022), section 6.3: estimate the measurement biases first, then
+locate the targets with them.
+
+1. **Find the calibration emitter** among the deinterleaved, associated
+   trains by its known frequency, pulse width and PRI.
+2. **Measure the offsets.** Residual = measured TDOA − predicted TDOA,
+   averaged over its pulse pairs. A timing offset enters a TDOA linearly, so
+   this is one weighted least-squares step with no iteration. The result is
+   combined with what was assumed before (independent clocks, 10 ns each).
+3. **Locate everything else** with the offsets subtracted. The covariance
+   drops the clock term and carries the calibration's own uncertainty instead.
+
+The demo adds a beacon with a 250 µs PRI at (4, 9) km. In 100 ms it supplies
+367 pulse pairs per baseline, which measures each offset to 2.2 ns.
+
+| Emitter | Ellipse, clocks unknown | Ellipse, calibrated | Error before | Error after |
+|---|---|---|---|---|
+| constant 1 ms | 6.3 × 5.2 m | 2.1 × 1.7 m | 1.1 m | 1.1 m |
+| 3-position stagger | 221.8 × 12.2 m | 71.0 × 3.9 m | 66.5 m | 17.0 m |
+| high PRF 90 µs | 8.3 × 4.8 m | 1.5 × 0.9 m | 2.1 m | 1.0 m |
+| 5% jitter | 170.9 × 14.2 m | 46.3 × 3.8 m | 65.8 m | 7.9 m |
+
+In this run the high-PRF emitter's true position lies just outside its
+calibrated ellipse. About one fix in twenty should, so the statistics below
+are the real test.
+
+**Is it still honest?** Over 200 random scenes (800 fixes, true pulse labels):
+
+- **95.4 % of the calibrated ellipses contain the truth**, with a mean χ² of
+  0.95 against an expected 1.0.
+- **Median error** falls from 2.9 m to 0.9 m and from 3.5 m to 0.6 m for the
+  two emitters inside the array, and from 63.5 m to 20.5 m and from 50.3 m to
+  12.1 m for the two outside.
+- **The stated offset accuracy is right.** Offset errors divided by their
+  stated σ have a mean of 0.02 and a standard deviation of 0.98.
+- **End to end**, with real deinterleaving, 25 scenes: the beacon was found
+  every time, and all 100 targets were located inside their ellipses.
+
+**What decides how much it helps.**
+
+- **Pulses from the calibration emitter.** The offset error is σ_TOA √(2/N)
+  for N pulse pairs. That equals the uncertainty of an uncalibrated offset
+  (14.1 ns, the difference of two 10 ns clocks) at N = (σ_TOA/σ_clock)² = 9.
+  Because the earlier assumption is kept in the estimate, a weak calibration
+  emitter cannot make a fix worse.
+
+  | Beacon PRI | Pulse pairs | Offset known to | Ellipse of "constant 1 ms" |
+  |---|---|---|---|
+  | none | 0 | 14.1 ns | 6.3 m |
+  | 10 ms | 9 | 10.0 ns | 4.6 m |
+  | 2 ms | 46 | 5.6 ns | 3.0 m |
+  | 250 µs | 367 | 2.2 ns | 2.1 m |
+
+- **Dwell time** (bottom right panel). Uncalibrated, the ellipse stops near
+  6 m however long the dwell. Calibrated, it is 2.0 m at 0.1 s, 0.63 m at 1 s
+  and 0.20 m at 10 s, close to the perfect-clock values of 1.8, 0.57 and
+  0.18 m. This holds only while the offsets stay put for the whole dwell.
+- **How well the calibration emitter's position is known.** An error there
+  shifts every predicted TDOA. With that error in the covariance
+  (`--survey-m`) the ellipses grow and stay honest. Left out, they fail
+  (120 scenes, 480 fixes per row):
+
+  | Survey error (1σ per axis) | Coverage, error in the covariance | Coverage, error ignored | Ellipse of "constant 1 ms" |
+  |---|---|---|---|
+  | 0.5 m | 95 % | 79 % | 2.5 m |
+  | 2 m | 94 % | 19 % | 4.6 m |
+  | 5 m | 92 % | 2.5 % | 5.8 m |
+
+  At 5 m the calibrated ellipse is almost back to the uncalibrated 6.3 m: a
+  poorly surveyed beacon is worth little.
+- **Which receivers it reaches.** A receiver that does not hear the
+  calibration emitter stays nearly as uncertain as before (11.6 ns against
+  14.1 ns), and the fixes that need it improve less: the stagger emitter's
+  ellipse is 126 m, between the calibrated 71 m and the uncalibrated 222 m.
+
+**What this model leaves out.** The offsets here are pure clock errors, the
+same in every direction, so it does not matter where the calibration emitter
+sits. Real biases such as multipath and receiver position errors depend on
+direction, and a calibration emitter far from the target corrects those less
+well. Receiver position errors, the second stage in the book, are not
+modelled.
+
 ## Limitations
 
 - **Synthetic and generic.** Receiver positions are exact, and emitter height
@@ -102,3 +198,8 @@ located, every ambiguity resolved, and 94 % coverage.
   correlation would be the next step.
 - **Frequency-agile and sliding-PRI emitters** are limited by the batch
   deinterleaver, as described in [`deinterleaving.md`](deinterleaving.md).
+
+## References
+
+- N. A. O'Donoughue, *Practical Geolocation for Electronic Warfare Using MATLAB*, Artech House, 2022. Chapter 6 covers sensor uncertainties and calibration emitters.
+- N. A. O'Donoughue, *Emitter Detection and Geolocation for Electronic Warfare*, Artech House, 2019.
