@@ -16,6 +16,7 @@ keywords = ["electronic warfare", "ELINT", "ESM", "radar", "deinterleaving", "PR
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 video = ["imageio-ffmpeg>=0.4"]
+crosscheck = ["ewgeo>=1.2; python_version >= '3.12'"]
 
 [project.scripts]
 ew-toolbox = "ew_toolbox.cli:main"

@@ -30,14 +30,18 @@ class TDOA:
 
     The differences share receiver 0's error, so they are correlated:
     C = sigma^2 (I + 1 1^T). ``correlated=False`` uses the (wrong) independent
-    covariance sigma^2 I, which gives an overconfident ellipse.
+    covariance sigma^2 I, which gives an overconfident ellipse. ``cov`` supplies
+    a full covariance instead.
     """
 
-    def __init__(self, receivers_ecef, sigma_toa_s: float, correlated: bool = True):
+    def __init__(self, receivers_ecef, sigma_toa_s: float, correlated: bool = True, cov=None):
         self.S = np.atleast_2d(np.asarray(receivers_ecef, dtype=float))
         self.sigma = float(sigma_toa_s)
         m = len(self.S) - 1
-        self.cov = self.sigma ** 2 * (np.eye(m) + (np.ones((m, m)) if correlated else 0.0))
+        if cov is not None:  # a full TDOA covariance (s^2), e.g. from averaging different pulse counts per pair
+            self.cov = np.asarray(cov, dtype=float).reshape(m, m)
+        else:
+            self.cov = self.sigma ** 2 * (np.eye(m) + (np.ones((m, m)) if correlated else 0.0))
         self.Linv = np.linalg.inv(np.linalg.cholesky(self.cov))
         self.angular = np.zeros(m, bool)
 

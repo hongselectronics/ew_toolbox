@@ -10,6 +10,7 @@ from ..deinterleave.algorithms import DeinterleaveConfig, DeinterleaveResult, de
 from ..deinterleave.metrics import Score, score
 from ..deinterleave.pdw import PDWs
 from .align import AlignmentReport, align
+from .channelized import ChannelizerConfig, detect_pulses_channelized
 from .detect import DetectionInfo, DetectorConfig, detect_pulses
 from .waveform import Waveform
 
@@ -31,8 +32,13 @@ class PipelineResult:
 
 def run_pipeline(wave: Waveform, rx_iq: np.ndarray, fs: float, method: str = "sdif",
                  presort: bool = True, detector: DetectorConfig | None = None,
-                 config: DeinterleaveConfig | None = None) -> PipelineResult:
-    det, info = detect_pulses(rx_iq, fs, detector)
+                 config: DeinterleaveConfig | None = None, channels: int = 0) -> PipelineResult:
+    """``channels`` of 2 or more selects the channelized detector, which separates pulses that overlap in time."""
+    if channels >= 2:
+        det, cinfo = detect_pulses_channelized(rx_iq, fs, detector, ChannelizerConfig(n_channels=channels))
+        info = cinfo.detection
+    else:
+        det, info = detect_pulses(rx_iq, fs, detector)
     labels, rep = align(det, wave.truth, wave.period_s, rx_iq.size / fs)
     pdws = PDWs(det.toa, det.freq - rep.cfo_hz, det.pw, det.amp, labels)
     cfg = replace(config or IQ_DEINTERLEAVE, presort=presort)

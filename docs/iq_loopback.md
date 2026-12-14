@@ -162,13 +162,85 @@ presort. Reproduce them with `iq-sim --seed 1..10`.
 
 **Why pulses are lost.** The lost pulses are overlaps. Two pulses at different
 IFs that overlap in time come out as one merged pulse, the same pulse-on-pulse
-loss a single wideband ESM channel has. A channelized detector is the natural
-next improvement.
+loss a single wideband ESM channel has. The channelized detector described
+[below](#channelized-detection-channelizedpy) recovers most of them.
 
 **TOA error caveat.** The simulated TOA error is measured against the best-fit
 latency, with no clock drift and an ideal channel. Expect real hardware to show
 more: filter group delay varies across the band, and separate TX and RX radios
 drift by a few ppm.
+
+## Channelized detection (`channelized.py`)
+
+```bash
+ew-toolbox iq-sim --n-emitters 8 --seed 1                 # one wideband channel: Pd 85.6 %
+ew-toolbox iq-sim --n-emitters 8 --seed 1 --channels 8    # channelized: Pd 97.0 %
+ew-toolbox iq-channelize-demo --out channelized.png       # the comparison below, about 2 minutes
+```
+
+![Channelized detection](iq/channelized.png)
+
+A channelized receiver splits the band into narrower channels before it looks
+for pulses. Two pulses on different carriers land in different channels, so
+each is measured on its own. `--channels 8` selects it on `iq-sim`,
+`iq-loopback` and `iq-process`.
+
+1. **Channelize.** At 20 MS/s, eight channels 2.5 MHz apart, each sampled at
+   5 MS/s. They come from the overlap-save channelizer the search receiver
+   uses (`search/channel.py`). Neighbouring passbands overlap a little, so a
+   pulse on a boundary is seen whole by both.
+2. **Detect in every channel** with the same detector as before. A channel
+   holds about 8 dB less noise than the full band, so its threshold is set
+   3 dB higher and still reaches weaker pulses.
+3. **Arbitrate.** A pulse does not stay in its own channel. In the dense scene
+   above there are 11,356 detections across the channels for 1,706 true
+   pulses. Three kinds of copies are removed, strongest detection first:
+   - **The neighbour's copy.** The channel next door sees the same pulse at
+     the same time: whole if the pulse sits on the boundary, attenuated
+     through the filter's edge, or in part if the pulse is short and so wider
+     in frequency than a channel. A copy with the same start and end is merged
+     into the stronger detection. The frequency is power-weighted, and the
+     powers add only when each channel holds a different part of the spectrum.
+   - **Same frequency.** A weaker detection inside a stronger one at the same
+     measured frequency is the same pulse.
+   - **Edge transients ("rabbit ears").** A pulse's sharp edges put a short
+     spike into every other channel, 10 dB or more below the pulse. A weaker
+     detection that starts or ends at a stronger pulse's edge is dropped, and
+     so is any spike under 0.8 µs inside a pulse 10 dB stronger.
+
+Ten random scenes per row, 45 dB full-scale SNR (`iq-channelize-demo`):
+
+| Emitters | Pulses that overlap another | Wideband: Pd | unmatched | ARI | Channelized: Pd | unmatched | ARI |
+|---|---|---|---|---|---|---|---|
+| 4 | 5.7 % | 95.1 % | 1.9 % | 0.988 | 98.0 % | 3.7 % | 0.983 |
+| 8 | 15.3 % | 86.4 % | 5.4 % | 0.982 | 98.1 % | 3.7 % | 0.983 |
+| 11 | 20.4 % | 81.8 % | 7.3 % | 0.971 | 96.7 % | 6.0 % | 0.980 |
+
+- **Detection improves most where the band is busiest**: from 82 % to 97 % of
+  pulses with 11 emitters.
+- **The deinterleaving score barely moves** (ARI within 0.01 either way). SDIF
+  with presorting already tolerated the missing pulses in these scenes. The
+  gain is in the pulses themselves, which matters for anything that needs
+  every pulse, such as pulse-to-pulse TDOA or scan analysis.
+- **On a quiet band it is not worth it.** With four emitters the channelized
+  detector reports more spurious pulses (3.7 % against 1.9 %).
+- **At lower SNR the balance shifts further.** At 30 dB (`--snr-db 30`) the
+  edge transients sink toward the noise: detection is 97 to 98 % with 1.2 to
+  2.2 % unmatched, against 82 to 95 % with 2.0 to 7.6 % for the wideband
+  detector.
+
+**What it costs.**
+- **Precision.** A 2.5 MHz channel responds in about 0.4 µs. On the scene in
+  the commands above, median errors go from 3 ns to 13 ns in TOA, 0.9 % to
+  2.7 % in pulse width and 5 kHz to 13 kHz in frequency.
+- **Speed.** About ten times slower: 0.8 s for 50 ms of IQ, against 0.08 s.
+- **Emitters closer together than a channel is wide still merge** when their
+  pulses overlap. One of the four-emitter scenes has two such emitters and
+  19 % spurious detections.
+- **Simultaneous-signal dynamic range.** A short pulse more than 10 dB weaker
+  than a pulse it overlaps is taken for an edge transient and dropped.
+- **Simulated link only.** It has not been run on a radio capture. The
+  receiver's DC offset is removed as one constant for the whole capture.
 
 ## How the detector works (`detect.py`)
 
