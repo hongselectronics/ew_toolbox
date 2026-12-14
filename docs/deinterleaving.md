@@ -223,16 +223,226 @@ The full run takes 10–15 minutes on one CPU core.
 - **Untested emitter types.** Dwell-and-switch and sliding PRIs are generated
   but not in the sweeps. None of the reference methods models them, and
   `examples/mixed_scene.json` shows them fragmenting. That makes them a natural
-  target for new methods.
+  target for new methods. Section 7 reads both types correctly once a cluster
+  on frequency and pulse width has isolated the emitter.
 - **Agile and overlapping emitters.** Frequency-agile emitters defeat
   frequency presorting, and two emitters inside one presort cell must be
   separated on TOA alone. Both deserve their own sweeps.
 - **IQ path.** PDWs can now come from waveforms instead of directly from the
   model: synthesized IQ, a simulated link or a cabled SDR loopback, then a
-  pulse detector. See [`iq_loopback.md`](iq_loopback.md). Its detector is a
-  single wideband channel, so overlapping pulses merge; a channelized
-  detector is the next step there.
+  pulse detector. See [`iq_loopback.md`](iq_loopback.md). Its default
+  detector is a single wideband channel, so overlapping pulses merge;
+  `--channels 8` selects a channelized detector that separates them.
 - **Planned additions:**
   - the improved PRI transform with time-origin shifts for jitter
   - learned deinterleavers (clustering, sequence models) scored on the same
     harness
+
+## 6. Streaming deinterleaving (`streaming.py`)
+
+The methods above are **batch**: collect every pulse, then analyse. A real-time
+receiver cannot wait. Pulses arrive continuously, emitters come and go,
+platforms move, and an answer is needed within milliseconds.
+`streaming.py` is the online counterpart. It adds one measurement the batch
+methods ignore: **angle of arrival** (AOA).
+
+```
+PDW stream  -> gate against live clusters (frequency, pulse width, predicted bearing)
+            -> update the winner's running statistics and its bearing tracker
+            -> or start a new tentative cluster
+every 10 ms -> decay weights, merge converged clusters, declare / age off
+afterwards  -> check each cluster for a second emitter (by PRI, or Gaussian mixture + BIC)
+```
+
+```bash
+ew-toolbox stream-deinterleave --compare --plot stream.png --trackers-plot trackers.png
+ew-toolbox stream-deinterleave --in pdws.csv --split pri     # your own PDWs; an aoa_deg column is optional
+```
+
+**Scenario support.** `Emitter` gained `aoa_deg`, `aoa_rate_dps` (a moving
+platform) and `on_s` (an on/off window), and `Receiver` gained
+`aoa_noise_deg`. PDW CSVs carry an `aoa_deg` column when bearings exist.
+Scenes without bearings generate exactly the same pulses as before.
+
+### 6.1 Bearings live on a circle
+
+The mean of 359° and 1° is 0°, not 180°. The tracker is a constant-velocity
+Kalman filter on (sin θ, cos θ). Between pulses it **predicts** where the
+bearing will be, and the gate is drawn around that prediction, so a cluster
+follows a moving platform through north. Two simpler estimators are kept for
+comparison.
+
+![Bearing trackers](streaming/trackers.png)
+
+One emitter moves at 15°/s through north, with 3° of bearing noise per pulse:
+
+| Estimator | Every pulse (95th-percentile error) | 30 ms bursts every 0.5 s (error at burst start) |
+|---|---|---|
+| naive mean of degrees | 84° | 7.4° |
+| circular mean (sin/cos) | 0.9° | 7.4° |
+| Kalman on (sin, cos) | 0.4° | 0.3° |
+
+- The **naive** mean swings across the whole compass at north.
+- The **circular** mean survives the wrap. With a pulse every 0.4 ms it lags
+  by under a degree.
+- **Sparse pulses separate the two.** A scanning radar is seen in short
+  bursts. Between bursts the bearing moves about 7°, and an average starts
+  every burst that far behind (the staircase on the right). The Kalman
+  filter knows the bearing rate and predicts across the gap.
+
+### 6.2 The streaming clusterer
+
+- **Gate.** Each pulse is compared with every live cluster using a normalized
+  distance in frequency, log pulse width and bearing. It joins the closest
+  cluster inside the gate, or starts a new one.
+- **Running statistics** are exponentially weighted, so a cluster forgets old
+  pulses and can drift.
+- **Declare.** A cluster's weight grows by one per pulse and decays with a
+  0.25 s time constant. It is declared an emitter at weight 12, so isolated
+  false alarms never are.
+- **Merge and age off.** Declared clusters that have converged are merged, and
+  clusters silent for 0.3 s are closed and reported.
+
+Greedy gating can let one cluster swallow two close emitters. Two checks
+repair that afterwards:
+- **`split_by_pri`** runs the batch deinterleaver inside each cluster. This is
+  the classic two-stage ESM chain: cluster on monopulse parameters, then PRI
+  analysis per cell.
+- **`split_merged`** fits Gaussian mixtures with 1–3 components and splits
+  when the Bayesian information criterion prefers more than one.
+
+### 6.3 Result on a six-emitter scene
+
+Two seconds, six generic emitters, 10 % missed pulses, 300 false alarms per
+second (`demo_scenario`):
+
+| Emitter | What it tests |
+|---|---|
+| E1, E2 | same frequency and pulse width; separable only by bearing or PRI |
+| E3 | moving platform, bearing crosses north, ±5 % jittered PRI |
+| E4 | on for only 0.6 s (appears, then ages off) |
+| E5, E6 | close in everything: 3° and 8 MHz apart |
+
+![Streaming result](streaming/stream.png)
+
+| Method | ARI | Clusters | ARI after GMM/BIC | ARI after PRI split |
+|---|---|---|---|---|
+| stream, naive bearing | 0.597 | 8 | 0.618 | 0.683 |
+| stream, circular bearing | 0.883 | 6 | 0.966 | 0.972 |
+| stream, Kalman bearing | 0.867 | 5 | 0.991 | **1.000** |
+| batch SDIF + presort (all pulses at once) | 1.000 | 6 | | |
+
+- The naive bearing breaks E3 into three clusters. The main break is where
+  it crosses north, at 0.67 s.
+- Raw streaming with the Kalman tracker leaves E5 and E6 in one cluster
+  (5 clusters). The PRI split separates them, and the result matches the
+  batch method that sees all two seconds at once.
+- **Latency is the point.** Every emitter is declared 9–29 ms after its first
+  pulse, and E4's on and off times are reported to within a few ms. The
+  per-intercept report also gives bearing, bearing rate (E3: 15.4°/s against
+  15 true), PRI and PRI spread.
+- It runs at about 70,000 pulses per second in pure Python.
+
+**Limits.**
+- The gate assumes Gaussian measurement noise with known sizes.
+- Frequency-agile emitters fragment, as they do for presorting.
+- The split checks run after the stream ends. A production system would run
+  them periodically on live clusters.
+- Without bearings (`aoa_mode="none"`), only frequency and pulse width
+  separate emitters, and the PRI split does the rest.
+
+## 7. Emitter analysis (`analysis.py`)
+
+Deinterleaving says which pulses belong together. `analysis.py` says what the
+emitter is doing: its PRI type, its antenna scan, and a one-line report.
+
+```bash
+ew-toolbox elint-report --plot signatures.png     # built-in scene with every PRI type
+ew-toolbox elint-report --in pdws.csv             # your own PDWs
+```
+
+### 7.1 PRI type from the intervals
+
+`classify_pri` takes one emitter's pulse times and looks at the intervals
+between consecutive pulses.
+
+![PRI signatures](elint/signatures.png)
+
+| Type | What the intervals do | What is reported |
+|---|---|---|
+| constant | one sharp level | PRI from a least-squares line through the TOAs |
+| jitter | one level with random spread, no memory | mean and ± fraction |
+| stagger | a few levels, changing every pulse in a repeating pattern | the pattern and the frame period |
+| dwell & switch | a few levels, each held for a run of pulses | the PRIs and the pulses per dwell |
+| sliding | a smooth ramp that resets | the limits and the pulses per sweep |
+
+- **Levels.** Stable types put the intervals on a few sharp levels (within
+  0.3 %). A missed pulse makes an interval equal to the sum of two levels.
+  Those are recognized and set aside, so a constant PRI with 15 % of its
+  pulses missing is not mistaken for two PRIs.
+- **Order decides between stagger and dwell & switch.** Both have several
+  levels. A stagger changes level every pulse; dwell & switch holds one for a
+  run.
+- **Memory decides between sliding and jitter.** Neither has sharp levels. A
+  sliding PRI changes a little every pulse; a jittered one jumps at random.
+- **Constant PRIs are fitted across gaps.** The fit is tᵢ = t₀ + nᵢ·P, where
+  nᵢ counts the missed pulses too. That gives the PRI to about 1 part in 10⁷
+  from a few hundred pulses.
+
+A stress test over 1,000 random single emitters (200 per type, 60–1,000
+pulses, 0–15 % missed) named 997 correctly. The three misses had about 50
+pulses and were reported as "irregular", not as a wrong type.
+`tests/test_analysis.py` runs a smaller version.
+
+Naming the type is easier than measuring every parameter. Dwell & switch was
+named correctly in all 200 cases, but the complete set of PRIs and the dwell
+length came out right in 84 %. A short train cannot show every PRI: in a
+further 400 dwell & switch trials the parameters were right in 47 % of trains
+holding less than one full cycle of dwells, 95 % with one to two cycles, and
+all 237 with two or more.
+
+### 7.2 Antenna scan
+
+`analyze_scan` finds main-beam illuminations in amplitude against time. Each
+is fitted with a parabola in dB (a Gaussian beam), which gives its centre and
+−3 dB width through the amplitude noise. The scan period is the spacing of
+the centres, and the beamwidth is illumination time / period × 360°. On the
+scene above it reports 100.0 ms and 8.4° against a true 100 ms and 8°.
+
+### 7.3 The emitter report
+
+`emitter_report` runs the whole chain:
+
+1. Cluster the stream on frequency, pulse width and bearing (section 6).
+2. Classify each cluster.
+3. If a cluster has no clear type, it probably holds several emitters, so run
+   the batch PRI deinterleaver inside it and classify each train.
+
+Clustering first is what makes dwell & switch and sliding emitters readable.
+PRI-based deinterleavers break them up (section 5.3), but their pulses share
+a frequency and a pulse width, so a cluster keeps them whole.
+
+On the built-in scene (seven emitters, 5 % missed pulses, 200 false alarms
+per second) every emitter is reported with the right type and parameters,
+including two that share a frequency and pulse width and differ only in PRI:
+
+```
+  f GHz  PW us   AOA pulses PRI and scan
+  3.100   1.00     -   1517 constant PRI 250.000 us (fit rms 50 ns); scan period 100.0 ms, illumination 2.34 ms, beamwidth about 8.4 deg
+  5.400   2.00     -    756 jittered PRI 499.5 us +/-7.8%; steady (no scan modulation)
+  6.200   2.00     -   1044 3-position stagger 300/360/420 us (frame 1080.0 us); steady (no scan modulation)
+  8.800   0.80     -    718 dwell & switch: PRIs 400, 520, 650 us, about 24 pulses per dwell; steady (no scan modulation)
+  9.600   0.50     -    585 sliding PRI 500 to 800 us, about 40 pulses per sweep; steady (no scan modulation)
+ 15.000   1.50     -    547 constant PRI 700.000 us (fit rms 48 ns); steady (no scan modulation)
+ 15.000   1.50     -    399 constant PRI 930.000 us (fit rms 50 ns); steady (no scan modulation)
+```
+
+**Limits.**
+- The classifier needs a mostly pure train. Two emitters in one cluster are
+  reported as "irregular" and handed to the PRI deinterleaver.
+- A stagger element equal to the sum of two others, or a dwell PRI that is an
+  exact multiple of another, is read as a missed pulse.
+- A sliding PRI whose longest interval is more than about 1.8 times its
+  shortest cannot be told from missed pulses.
+- The scan analysis assumes a circular scan, and needs at least two
+  illuminations for a period.

@@ -50,6 +50,9 @@ class Emitter:
     beamwidth_deg: float = 3.0
     sidelobe_db: float = -25.0
     start_s: float | None = None  # None = random start phase
+    aoa_deg: float | None = None  # bearing from the receiver at t = 0 (None = no AOA measured)
+    aoa_rate_dps: float = 0.0  # bearing rate, deg/s (a moving platform)
+    on_s: list[float] | None = None  # [t_on, t_off]: the emitter radiates only inside this window
 
     def __post_init__(self) -> None:
         if self.pri_mode not in PRI_MODES:
@@ -79,6 +82,13 @@ class Emitter:
         if self.pri_mode == "stagger":
             return float(sum(self.pri_s))
         return None
+
+    def bearing(self, toa: np.ndarray) -> np.ndarray:
+        """True bearing (deg, 0-360) at each time; NaN when the emitter has no ``aoa_deg``."""
+        toa = np.asarray(toa, dtype=float)
+        if self.aoa_deg is None:
+            return np.full(toa.shape, np.nan)
+        return (self.aoa_deg + self.aoa_rate_dps * toa) % 360.0
 
     def intervals(self, n: int, rng: np.random.Generator) -> np.ndarray:
         p = np.asarray(self.pri_s)
@@ -119,6 +129,9 @@ class Emitter:
             theta = np.minimum(theta, 360.0 - theta)  # angle off boresight
             gain = -12.0 * (theta / self.beamwidth_deg) ** 2  # Gaussian beam, -3 dB at bw/2
             amp = amp + np.maximum(gain, self.sidelobe_db)
+        if self.on_s is not None:
+            on = (toa >= self.on_s[0]) & (toa < self.on_s[1])
+            toa, freq, pw, amp = toa[on], freq[on], pw[on], amp[on]
         return toa, freq, pw, amp
 
 
@@ -135,6 +148,7 @@ class Receiver:
     sensitivity_db: float = -60.0
     dead_time_s: float = 0.0  # blanking after each pulse (models pulse-on-pulse loss)
     band_hz: tuple[float, float] = (2e9, 18e9)
+    aoa_noise_deg: float = 3.0  # bearing error per pulse; used only when emitters carry ``aoa_deg``
 
 
 @dataclass
@@ -150,7 +164,7 @@ class Scenario:
         parts = []
         for idx, em in enumerate(self.emitters):
             toa, freq, pw, amp = em.generate(self.duration_s, rng)
-            parts.append(PDWs(toa, freq, pw, amp, np.full(toa.size, idx)))
+            parts.append(PDWs(toa, freq, pw, amp, np.full(toa.size, idx), em.bearing(toa)))
         n_spur = rng.poisson(rx.spurious_rate_hz * self.duration_s) if rx.spurious_rate_hz > 0 else 0
         if n_spur:
             pws = [e.pw_s for e in self.emitters] or [1e-6]
@@ -173,7 +187,11 @@ class Scenario:
         pw = p.pw * (1.0 + rng.normal(0, rx.pw_noise_frac, n))
         amp = p.amp + rng.normal(0, rx.amp_noise_db, n)
         keep = (amp >= rx.sensitivity_db) & (rng.random(n) >= rx.miss_prob)
-        p = PDWs(toa, freq, np.abs(pw), amp, p.label).subset(keep).sorted()
+        aoa = p.aoa
+        if p.has_aoa:
+            # Drawn after every other random number, so scenes without bearings are unchanged.
+            aoa = np.where(p.label < 0, rng.uniform(0, 360, n), aoa + rng.normal(0, rx.aoa_noise_deg, n)) % 360.0
+        p = PDWs(toa, freq, np.abs(pw), amp, p.label, aoa).subset(keep).sorted()
         if rx.dead_time_s > 0 and len(p):
             p = p.subset(_blank(p.toa, p.pw, rx.dead_time_s))
         return p

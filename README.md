@@ -2,13 +2,16 @@
 
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
-Open-source electronic warfare analysis tools in Python. There are four parts:
+Open-source electronic warfare analysis tools in Python. There are six parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
-   the core problems in ESM/ELINT processing. It has three pieces:
+   the core problems in ESM/ELINT processing. Its pieces:
    - a synthetic pulse-environment generator with ground truth
    - reference implementations of the classic deinterleaving algorithms
    - a scoring harness that sweeps scenario difficulty
+   - a streaming deinterleaver that tracks bearings and declares emitters
+     within tens of milliseconds
+   - emitter analysis: PRI type, antenna scan and an emitter report
 2. **HF propagation and HF radar tools**:
    - curved-Earth ionospheric ray tracing
    - MUF, skip distance and coverage
@@ -22,7 +25,11 @@ Open-source electronic warfare analysis tools in Python. There are four parts:
    - GDOP maps
    - cross-correlation TDOA against the Cramér–Rao bound
    - the cross-ambiguity function
-4. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
+4. **ESM chain**: deinterleave the pulses at several receivers, then geolocate
+   each emitter from pulse arrival times.
+5. **Wideband search receiver**: find signals in wideband IQ, give each a
+   narrowband channel, demodulate FM and read its CTCSS tone.
+6. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
    and related formulas with CLI, GUI and plots.
 
 > Everything here is generic and educational: open-literature methods and
@@ -30,6 +37,29 @@ Open-source electronic warfare analysis tools in Python. There are four parts:
 > The models are not for mission planning.
 
 ---
+
+## How the parts fit together
+
+```mermaid
+flowchart LR
+  subgraph pulses["Radar pulses"]
+    scen["Scenario generator"] --> pdw["PDWs: TOA, RF, PW,<br/>amplitude, AOA"]
+    iq["IQ from an SDR or<br/>the link simulator"] --> det["Pulse detector"] --> pdw
+    pdw --> batch["Batch deinterleaving<br/>CDIF, SDIF, PRI transform"]
+    pdw --> stream["Streaming deinterleaver<br/>with bearing tracking"]
+    stream --> report["Emitter analysis<br/>PRI type, scan, report"]
+    batch --> bench["Benchmark<br/>difficulty sweeps"]
+    batch --> chain["ESM chain: match emitters<br/>across receivers, pulse TDOAs"]
+  end
+  chain --> geo["Geolocation<br/>TDOA, FDOA, AOA, error ellipses"]
+  subgraph comms["Communications signals"]
+    wide["Wideband IQ"] --> search["Search receiver<br/>detect, lock out, lease"] --> chan["Channelizer"] --> demod["FM demodulation,<br/>CTCSS tone"]
+  end
+  subgraph hf["HF"]
+    iono["Ionosphere model"] --> ray["Ray tracing"] --> prod["MUF, coverage, ionograms,<br/>OTH range-Doppler"]
+    sea["Ground wave and<br/>sea clutter"] --> swr["Surface-wave<br/>radar model"]
+  end
+```
 
 ## Why a deinterleaving testbed?
 
@@ -157,6 +187,17 @@ ew-toolbox iq-loopback --tx-device b205mini --i-have-an-attenuator --out-prefix 
 ew-toolbox iq-loopback --tx-device pluto --rx-device b206mini --i-have-an-attenuator --out-prefix pluto_to_b206
 ```
 
+Pulses that overlap in time merge in a single wideband channel. Adding
+`--channels 8` splits the band into channels first and measures each pulse in
+its own:
+
+![Channelized detection](docs/iq/channelized.png)
+
+With 11 emitters in a 20 MHz band, a fifth of all pulses overlap another one.
+Detection rises from 82 % to 97 % of pulses. Pulse edges are located less
+sharply (around 10 ns against 3 ns), and on a quiet band the plain detector is
+the better choice.
+
 Setup, safety notes, levels and simulated performance are in
 [`docs/iq_loopback.md`](docs/iq_loopback.md).
 
@@ -208,6 +249,33 @@ ew-toolbox hf-swr --freq 4.5 --hour 12
 
 **Details:** [`docs/hf.md`](docs/hf.md).
 
+## Streaming deinterleaving and emitter analysis
+
+```bash
+ew-toolbox stream-deinterleave --compare --plot stream.png   # online clustering with bearing tracking
+ew-toolbox elint-report --plot signatures.png                # PRI type and scan for every emitter
+```
+
+![Streaming deinterleaver on a six-emitter scene](docs/streaming/stream.png)
+
+**Streaming.** Pulses are gated against live clusters on frequency, pulse
+width and predicted bearing. A Kalman filter on (sin θ, cos θ) follows a
+moving platform through north. On a six-emitter scene with 10 % missed pulses
+and 300 false alarms per second:
+- every emitter is declared 9–29 ms after its first pulse
+- with a PRI check per cluster, the result matches the batch method (ARI 1.000)
+- a naive mean of bearing in degrees breaks at north (ARI 0.60)
+
+**Emitter analysis.** `classify_pri` names the PRI type (constant, jitter,
+stagger, dwell & switch, sliding) from the pulse intervals and measures its
+parameters; missed pulses are recognized, not mistaken for a second PRI.
+Over 1,000 random emitters it named 997 correctly. `analyze_scan` gives the
+scan period and beamwidth.
+
+![PRI signatures](docs/elint/signatures.png)
+
+**Details:** sections 6 and 7 of [`docs/deinterleaving.md`](docs/deinterleaving.md).
+
 ## Emitter geolocation (TDOA, FDOA, AOA)
 
 ![TDOA isochrons, GDOP map, TDOA+FDOA snapshots and AOA bearings](docs/geoloc/overview.png)
@@ -233,6 +301,52 @@ ew-toolbox geo-crlb                                    # cross-correlation TDOA 
 - AOA with proper angle wrapping
 
 **Details:** [`docs/geolocation.md`](docs/geolocation.md).
+
+## ESM chain: from interleaved pulses to positions
+
+```bash
+ew-toolbox esm-chain
+```
+
+![ESM chain](docs/esm/chain.png)
+
+Four receivers each hear four emitters as one interleaved stream. The chain
+deinterleaves each stream, matches the emitters across receivers, averages
+pulse arrival-time differences into TDOAs and solves for each position.
+- **Averaging pulses** beats down timing noise as 1/√N, until the receivers'
+  clock offsets set a floor. The covariance carries both.
+- **PRI ambiguity** (a PRI shorter than twice the baseline delay) is resolved
+  by trying each candidate and keeping the one whose hyperbolas meet.
+- **The ellipses are honest**: 95.3 % of 600 fixes contain the true position.
+
+**Details:** [`docs/esm_chain.md`](docs/esm_chain.md).
+
+## Wideband search receiver
+
+```bash
+ew-toolbox search-demo
+```
+
+![Search receiver](docs/search/search.png)
+
+Six seconds of 1 MS/s IQ with two FM voice signals, three data bursts and a
+beacon. All six transmissions are found, with no false events. The five that
+key up during the recording are timed to within 4 ms.
+- **The noise floor comes from the data itself**: a low percentile per block
+  of bins, then a median across blocks. It stays within 0.7 dB of the truth,
+  even underneath a 54 kHz-wide signal.
+- **False alarms are predicted exactly.** The usual gamma-law shortcut for an
+  exponential average is about 30 times too optimistic at a 6 dB threshold.
+  The exact law is implemented and agrees with 30 s of measured noise to
+  within 20 %.
+- **An overlap-save channelizer** produces 16 narrowband channels in about
+  0.6 s. Mixing, filtering and decimating takes about 3 s for one.
+- **Both CTCSS tones are read**, one of them on a weak, fading signal, with no
+  false tone on the unmodulated carrier.
+- It reads raw IQ recordings at any sample rate (`--in capture.cf32 --fs 2.4e6`).
+  So far that path is checked on simulated captures only.
+
+**Details:** [`docs/search.md`](docs/search.md).
 
 ## Benchmark results
 
@@ -276,10 +390,14 @@ ew_toolbox/
     algorithms.py   CDIF, SDIF, PRI transform, presort, sequence search
     metrics.py      ARI, pulse accuracy, emitter recovery, PRI error
     benchmark.py    difficulty sweeps, CSV I/O, summaries
-    plots.py        PDW, histogram, PRI-transform and benchmark figures
+    streaming.py    online clustering with bearing tracking, split checks, intercept report
+    analysis.py     PRI-type classification, scan analysis, emitter report
+    plots.py        PDW, histogram, PRI-transform, benchmark, streaming and signature figures
   iq/
     waveform.py     scenario -> baseband IQ, simulated link, cf32 I/O
     detect.py       IQ -> PDWs (pulse detector)
+    channelized.py  channelized pulse detector: separates pulses that overlap in time
+    plots.py        channelized-detector figure
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
@@ -291,6 +409,17 @@ ew_toolbox/
     scenarios.py    ready-made scenes with known truth
     demos.py        end-to-end runs behind the geo-* commands
     plots.py        isochrons, isodops, bearings, ellipses, GDOP, CAF
+  esm/
+    chain.py        per-receiver deinterleaving, association, pulse TDOAs, fixes
+    plots.py        chain summary figure
+  search/
+    spectrum.py     windowed-FFT spectra, robust noise floor, false-alarm maths
+    events.py       run grouping, tracking with hang time, lockouts, channel leasing
+    channel.py      overlap-save channelizer, FM discriminator, CTCSS, reverse burst
+    pipeline.py     detect -> lock out -> lease -> channelize -> demodulate, sensitivity checks
+    scene.py        synthetic four-signal scene, raw IQ loaders
+    timebase.py     double-double timestamps
+    plots.py        search summary figure
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
@@ -302,9 +431,12 @@ ew_toolbox/
     plots.py        ray fans, sweep GIF, ionograms, coverage, dashboard
 docs/
   deinterleaving.md   method notes and results
-  iq_loopback.md      SDR loopback setup and IQ front end
+  iq_loopback.md, iq/ SDR loopback setup, IQ front end, channelized detector figure
   hf.md, hf/          HF propagation guide and figures
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
+  esm_chain.md, esm/        ESM chain guide and figure
+  search.md, search/        search receiver guide and figure
+  streaming/, elint/        figures for the streaming and emitter-analysis sections
   benchmark/          benchmark CSVs and figures
 examples/
   mixed_scene.json

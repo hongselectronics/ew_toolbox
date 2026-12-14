@@ -52,6 +52,40 @@ def build_parser() -> argparse.ArgumentParser:
     _add_iq_commands(sub)
     _add_hf_commands(sub)
     _add_geoloc_commands(sub)
+
+    sr = sub.add_parser("search-demo", help="Wideband search receiver: detect signals in wideband IQ, lease "
+                                            "channels, FM-demodulate, find CTCSS tones")
+    sr.add_argument("--in", dest="inp", help="Raw IQ recording; omit for the built-in four-signal scene")
+    sr.add_argument("--fmt", choices=["cf32", "sc16", "cu8"], default="cf32")
+    sr.add_argument("--fs", type=float, default=1.0e6, help="Sample rate of the recording, Hz")
+    sr.add_argument("--seconds", type=float, default=6.0, help="How much of the recording to read")
+    sr.add_argument("--start", type=float, default=0.0, help="Where in the recording to start, s")
+    sr.add_argument("--max-samples", type=float, default=30e6,
+                    help="Upper limit on samples read; the whole spectrum is held in memory (about 40 bytes a sample)")
+    sr.add_argument("--threshold-db", type=float, default=6.0)
+    sr.add_argument("--channels", type=int, default=2, help="Size of the narrowband channel pool")
+    sr.add_argument("--lockout", action="append", default=[], metavar="F1:F2[:MODE]",
+                    help="Frequency range to ignore, in kHz offset from the centre; write it with an equals sign, "
+                         "e.g. --lockout=-2:2 for a DC spike. MODE is discard (default) or deprioritize. Repeatable")
+    sr.add_argument("--write-iq", help="Also save the built-in scene as a cf32 file (to replay with --in)")
+    sr.add_argument("--seed", type=int, default=7)
+    sr.add_argument("--out", default="search.png")
+
+    ss = sub.add_parser("search-sensitivity", help="Measure the search receiver's detection probability and "
+                                                   "false-alarm rate (several minutes)")
+    ss.add_argument("--trials", type=int, default=20, help="Key-ups per signal level")
+    ss.add_argument("--noise-s", type=float, default=30.0, help="Seconds of noise for the false-alarm count")
+    ss.add_argument("--seed", type=int, default=1)
+    ss.add_argument("--out", default="search_sensitivity.png")
+
+    ec = sub.add_parser("esm-chain", help="Deinterleave pulses at four receivers, then geolocate each emitter "
+                                          "from pulse TDOAs")
+    ec.add_argument("--seed", type=int, default=7)
+    ec.add_argument("--duration-s", type=float, default=0.1)
+    ec.add_argument("--sigma-toa-ns", type=float, default=30.0, help="TOA error per pulse")
+    ec.add_argument("--sigma-clock-ns", type=float, default=10.0, help="Clock offset per receiver")
+    ec.add_argument("--method", default="sdif", choices=["cdif", "sdif", "pri_transform"])
+    ec.add_argument("--out", default="esm_chain.png")
     return parser
 
 
@@ -205,6 +239,10 @@ def _add_iq_scenario_args(p) -> None:
     p.add_argument("--seed", type=int, default=0)
 
 
+_CHANNELS_HELP = ("Split the band into this many channels before detecting (a power of two, e.g. 8), so pulses "
+                  "that overlap in time on different carriers are separated. 0 = one wideband channel")
+
+
 def _add_iq_commands(sub) -> None:
     from .deinterleave.algorithms import METHODS
     from .iq.sdr import DEVICE_KINDS
@@ -214,6 +252,7 @@ def _add_iq_commands(sub) -> None:
     sim.add_argument("--snr-db", type=float, default=45.0, help="Noise relative to a full-scale tone")
     sim.add_argument("--cfo-hz", type=float, default=2.5e3)
     sim.add_argument("--method", choices=METHODS, default="sdif")
+    sim.add_argument("--channels", type=int, default=0, help=_CHANNELS_HELP)
     sim.add_argument("--out-prefix", help="Save capture (.cf32), metadata (.json), PDWs (.csv) and a plot (.png)")
 
     lb = sub.add_parser("iq-loopback", help="Cabled SDR loopback: play a generic scenario and capture it (30+ dB attenuator!)")
@@ -230,6 +269,7 @@ def _add_iq_commands(sub) -> None:
     lb.add_argument("--rx-antenna", default="RX2", help="UHD receive port (default RX2)")
     lb.add_argument("--tx-antenna", default="TX/RX", help="UHD transmit port (default TX/RX)")
     lb.add_argument("--method", choices=METHODS, default="sdif")
+    lb.add_argument("--channels", type=int, default=0, help=_CHANNELS_HELP)
     lb.add_argument("--out-prefix", default="loopback")
     lb.add_argument("--i-have-an-attenuator", action="store_true",
                     help="Confirm TX is cabled to RX through >= 30 dB of attenuation with no antenna attached")
@@ -239,6 +279,15 @@ def _add_iq_commands(sub) -> None:
     pr.add_argument("--meta", required=True)
     pr.add_argument("--method", choices=METHODS, default="sdif")
     pr.add_argument("--threshold-db", type=float, default=10.0)
+    pr.add_argument("--channels", type=int, default=0, help=_CHANNELS_HELP)
+
+    cz = sub.add_parser("iq-channelize-demo", help="Compare the wideband and the channelized pulse detector on dense "
+                                                   "scenes (about 2 minutes)")
+    cz.add_argument("--channels", type=int, default=8)
+    cz.add_argument("--seeds", type=int, default=10, help="Random scenes per emitter count")
+    cz.add_argument("--snr-db", type=float, default=45.0)
+    cz.add_argument("--fs", type=float, default=20e6)
+    cz.add_argument("--out", default="channelized.png")
 
     wf = sub.add_parser("iq-waveform", help="Write a scenario's baseband waveform (.cf32) + truth for other tools")
     _add_iq_scenario_args(wf)
@@ -269,6 +318,24 @@ def _add_deinterleave_commands(sub) -> None:
     de.add_argument("--scenario", help="Scenario JSON; with labels in the CSV, prints a score")
     de.add_argument("--out", help="Write the PDWs with predicted labels to this CSV")
     de.add_argument("--plot", help="Write a PDW plot coloured by predicted cluster")
+
+    st = sub.add_parser("stream-deinterleave", help="Streaming deinterleaver with bearing tracking "
+                                                    "(demo scene unless --in is given)")
+    st.add_argument("--in", dest="inp", help="PDW CSV, ideally with an aoa_deg column; omit for the built-in scene")
+    st.add_argument("--aoa-mode", choices=["kalman", "circular", "naive", "none"], default="kalman")
+    st.add_argument("--split", choices=["pri", "gmm", "none"], default="pri",
+                    help="Check for merged emitters after streaming: by PRI, by Gaussian mixture + BIC, or not at all")
+    st.add_argument("--compare", action="store_true", help="Print the ablation table (needs truth labels)")
+    st.add_argument("--seed", type=int, default=21, help="Seed of the built-in scene")
+    st.add_argument("--out", help="Write the PDWs with predicted labels to this CSV")
+    st.add_argument("--plot", help="Write the bearing/frequency plot coloured by intercept")
+    st.add_argument("--trackers-plot", help="Built-in scene only: write the bearing-tracker comparison figure")
+
+    er = sub.add_parser("elint-report", help="Emitter report: PRI type, scan and parameters per emitter "
+                                             "(demo scene unless --in is given)")
+    er.add_argument("--in", dest="inp", help="PDW CSV; omit for the built-in scene with every PRI type")
+    er.add_argument("--seed", type=int, default=5, help="Seed of the built-in scene")
+    er.add_argument("--plot", help="Write the PRI-signature figure")
 
     bm = sub.add_parser("benchmark", help="Run the reproducible deinterleaving benchmark")
     bm.add_argument("--sweep", choices=[*SWEEPS, "all"], default="all")
@@ -355,17 +422,119 @@ def main() -> None:
         frac = hop_overlap_fraction(args.jammer_bw_hz, args.hop_set_bw_hz)
         print(f"Hop overlap fraction: {frac:.4f} ({frac*100:.2f}%)")
 
-    elif args.cmd in ("pdw-sim", "deinterleave", "benchmark", "plot-pdw"):
+    elif args.cmd in ("pdw-sim", "deinterleave", "stream-deinterleave", "elint-report", "benchmark", "plot-pdw"):
         _run_deinterleave_command(args)
 
     elif args.cmd in ("iq-sim", "iq-loopback", "iq-process", "iq-waveform"):
         _run_iq_command(args)
+    elif args.cmd == "iq-channelize-demo":
+        import numpy as np
+
+        from .iq import random_iq_scenario, run_pipeline, simulate_channel, synthesize
+        from .iq.plots import find_overlap, plot_channelized
+
+        summary, shown = {}, None
+        print(f"{'emitters':>8} {'overlapped':>10} | {'wideband: Pd':>12} {'false':>6} {'ARI':>6} | "
+              f"{'channelized: Pd':>15} {'false':>6} {'ARI':>6}")
+        for n_em in (4, 8, 11):
+            rows = []
+            for seed in range(1, args.seeds + 1):
+                wave = synthesize(random_iq_scenario(n_em, fs=args.fs, seed=seed), args.fs)
+                rx = simulate_channel(wave.iq, args.fs, wave.iq.size, snr_db=args.snr_db, seed=seed)
+                tr = wave.truth
+                end = tr.toa + tr.pw
+                over = np.zeros(len(tr), bool)
+                over[1:] |= tr.toa[1:] < np.maximum.accumulate(end)[:-1]
+                over[:-1] |= end[:-1] > tr.toa[1:]
+                r = [run_pipeline(wave, rx, args.fs, channels=c) for c in (0, args.channels)]
+                rows.append([over.mean()] + [v for q in r for v in (q.alignment.pd, q.alignment.false_frac, q.score.ari)])
+                if shown is None and n_em == 8 and find_overlap(tr) is not None:
+                    shown = (rx, find_overlap(tr), tr)
+            m = np.mean(rows, axis=0)
+            summary[f"{n_em} emitters"] = (m[1], m[4])
+            print(f"{n_em:8d} {m[0] * 100:9.1f}% | {m[1] * 100:11.1f}% {m[2] * 100:5.1f}% {m[3]:6.3f} | "
+                  f"{m[4] * 100:14.1f}% {m[5] * 100:5.1f}% {m[6]:6.3f}")
+        if shown is not None:
+            from .iq.channelized import ChannelizerConfig
+
+            fig = plot_channelized(shown[0], args.fs, shown[1], shown[2], 0.0, summary,
+                                   ChannelizerConfig(n_channels=args.channels))
+            fig.savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
 
     elif args.cmd.startswith("hf-"):
         _run_hf_command(args)
 
     elif args.cmd.startswith("geo-"):
         _run_geoloc_command(args)
+
+    elif args.cmd == "search-demo":
+        from . import search as ws
+        from .search.plots import plot_search
+
+        truth, lockouts = None, []
+        for spec in args.lockout:
+            parts = spec.split(":")
+            if len(parts) not in (2, 3) or (len(parts) == 3 and parts[2] not in ("discard", "deprioritize")):
+                raise SystemExit(f"--lockout {spec!r}: expected F1:F2 or F1:F2:discard|deprioritize, in kHz")
+            f1, f2 = sorted((float(parts[0]) * 1e3, float(parts[1]) * 1e3))
+            lockouts.append(ws.Lockout(f1, f2, parts[2] if len(parts) == 3 else "discard", "--lockout"))
+        if args.inp:
+            fs, seconds = args.fs, args.seconds
+            if seconds * fs > args.max_samples:
+                seconds = args.max_samples / fs
+                print(f"Reading {seconds:.2f} s, not {args.seconds:g} s: --max-samples is {args.max_samples:.3g}")
+            x = ws.load_iq(args.inp, args.fmt, fs, seconds, args.start)
+        else:
+            x, fs, truth = ws.demo_scene(args.seed)
+            if not lockouts:
+                lockouts = [ws.Lockout(-222e3, -218e3, "discard", "known CW beacon"),
+                            ws.Lockout(-90e3, -10e3, "deprioritize", "data bursts, low interest")]
+            if args.write_iq:
+                x.astype("complex64").tofile(args.write_iq)
+                print(f"Saved {args.write_iq} ({fs / 1e6:g} MS/s, cf32)")
+        cfg = ws.SearchConfig(threshold_db=args.threshold_db, n_channels=args.channels)
+        try:
+            res = ws.run_search(x, fs, cfg, lockouts)
+        except ValueError as exc:                                # e.g. a recording shorter than 40 FFT frames
+            raise SystemExit(f"search-demo: {exc}") from exc
+        print(f"{len(x) / fs:.2f} s at {fs / 1e6:g} MS/s")
+        print("\n".join(ws.report_lines(res, truth)))
+        span = len(x) / fs
+        if args.inp and any(e.f1 <= 0 <= e.f2 and e.t2 - e.t1 > 0.9 * span for e in res.events):
+            print("Note: an event sits at the centre frequency for the whole recording. That is usually the "
+                  "receiver's own DC spike; add --lockout=-2:2 to ignore it.")
+        plot_search(res, truth, lockouts, threshold_db=args.threshold_db).savefig(args.out, dpi=130)
+        print(f"Saved {args.out}")
+
+    elif args.cmd == "search-sensitivity":
+        from . import search as ws
+        from .search.pipeline import detection_curve, noise_only_check
+        from .search.plots import plot_sensitivity
+
+        snr = list(range(0, 15))
+        thr = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+        curves = {}
+        for label, mb in (("3 bins or more (default)", 3), ("1 bin or more", 1)):
+            curves[label] = detection_curve(snr, args.trials, config=ws.SearchConfig(min_bins=mb), seed=args.seed)
+            print(f"{label:<26}" + " ".join(f"{100 * v:4.0f}" for v in curves[label]))
+        print(f"{'C/N in one RBW, dB':<26}" + " ".join(f"{v:4d}" for v in snr))
+        runs = [noise_only_check(6.0, seed=k, thresholds_db=thr) for k in range(max(1, round(args.noise_s / 6)))]
+        pfa = [float(sum(r["exceedance"][i] for r in runs) / len(runs)) for i in range(len(thr))]
+        looks = sum(r["bins_tested"] for r in runs)
+        print("false alarms per bin: " + ", ".join(f"{t:g} dB {p:.2e}" for t, p in zip(thr, pfa)))
+        print(f"false events in {6 * len(runs)} s of noise: {sum(r['false_events'] for r in runs)} ({looks:.3g} bin-looks)")
+        plot_sensitivity(snr, curves, thr, pfa, bins_tested=looks).savefig(args.out, dpi=130)
+        print(f"Saved {args.out}")
+
+    elif args.cmd == "esm-chain":
+        from .esm import demo_scene, report_lines, run_chain
+        from .esm.plots import plot_chain
+
+        res = run_chain(demo_scene(args.seed, args.duration_s, args.sigma_toa_ns, args.sigma_clock_ns), args.method)
+        print("\n".join(report_lines(res)))
+        plot_chain(res).savefig(args.out, dpi=130)
+        print(f"Saved {args.out}")
 
 
 def _ionosphere_from_args(args):
@@ -597,7 +766,7 @@ def _run_iq_command(args) -> None:
         _print_scenario(wave)
         rx = simulate_channel(wave.iq, wave.fs, int(1.3 * wave.iq.size), snr_db=args.snr_db,
                               delay_s=0.0137, cfo_hz=args.cfo_hz, gain_db=-6, seed=args.seed)
-        r = run_pipeline(wave, rx, wave.fs, args.method)
+        r = run_pipeline(wave, rx, wave.fs, args.method, channels=args.channels)
         print(format_report(r))
         if args.out_prefix:
             _save_run(args.out_prefix, wave, rx, {"source": "simulated link", "snr_db": args.snr_db}, r)
@@ -638,7 +807,7 @@ def _run_iq_command(args) -> None:
                 rxr.close()
         if getattr(rxr, "rx_overflows", 0):
             print(f"WARNING: {rxr.rx_overflows} receive overflows (samples dropped) - lower --fs or use USB 3.")
-        r = run_pipeline(wave, rx, wave.fs, args.method)
+        r = run_pipeline(wave, rx, wave.fs, args.method, channels=args.channels)
         print(format_report(r))
         _save_run(args.out_prefix, wave, rx, {
             "source": f"loopback {tx.describe()} -> {rxr.describe()}", "fc_hz": args.fc,
@@ -651,7 +820,8 @@ def _run_iq_command(args) -> None:
             meta = json.load(fh)
         wave = synthesize(Scenario.from_dict(meta["scenario"]), meta["fs"])
         rx = load_cf32(args.capture)
-        r = run_pipeline(wave, rx, wave.fs, args.method, detector=DetectorConfig(threshold_db=args.threshold_db))
+        r = run_pipeline(wave, rx, wave.fs, args.method, detector=DetectorConfig(threshold_db=args.threshold_db),
+                         channels=args.channels)
         print(format_report(r))
 
 
@@ -693,12 +863,104 @@ def _run_deinterleave_command(args) -> None:
             print(f"Score: recovery {s.recovery:.2f}  pulse accuracy {s.pulse_accuracy:.3f}  "
                   f"ARI {s.ari:.3f}  false clusters {s.n_false}  PRI error {s.pri_rel_err:.2e}")
         if args.out:
-            PDWs(pdws.toa, pdws.freq, pdws.pw, pdws.amp, res.labels).to_csv(args.out)
+            pdws.with_labels(res.labels).to_csv(args.out)
             print(f"Saved {args.out}")
         if args.plot:
             from .deinterleave.plots import plot_pdws
 
             plot_pdws(pdws, res.labels, f"{args.method}{' + presort' if args.presort else ''}").savefig(args.plot, dpi=140)
+            print(f"Saved {args.plot}")
+
+    elif args.cmd == "stream-deinterleave":
+        from .deinterleave import streaming as sm
+
+        sc = None
+        if args.inp:
+            pdws = PDWs.from_csv(args.inp)
+        else:
+            sc = sm.demo_scenario(args.seed)
+            pdws = sc.generate()
+        cfg = sm.StreamConfig(aoa_mode=args.aoa_mode)
+        res = sm.stream_deinterleave(pdws, cfg)
+        n_raw = res.n_emitters
+        if args.split == "pri":
+            res = sm.split_by_pri(pdws, res)
+        elif args.split == "gmm":
+            res = sm.split_merged(pdws, res, cfg)
+        truth = pdws.label if (pdws.label >= 0).any() else None
+        print(f"{len(pdws)} pulses -> {res.n_emitters} intercepts ({n_raw} before the {args.split} split check); "
+              f"{(res.labels < 0).mean() * 100:.1f}% of pulses unassigned")
+        print(f"{'id':>4} {'pulses':>6} {'first s':>8} {'last s':>7} {'declared':>9} {'f GHz':>7} {'PW us':>6} "
+              f"{'AOA':>6} {'deg/s':>6} {'PRI us':>8} {'spread':>7}" + ("  truth" if truth is not None else ""))
+        for it in res.intercepts:
+            line = (f"{it.id:4d} {it.n_pulses:6d} {it.t_first:8.3f} {it.t_last:7.3f} "
+                    f"{(it.declared_at - it.t_first) * 1e3:6.0f} ms {it.freq_hz / 1e9:7.3f} {it.pw_s * 1e6:6.2f} "
+                    f"{it.aoa_deg:6.1f} {it.aoa_rate_dps:6.1f} {it.pri_s * 1e6:8.1f} {it.pri_spread * 100:6.1f}%")
+            if truth is not None:
+                import numpy as np
+
+                v, c = np.unique(truth[it.indices], return_counts=True)
+                k = int(v[np.argmax(c)])
+                name = "false alarms" if k < 0 else (sc.emitters[k].name if sc else f"emitter {k}")
+                line += f"  {name} ({c.max() / it.n_pulses * 100:.0f}% pure)"
+            print(line)
+        if truth is not None:
+            from .deinterleave import adjusted_rand_index
+
+            real = truth >= 0
+            print(f"ARI on true-emitter pulses: {adjusted_rand_index(truth[real], res.labels[real]):.3f}")
+        if args.compare and truth is not None:
+            print(f"{'method':<44} {'ARI':>6} {'n':>3} {'+GMM':>7} {'n':>3} {'+PRI':>7} {'n':>3}")
+            for row in sm.compare_modes(pdws, config=cfg):
+                extra = (f" {row['ari_gmm']:7.3f} {row['n_gmm']:3d} {row['ari_pri']:7.3f} {row['n_pri']:3d}"
+                         if "ari_gmm" in row else "")
+                print(f"{row['method']:<44} {row['ari']:6.3f} {row['n']:3d}{extra}")
+        if args.out:
+            pdws.with_labels(res.labels).to_csv(args.out)
+            print(f"Saved {args.out}")
+        if args.plot:
+            from .deinterleave.plots import plot_stream
+
+            names = None
+            if sc is not None:  # built-in scene: label each intercept with the emitter it mostly holds
+                import numpy as np
+
+                names = {}
+                for it in res.intercepts:
+                    v, c = np.unique(pdws.label[it.indices], return_counts=True)
+                    k = int(v[np.argmax(c)])
+                    names[it.id] = sc.emitters[k].name if k >= 0 else "false alarms"
+            plot_stream(pdws, res, names=names).savefig(args.plot, dpi=130)
+            print(f"Saved {args.plot}")
+        if args.trackers_plot and sc is not None:
+            from .deinterleave.plots import plot_bearing_trackers
+
+            fig, _ = plot_bearing_trackers(*sm.moving_emitter_track(seed=args.seed))
+            fig.savefig(args.trackers_plot, dpi=130)
+            print(f"Saved {args.trackers_plot}")
+
+    elif args.cmd == "elint-report":
+        from .deinterleave import analysis as an
+
+        sc = None
+        if args.inp:
+            pdws = PDWs.from_csv(args.inp)
+        else:
+            sc = an.demo_scenario(args.seed)
+            pdws = sc.generate()
+        reports = an.emitter_report(pdws)
+        print(f"{len(pdws)} pulses -> {len(reports)} emitters")
+        print("\n".join(an.report_lines(reports)))
+        if sc is not None:
+            print("truth:")
+            for e in sc.emitters:
+                pri = "/".join(f"{p * 1e6:.0f}" for p in e.pri_s)
+                extra = f", scan {e.scan_period_s * 1e3:.0f} ms, beam {e.beamwidth_deg:g} deg" if e.scan_period_s else ""
+                print(f"{e.freq_hz / 1e9:7.3f} {e.pw_s * 1e6:6.2f}  {e.pri_mode} {pri} us{extra}")
+        if args.plot:
+            from .deinterleave.plots import plot_emitter_report
+
+            plot_emitter_report(pdws, reports).savefig(args.plot, dpi=130)
             print(f"Saved {args.plot}")
 
     elif args.cmd == "benchmark":

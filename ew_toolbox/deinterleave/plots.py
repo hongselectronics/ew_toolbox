@@ -5,7 +5,12 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .algorithms import DeinterleaveConfig, difference_histogram, histogram_threshold, pri_transform
+from .algorithms import (
+    DeinterleaveConfig,
+    difference_histogram,
+    histogram_threshold,
+    pri_transform,
+)
 from .benchmark import SWEEPS, summarize
 from .pdw import PDWs
 
@@ -119,4 +124,111 @@ def plot_benchmark(rows: list[dict], sweep: str, metrics: tuple[str, ...] = ("re
     axes[0].legend(fontsize=8, frameon=False)
     fig.suptitle(f"Deinterleaving benchmark — sweep: {sweep} ({n_trials} random scenarios per point; "
                  f"solid = presort, dashed = none; band = ±1σ)", fontsize=10)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Streaming deinterleaver
+# ---------------------------------------------------------------------------
+
+def plot_stream(pdws: PDWs, result, title: str = "Streaming deinterleaver", names: dict | None = None):
+    """Bearing vs time and frequency vs bearing, coloured by intercept; declarations marked."""
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.6), constrained_layout=True, facecolor="white")
+    un = result.labels < 0
+    ax[0].plot(pdws.toa[un], pdws.aoa[un], ".", color="0.8", ms=1.5, label="unassigned")
+    ax[1].plot(pdws.aoa[un], pdws.freq[un] / 1e9, ".", color="0.8", ms=1.5)
+    for k, it in enumerate(result.intercepts):
+        c = _CLUSTER_COLORS[k % len(_CLUSTER_COLORS)]
+        lab = (names or {}).get(it.id, f"#{it.id}")
+        ax[0].plot(pdws.toa[it.indices], pdws.aoa[it.indices], ".", color=c, ms=2, label=lab)
+        ax[0].plot(it.declared_at, pdws.aoa[it.indices[0]], marker="v", color=c, mec="k", mew=0.6, ms=7, ls="none")
+        ax[1].plot(pdws.aoa[it.indices], pdws.freq[it.indices] / 1e9, ".", color=c, ms=2)
+    ax[0].set(xlabel="time (s)", ylabel="bearing (deg)", ylim=(0, 360))
+    ax[0].set_title(f"{title}: bearing vs time (▼ = declared)", fontsize=10, loc="left")
+    ax[0].legend(markerscale=5, fontsize=7.5, ncol=4, loc="upper right")
+    ax[1].set(xlabel="bearing (deg)", ylabel="frequency (GHz)", xlim=(0, 360))
+    ax[1].set_title("frequency vs bearing", fontsize=10, loc="left")
+    for a in ax:
+        a.grid(alpha=0.3)
+    return fig
+
+
+def plot_bearing_trackers(toa, aoa_meas, aoa_true, burst_s: float = 0.03, every_s: float = 0.5, config=None):
+    """One moving emitter, three bearing estimators: every pulse (left) and short bursts (right)."""
+    from .streaming import track_bearing, wrap_deg
+
+    toa, aoa_meas, aoa_true = (np.asarray(x, float) for x in (toa, aoa_meas, aoa_true))
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.4), constrained_layout=True, facecolor="white")
+    burst = (toa % every_s) < burst_s
+    out = {}
+    for a, sel, ttl in ((ax[0], np.ones(toa.size, bool), "every pulse"),
+                        (ax[1], burst, f"{burst_s * 1e3:.0f} ms bursts every {every_s:g} s (a scanning emitter)")):
+        t, m, tr = toa[sel], aoa_meas[sel], aoa_true[sel]
+        first = np.r_[True, np.diff(t) > 0.1]
+        a.plot(t, wrap_deg(m), ".", color="0.75", ms=2.5, label="measurements")
+        a.plot(toa, wrap_deg(aoa_true), "k", lw=1, label="truth")
+        for mode, c in (("naive", "#d62728"), ("circular", "#ff7f0e"), ("kalman", "#2ca02c")):
+            est = track_bearing(t, m, mode, config)
+            err = np.abs(wrap_deg(est - tr))
+            if sel.all():
+                val = float(np.percentile(err, 95))
+                lab = f"{mode}: 95th-percentile error {val:.1f}°"
+            else:
+                val = float(np.median(err[first][1:]))
+                lab = f"{mode}: error at burst start {val:.1f}° (median)"
+            out[(mode, bool(sel.all()))] = val
+            a.plot(t, wrap_deg(est), color=c, lw=1.4, label=lab)
+        a.set(xlabel="time (s)", ylabel="bearing (deg, signed)", ylim=(-200, 200))
+        a.set_title(ttl, fontsize=10, loc="left")
+        a.legend(fontsize=7.5, loc="lower right")
+        a.grid(alpha=0.3)
+    return fig, out
+
+
+# ---------------------------------------------------------------------------
+# ELINT emitter analysis
+# ---------------------------------------------------------------------------
+
+def plot_emitter_report(pdws: PDWs, reports, max_emitters: int = 8):
+    """The analyst's view: interval vs time for each emitter (its PRI signature), plus the scan of the scanner."""
+    reports = list(reports)[:max_emitters]
+    scanner = next((r for r in reports if r.scan.kind == "scanning"), None)
+    n = len(reports) + (1 if scanner is not None else 0)
+    ncols = 3 if n > 4 else 2
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5.2 * ncols, 3.1 * nrows), constrained_layout=True,
+                             facecolor="white", squeeze=False)
+    flat = list(axes.ravel())
+    for k, (ax, r) in enumerate(zip(flat, reports)):
+        t = pdws.toa[r.indices]
+        d = np.diff(t) * 1e6
+        c = _CLUSTER_COLORS[k % len(_CLUSTER_COLORS)]
+        ax.plot(t[1:] * 1e3, d, ".", ms=2.5, color=c)
+        top = 2.3 * np.median(d)
+        ax.set_ylim(0, top)
+        ax.set_xlabel("time (ms)", fontsize=8)
+        ax.set_ylabel("interval to previous pulse (µs)", fontsize=8)
+        ax.set_title(f"{r.freq_hz / 1e9:.2f} GHz: {r.pri.describe()}", fontsize=8.5, loc="left", wrap=True)
+        if k == 0 and r.pri.missed_frac > 0.01:
+            ax.text(0.99, 0.04, "points above the main band: a pulse was missed", transform=ax.transAxes,
+                    ha="right", va="bottom", fontsize=7.5, color="0.35")
+        ax.grid(alpha=0.3)
+        ax.tick_params(labelsize=8)
+    used = len(reports)
+    if scanner is not None:
+        ax = flat[used]
+        used += 1
+        t, a = pdws.toa[scanner.indices], pdws.amp[scanner.indices]
+        ax.plot(t * 1e3, a, ".", ms=2.5, color="0.35")
+        for tc in scanner.scan.centers_s:
+            ax.axvline(tc * 1e3, color="#d62728", ls=":", lw=1)
+        ax.set_xlabel("time (ms)", fontsize=8)
+        ax.set_ylabel("amplitude (dB)", fontsize=8)
+        ax.set_title(f"{scanner.freq_hz / 1e9:.2f} GHz: {scanner.scan.describe()}", fontsize=8.5, loc="left", wrap=True)
+        ax.grid(alpha=0.3)
+        ax.tick_params(labelsize=8)
+    for ax in flat[used:]:
+        ax.axis("off")
+    fig.suptitle("PRI signatures: what each emitter's pulse intervals do over time", x=0.01, ha="left",
+                 fontsize=12, weight="bold")
     return fig
