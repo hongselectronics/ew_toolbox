@@ -51,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_deinterleave_commands(sub)
     _add_iq_commands(sub)
     _add_hf_commands(sub)
+    _add_geoloc_commands(sub)
     return parser
 
 
@@ -154,6 +155,45 @@ def _add_hf_commands(sub) -> None:
     bg.add_argument("--freq", type=float, default=13.4, help="Radar frequency, MHz")
     bg.add_argument("--current", type=float, default=0.4, help="Radial surface current, m/s (toward radar +)")
     bg.add_argument("--out", default="hf_bragg.png")
+
+
+def _pair(txt):
+    v = [float(x) for x in txt.split(",")]
+    if len(v) != 2:
+        raise argparse.ArgumentTypeError("expected two comma-separated numbers, e.g. 9,9")
+    return tuple(v)
+
+
+def _add_geoloc_commands(sub) -> None:
+    gt = sub.add_parser("geo-tdoa", help="TDOA geolocation: 4 ground receivers, isochrons, GDOP map, "
+                                         "Monte Carlo ellipse check")
+    gt.add_argument("--emitter-km", type=_pair, default=(9.0, 9.0), help="Emitter east,north in km")
+    gt.add_argument("--sigma-ns", type=float, default=30.0, help="TOA error per receiver, ns")
+    gt.add_argument("--trials", type=int, default=400, help="Monte Carlo trials (0 to skip)")
+    gt.add_argument("--seed", type=int, default=3)
+    gt.add_argument("--out", default="geo_tdoa.png")
+
+    gf = sub.add_parser("geo-fdoa", help="TDOA+FDOA from two moving aircraft, snapshots, cross-ambiguity function")
+    gf.add_argument("--emitter-km", type=_pair, default=(5.0, 20.0), help="Emitter east,north in km")
+    gf.add_argument("--snapshots", default="1,3,10", help="Comma-separated snapshot counts to compare")
+    gf.add_argument("--spacing-s", type=float, default=6.0)
+    gf.add_argument("--sigma-tdoa-ns", type=float, default=100.0)
+    gf.add_argument("--sigma-fdoa-hz", type=float, default=0.1)
+    gf.add_argument("--seed", type=int, default=3)
+    gf.add_argument("--out", default="geo_fdoa.png")
+    gf.add_argument("--caf-out", default="geo_caf.png")
+
+    ga = sub.add_parser("geo-aoa", help="AOA geolocation: lines of bearing from DF sites, Monte Carlo ellipse check")
+    ga.add_argument("--emitter-km", type=_pair, default=(15.0, 12.0), help="Emitter east,north in km")
+    ga.add_argument("--sigma-deg", type=float, default=2.0)
+    ga.add_argument("--trials", type=int, default=400)
+    ga.add_argument("--seed", type=int, default=3)
+    ga.add_argument("--out", default="geo_aoa.png")
+
+    gc = sub.add_parser("geo-crlb", help="TDOA by cross-correlation vs SNR, against the Cramer-Rao bound")
+    gc.add_argument("--trials", type=int, default=100)
+    gc.add_argument("--seed", type=int, default=3)
+    gc.add_argument("--out", default="geo_crlb.png")
 
 
 def _add_iq_scenario_args(p) -> None:
@@ -324,6 +364,9 @@ def main() -> None:
     elif args.cmd.startswith("hf-"):
         _run_hf_command(args)
 
+    elif args.cmd.startswith("geo-"):
+        _run_geoloc_command(args)
+
 
 def _ionosphere_from_args(args):
     from .hf.ionosphere import Ionosphere, ProfileTable
@@ -471,6 +514,30 @@ def _run_hf_command(args) -> None:
     elif args.cmd == "hf-dashboard":
         P.hf_dashboard(iono, args.freq, args.oblique_range_km).savefig(args.out, dpi=120)
         print(f"Saved {args.out}")
+
+
+def _run_geoloc_command(args) -> None:
+    from .geoloc import demos
+
+    if args.cmd == "geo-tdoa":
+        lines, figs, _ = demos.run_tdoa(args.emitter_km, args.sigma_ns, args.trials, args.seed)
+        outs = {"tdoa": args.out}
+    elif args.cmd == "geo-fdoa":
+        snaps = tuple(int(x) for x in args.snapshots.split(","))
+        lines, figs, _ = demos.run_fdoa(args.emitter_km, snaps, args.spacing_s, args.sigma_tdoa_ns,
+                                        args.sigma_fdoa_hz, seed=args.seed)
+        outs = {"fdoa": args.out, "caf": args.caf_out}
+    elif args.cmd == "geo-aoa":
+        lines, figs, _ = demos.run_aoa(args.emitter_km, args.sigma_deg, args.trials, args.seed)
+        outs = {"aoa": args.out}
+    else:
+        lines, figs, _ = demos.run_crlb(args.trials, args.seed)
+        outs = {"crlb": args.out}
+    print("\n".join(lines))
+    for key, path in outs.items():
+        if key in figs:
+            figs[key].savefig(path, dpi=130, bbox_inches="tight")
+            print(f"Saved {path}")
 
 
 def _iq_wave(args):
