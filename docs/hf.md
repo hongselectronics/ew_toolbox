@@ -264,6 +264,18 @@ ew-toolbox hf-range-doppler --freq 12 --coast-km 1200 --aircraft-range-km 1500 -
 ew-toolbox hf-sweep --target-range-km 1500 --coast-km 1200 --out sweep_ocean.gif
 ```
 
+### Detection range by antenna and site
+
+The tools above show where a frequency lands. How strong the echo is, and so
+how far a radar with given antennas detects a target, is on its own page:
+[`hf_detection.md`](hf_detection.md). It covers antenna patterns over real
+ground (`antennas.py`) and the skywave radar equation (`skywave.py`).
+
+```bash
+ew-toolbox hf-antenna --out hf_antenna.png
+ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect_day.png
+```
+
 ## Surface wave and HF surface-wave radar (`surface.py`)
 
 ### Ground wave

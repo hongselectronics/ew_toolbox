@@ -1,0 +1,598 @@
+"""Skywave (over-the-horizon) radar: signal-to-noise ratio and detection range for a chosen pair of antennas.
+
+The free-space radar equation does not hold for a path through the ionosphere:
+the ionosphere focuses and spreads the beam, it puts nothing at all inside the
+skip distance, and only the part of the antenna pattern that leaves at the right
+elevation angle reaches a given range. The general form (Kolosov et al., ch. 2)
+replaces the two ``4 pi R^2`` spreading terms by path losses found by ray tracing.
+This module does that calculation:
+
+1. Find the path of each ray in a dense fan (:func:`hop_paths`). Each pair of neighbouring rays
+   bounds a *ray tube*; the power radiated into it is the transmit antenna's
+   gain at that elevation times the solid angle of the tube.
+2. That power lands on the strip of ground between the two rays. Power over
+   area gives the power density there, so focusing, the skip-zone edge and the
+   spreading of high rays all follow from the geometry. Tubes arriving by
+   different modes (E or F layer, one hop or two) add in power.
+3. Each tube loses power to D-region absorption (an empirical formula in the
+   sun's zenith angle, sunspot number, frequency and obliquity) and, for a
+   second hop, to the ground reflection in between.
+4. The echo returns the same way, weighted by the receive antenna, so the
+   received power is ``P sigma T_t T_r lambda^2 / 4 pi`` with one path sum for
+   each antenna.
+5. Noise is external (atmospheric, galactic, man-made: :mod:`.noise`). Because
+   it enters through the same antenna, the receive antenna's *directivity*
+   counts, not its efficiency: ground loss under a receive array costs nothing
+   until the external noise falls to the receiver's own.
+
+The antennas (:mod:`.antennas`) enter only through their gain at the take-off
+angle, which is why the choice of antenna and of the ground it stands on moves
+the detection range by so much.
+
+What is left out: the Earth's magnetic field (so the two magnetoionic modes and
+their Faraday rotation are one ray with an average polarization loss),
+deviative absorption near the reflection height, sporadic E, auroral
+absorption, horizontal gradients, and ground reflection close to the target.
+The ionosphere changes by the hour; results are for the profile supplied.
+
+References: A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987,
+ch. 2 (radar equation), ch. 5 (noise), ch. 9 (system parameters); D. L. Lucas
+and G. W. Haydon, "Predicting statistical performance indexes for high
+frequency ionospheric telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1,
+1966 (absorption); ITU-R Rec. P.372 (noise).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .antennas import C_M_PER_US, Antenna, Ground, as_ground, azimuth_beamwidth_deg
+from .ionosphere import EARTH_RADIUS_KM, Ionosphere
+from .noise import external_noise_fa_db
+
+KT0_DBW_HZ = -203.977                              # 10 log10(k * 290 K)
+DEFAULT_FAN = np.arange(0.25, 50.0, 0.05)          # elevation angles of the ray fan, degrees
+DEFAULT_EDGES_KM = np.arange(400.0, 6025.0, 25.0)  # ground-range bins
+
+
+def solar_zenith_deg(lat_deg: float, day_of_year: int, hour: float) -> float:
+    """Sun's zenith angle at local solar time ``hour``."""
+    dec = np.radians(23.44) * np.sin(2 * np.pi * (284 + day_of_year) / 365.0)
+    lat = np.radians(lat_deg)
+    c = np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(2 * np.pi * (hour - 12.0) / 24.0)
+    return float(np.degrees(np.arccos(np.clip(c, -1.0, 1.0))))
+
+
+def absorption_index(chi_deg: float, ssn: float) -> float:
+    """Lucas-Haydon absorption index ``(1 + 0.0037 S) (cos 0.881 chi)^1.3``, with a night-time floor of 0.1."""
+    c = np.cos(np.radians(0.881 * min(chi_deg, 102.0)))
+    return float(max((1.0 + 0.0037 * ssn) * max(c, 0.0) ** 1.3, 0.1))
+
+
+def absorption_db(f_mhz, elev_deg, chi_deg: float = 30.0, ssn: float = 100.0, gyro_mhz: float = 1.2,
+                  height_km: float = 100.0, re_km: float = EARTH_RADIUS_KM):
+    """D-region absorption for one hop (up and down through the layer), dB.
+
+    ``677.2 I sec(phi) / ((f + f_H)^1.98 + 10.2)``: ``phi`` is the ray's angle from the vertical at the absorbing
+    height, ``f_H`` the electron gyrofrequency there, ``I`` the absorption index. A median-day empirical fit.
+    (The form and the index are from the 1966 report; the two constants are the commonly quoted values, whose
+    integer parts are what the scanned report shows.)
+    """
+    sin_phi = re_km * np.cos(np.radians(np.asarray(elev_deg, dtype=float))) / (re_km + height_km)
+    sec_phi = 1.0 / np.sqrt(1.0 - sin_phi ** 2)
+    return 677.2 * absorption_index(chi_deg, ssn) * sec_phi / ((np.asarray(f_mhz, dtype=float) + gyro_mhz) ** 1.98 + 10.2)
+
+
+def bounce_loss_db(elev_deg, f_mhz: float, ground="sea"):
+    """Loss at a ground reflection between hops, dB, for a wave of mixed polarization."""
+    rv, rh = as_ground(ground).reflection(np.radians(np.asarray(elev_deg, dtype=float)), f_mhz)
+    return -10 * np.log10(np.maximum((np.abs(rv) ** 2 + np.abs(rh) ** 2) / 2.0, 1e-12))
+
+
+@dataclass
+class Conditions:
+    """The ionosphere and the time-dependent inputs that go with it."""
+
+    iono: object                       # an Ionosphere or a ProfileTable
+    hour: float = 12.0                 # local time: sets the atmospheric noise
+    chi_deg: float = 30.0              # sun's zenith angle: sets the absorption
+    ssn: float = 100.0                 # sunspot number
+    gyro_mhz: float = 1.2
+    noise_env: str = "quiet rural"
+    bounce_ground: str | Ground = "sea"
+
+    @classmethod
+    def at(cls, iono, hour: float, lat_deg: float = 40.0, day_of_year: int = 172, **kw) -> "Conditions":
+        """Conditions with the sun's zenith angle worked out from latitude, day and local time."""
+        return cls(iono, hour=hour, chi_deg=solar_zenith_deg(lat_deg, day_of_year, hour), **kw)
+
+
+@dataclass
+class Tubes:
+    """Ray tubes that come back to the ground at one frequency. One entry per tube and hop count."""
+
+    f_mhz: float
+    elev_deg: np.ndarray        # elevation at launch (and at landing)
+    d_elev_rad: np.ndarray      # angular width of the tube
+    lo_km: np.ndarray           # ground interval the tube lands on
+    hi_km: np.ndarray
+    hops: np.ndarray
+    group_km: np.ndarray
+    apex_km: np.ndarray
+    loss_db: np.ndarray         # absorption, plus ground reflections between hops (one way)
+    re_km: float = EARTH_RADIUS_KM
+    cache: dict = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def skip_km(self) -> float:
+        return float(self.lo_km.min()) if self.lo_km.size else float("nan")
+
+
+@dataclass
+class Hops:
+    """One-hop ray paths through a spherically layered ionosphere, one entry per launch elevation."""
+
+    elevation_deg: np.ndarray
+    landed: np.ndarray          # False where the ray goes through the ionosphere
+    ground_km: np.ndarray       # nan where it does not land
+    group_km: np.ndarray
+    apex_km: np.ndarray
+
+
+def hop_paths(iono, f_mhz: float, elevations_deg, dh_km: float = 0.25) -> Hops:
+    """Ground range, group path and reflection height of each ray, by quadrature.
+
+    In a spherically layered ionosphere ``r n cos(elevation)`` is constant along a ray (Bouguer's rule), so the
+    path is an integral over height that ends where the ray turns. Taking ``r^2 n^2`` as linear across each height
+    step makes each step's integral exact, including the one that holds the turning point. Ground range then
+    varies smoothly with elevation, which the power-density calculation needs: it divides by the *difference* in
+    landing range of neighbouring rays, and a stepped ray tracer's landing ranges are too noisy for that.
+    :func:`ew_toolbox.hf.raytrace.trace_fan` gives the same paths to within its step error.
+    """
+    prof = iono.table() if isinstance(iono, Ionosphere) else iono
+    re = prof.re_km
+    elev = np.atleast_1d(np.asarray(elevations_deg, dtype=float))
+    hb = max(prof.base_km - 1.0, 0.0)
+    h = np.arange(hb, prof.top_km + dh_km, dh_km)
+    r = re + h
+    q = r ** 2 * (1.0 - prof.fp2_at(h) / f_mhz ** 2)
+    p = re * np.cos(np.radians(elev))
+    u = q[None, :] - (p ** 2)[:, None]
+    below = u <= 0
+    landed = below.any(axis=1)
+    turn = np.where(landed, np.argmax(below, axis=1), u.shape[1])            # first height at or past the turn
+    u0, u1 = u[:, :-1], u[:, 1:]
+    cell = np.arange(u.shape[1] - 1)[None, :]
+    whole = cell < (turn[:, None] - 1)
+    last = cell == (turn[:, None] - 1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        root0 = np.sqrt(np.maximum(u0, 0.0))
+        w_whole = 2.0 * dh_km / (root0 + np.sqrt(np.maximum(u1, 0.0)))
+        frac = np.where(last, u0 / (u0 - u1), 0.0)                             # how far into its cell the ray turns
+        w_last = 2.0 * root0 * dh_km / (u0 - u1)
+    w = np.where(whole, w_whole, 0.0) + np.where(last, w_last, 0.0)
+    r_mid = r[None, :-1] + 0.5 * dh_km * np.where(last, frac, 1.0)
+    rb = r[0]
+    theta = np.arccos(np.clip(p / rb, -1, 1)) - np.radians(elev) + np.sum(w * p[:, None] / r_mid, axis=1)
+    path = np.sqrt(rb ** 2 - p ** 2) - np.sqrt(re ** 2 - p ** 2) + np.sum(w * r_mid, axis=1)
+    apex = np.sum(np.where(last, h[None, :-1] + frac * dh_km, 0.0), axis=1)
+    nan = np.where(landed, 1.0, np.nan)
+    return Hops(elev, landed, 2 * re * theta * nan, 2 * path * nan, apex * nan)
+
+
+def ray_tubes(cond: Conditions, f_mhz: float, elevations_deg=DEFAULT_FAN, max_hops: int = 2) -> Tubes:
+    """Pair neighbouring rays of the fan into tubes; repeat each for 2..``max_hops`` hops.
+
+    A pair is dropped when its rays reflect from different layers (reflection heights more than 40 km apart) or
+    land more than 500 km apart: the power in such a tube is spread too thinly to matter and no single strip
+    of ground describes it.
+    """
+    elev = np.asarray(elevations_deg, dtype=float)
+    fan = hop_paths(cond.iono, f_mhz, elev)
+    re = getattr(cond.iono, "re_km", EARTH_RADIUS_KM)
+    ok = fan.landed[:-1] & fan.landed[1:]
+    with np.errstate(invalid="ignore"):
+        ok &= np.abs(np.diff(fan.apex_km)) < 40.0
+        ok &= np.abs(np.diff(fan.ground_km)) < 500.0
+    i = np.nonzero(ok)[0]
+    mid = 0.5 * (elev[i] + elev[i + 1])
+    lo = np.minimum(fan.ground_km[i], fan.ground_km[i + 1])
+    hi = np.maximum(fan.ground_km[i], fan.ground_km[i + 1])
+    grp = 0.5 * (fan.group_km[i] + fan.group_km[i + 1])
+    apex = 0.5 * (fan.apex_km[i] + fan.apex_km[i + 1])
+    absorb = absorption_db(f_mhz, mid, cond.chi_deg, cond.ssn, cond.gyro_mhz, re_km=re)
+    bounce = bounce_loss_db(mid, f_mhz, cond.bounce_ground)
+    parts = {k: [] for k in ("elev", "de", "lo", "hi", "hops", "grp", "apex", "loss")}
+    for n in range(1, max_hops + 1):
+        keep = n * hi < 0.9 * np.pi * re
+        for key, val in (("elev", mid), ("de", np.radians(elev[i + 1] - elev[i])), ("lo", n * lo), ("hi", n * hi),
+                         ("hops", np.full(i.size, n)), ("grp", n * grp), ("apex", apex),
+                         ("loss", n * absorb + (n - 1) * bounce)):
+            parts[key].append(val[keep])
+    cat = {k: np.concatenate(v) if v else np.zeros(0) for k, v in parts.items()}
+    return Tubes(float(f_mhz), cat["elev"], cat["de"], cat["lo"], cat["hi"], cat["hops"].astype(int), cat["grp"],
+                 cat["apex"], cat["loss"], re)
+
+
+@dataclass
+class Transfer:
+    """One-way path sums per ground-range bin, for one antenna."""
+
+    range_km: np.ndarray        # bin centres
+    t: np.ndarray               # power density per radiated watt, 1/m^2, measured across the ray
+    elev_deg: np.ndarray        # take-off angle, weighted by delivered power (nan where nothing arrives)
+    loss_db: np.ndarray         # absorption and ground-reflection loss, weighted likewise
+    group_km: np.ndarray
+    one_hop: np.ndarray         # share of the power that arrives by one-hop modes
+
+    @property
+    def t_db(self) -> np.ndarray:
+        return 10 * np.log10(np.maximum(self.t, 1e-300))
+
+
+def overlap(lo_km, hi_km, edges_km, min_width_km=0.0) -> np.ndarray:
+    """Fraction of each interval ``[lo, hi]`` that falls in each bin (bins x intervals).
+
+    Intervals narrower than ``min_width_km`` (one value, or one per interval) are widened to it about their centre.
+    """
+    lo, hi = np.asarray(lo_km, dtype=float), np.asarray(hi_km, dtype=float)
+    half = 0.5 * np.maximum(hi - lo, np.maximum(min_width_km, 1e-6))
+    mid = 0.5 * (lo + hi)
+    lo, hi = (mid - half)[None, :], (mid + half)[None, :]
+    e0, e1 = np.asarray(edges_km[:-1])[:, None], np.asarray(edges_km[1:])[:, None]
+    return np.clip(np.minimum(hi, e1) - np.maximum(lo, e0), 0.0, None) / (hi - lo)
+
+
+def one_way(tubes: Tubes, antenna: Antenna, ground="wet", range_edges_km=DEFAULT_EDGES_KM, az_deg: float = 0.0,
+            use: str = "gain", smooth_km: float = 100.0) -> Transfer:
+    """Power density over the ground for one radiated watt (``use="gain"``), or the same sum weighted by the
+    antenna's directivity (``use="directivity"``, for a receive antenna in external noise).
+
+    At the edge of the skip zone neighbouring rays land on top of each other and ray theory gives an unbounded
+    power density. ``smooth_km`` spreads every tube over at least that much ground per hop, which bounds the
+    focusing gain there; the real ionosphere's irregularities blur the edge at least as much.
+    """
+    edges = np.asarray(range_edges_km, dtype=float)
+    centre = 0.5 * (edges[:-1] + edges[1:])
+    if tubes.elev_deg.size == 0:
+        z = np.zeros(centre.size)
+        return Transfer(centre, z, z * np.nan, z * np.nan, z * np.nan, z * np.nan)
+    if use == "gain":
+        gv, gh = antenna.gain(tubes.elev_deg, az_deg, tubes.f_mhz, ground)
+        g = gv + gh
+    elif use == "directivity":
+        g = antenna.directivity(tubes.elev_deg, az_deg, tubes.f_mhz, ground)
+    else:
+        raise ValueError("use must be 'gain' or 'directivity'")
+    e = np.radians(tubes.elev_deg)
+    # Power per radian of azimuth in the tube, over sin(elevation) to turn ground area into area across the ray.
+    w = g * np.cos(e) * tubes.d_elev_rad / (4 * np.pi) * 10 ** (-tubes.loss_db / 10) / np.sin(e)
+    a = tubes.re_km * 1e3
+    strip = a * np.sin(centre / tubes.re_km) * np.diff(edges) * 1e3          # ground area per radian of azimuth
+    key = (edges.size, float(edges[0]), float(edges[-1]), float(smooth_km))
+    if key not in tubes.cache:
+        tubes.cache[key] = overlap(tubes.lo_km, tubes.hi_km, edges, smooth_km * tubes.hops)
+    share = tubes.cache[key]
+    p = share @ w
+    with np.errstate(invalid="ignore", divide="ignore"):
+        def mean(x):
+            return np.where(p > 0, (share @ (w * x)) / p, np.nan)
+
+        return Transfer(centre, p / strip, mean(tubes.elev_deg), mean(tubes.loss_db), mean(tubes.group_km),
+                        mean((tubes.hops == 1).astype(float)))
+
+
+@dataclass
+class Result:
+    """Signal-to-noise ratio against ground range at one frequency."""
+
+    f_mhz: float
+    range_km: np.ndarray
+    snr_db: np.ndarray              # after coherent integration; -inf where no ray lands
+    density_dbw_m2: np.ndarray      # power density at the target
+    tx: Transfer
+    rx: Transfer
+    rcs_m2: float
+    fa_db: float                    # external noise factor
+    noise_dbw_hz: float             # noise density, external plus receiver, referred to a lossless antenna
+    skip_km: float
+    cell_m2: np.ndarray             # ground area of one range-azimuth cell
+    cnr_db: np.ndarray              # sea or ground clutter in that cell, over noise
+    scr_db: np.ndarray              # target over that clutter, before Doppler processing
+    terms_db: dict = field(default_factory=dict)
+
+    def at(self, range_km: float) -> int:
+        return int(np.argmin(np.abs(self.range_km - range_km)))
+
+
+@dataclass
+class Span:
+    """Where the signal-to-noise ratio reaches the required value."""
+
+    near_km: float
+    far_km: float
+    covered_km: float
+
+    def __bool__(self) -> bool:
+        return self.covered_km > 0
+
+
+def detection_span(range_km, snr_db, need_db: float = 12.0) -> Span:
+    r, s = np.asarray(range_km, dtype=float), np.asarray(snr_db, dtype=float)
+    ok = s >= need_db
+    if not ok.any():
+        return Span(float("nan"), float("nan"), 0.0)
+    step = np.gradient(r)
+    return Span(float(r[ok][0] - step[ok][0] / 2), float(r[ok][-1] + step[ok][-1] / 2), float(step[ok].sum()))
+
+
+@dataclass
+class SkywaveRadar:
+    """A transmit and a receive antenna, the grounds they stand on, and the radar's power and processing."""
+
+    tx: Antenna
+    rx: Antenna
+    tx_ground: str | Ground = "wet"
+    rx_ground: str | Ground = "wet"
+    p_avg_w: float = 200e3
+    cit_s: float = 4.0                  # coherent integration time
+    bandwidth_hz: float = 10e3          # sets the range cell (15 km at 10 kHz)
+    rx_noise_figure_db: float = 10.0
+    loss_db: float = 6.0                # polarization mismatch (3 dB) and processing losses (3 dB)
+    az_deg: float = 0.0                 # look direction from both antennas' boresight
+    max_hops: int = 2
+    sigma0_db: float = -23.0            # surface scattering coefficient for the clutter estimate
+    smooth_km: float = 100.0            # least ground extent of a ray tube, per hop (see one_way)
+
+    def noise_dbw_hz(self, f_mhz: float, cond: Conditions) -> tuple[float, float]:
+        """(noise density referred to a lossless receive antenna, external noise factor), both in dB."""
+        fa_db = float(external_noise_fa_db(f_mhz, cond.hour, cond.noise_env, getattr(cond.iono, "fmax_mhz", 7.0)))
+        eta = 10 ** ((self.rx.ground_loss_db(f_mhz, self.rx_ground) + self.rx.efficiency_db) / 10)
+        own = (10 ** (self.rx_noise_figure_db / 10) - eta) / eta
+        return KT0_DBW_HZ + 10 * np.log10(10 ** (fa_db / 10) + own), fa_db
+
+    def evaluate(self, cond: Conditions, f_mhz: float, rcs_m2, range_edges_km=DEFAULT_EDGES_KM,
+                 tubes: Tubes | None = None) -> Result:
+        """Signal-to-noise ratio against range. ``rcs_m2`` is a number or a function of frequency in MHz."""
+        tubes = ray_tubes(cond, f_mhz, max_hops=self.max_hops) if tubes is None else tubes
+        sigma = float(rcs_m2(f_mhz)) if callable(rcs_m2) else float(rcs_m2)
+        sides = []
+        for ant, ground, use in ((self.tx, self.tx_ground, "gain"), (self.rx, self.rx_ground, "directivity")):
+            edges = np.asarray(range_edges_km, dtype=float)
+            key = (id(ant), as_ground(ground), use, self.az_deg, self.smooth_km, edges.size, float(edges[0]),
+                   float(edges[-1]))
+            if key not in tubes.cache:                       # the same antenna serves many radars in a comparison
+                side = one_way(tubes, ant, ground, edges, self.az_deg, use, self.smooth_km)
+                lo, hi = ant.band_mhz(f_mhz)
+                if not lo <= f_mhz <= hi:
+                    side.t = np.zeros_like(side.t)           # outside the band the antenna is built for
+                tubes.cache[key] = side, ant                 # holding the antenna keeps its id from being reused
+            sides.append(tubes.cache[key][0])
+        tt, tr = sides
+        lam = C_M_PER_US / f_mhz
+        n0, fa_db = self.noise_dbw_hz(f_mhz, cond)
+        terms = {"power": 10 * np.log10(self.p_avg_w), "rcs": 10 * np.log10(sigma),
+                 "aperture": 10 * np.log10(lam ** 2 / (4 * np.pi)), "integration": 10 * np.log10(self.cit_s),
+                 "noise": -n0, "losses": -self.loss_db}
+        fixed = sum(terms.values())
+        with np.errstate(divide="ignore"):
+            snr = fixed + 10 * np.log10(tt.t) + 10 * np.log10(tr.t)
+            density = terms["power"] + 10 * np.log10(tt.t)
+        width = np.radians(azimuth_beamwidth_deg(self.rx, f_mhz, self.rx_ground))
+        cos_e = np.cos(np.radians(np.where(np.isfinite(tt.elev_deg), tt.elev_deg, 0.0)))
+        cell = tt.range_km * 1e3 * width * (C_M_PER_US * 1e6 / (2 * self.bandwidth_hz)) / cos_e
+        clutter = self.sigma0_db + 10 * np.log10(cell)
+        return Result(float(f_mhz), tt.range_km, snr, density, tt, tr, sigma, fa_db, n0, tubes.skip_km, cell,
+                      snr - terms["rcs"] + clutter, terms["rcs"] - clutter, terms)
+
+    def scan(self, cond: Conditions, freqs_mhz, rcs_m2, range_edges_km=DEFAULT_EDGES_KM, tubes=None) -> "Scan":
+        """Evaluate a set of frequencies. ``tubes`` (one per frequency, from :func:`ray_tubes`) can be reused
+        across radars that differ only in their antennas."""
+        freqs = np.asarray(freqs_mhz, dtype=float)
+        tubes = [ray_tubes(cond, f, max_hops=self.max_hops) for f in freqs] if tubes is None else tubes
+        res = [self.evaluate(cond, f, rcs_m2, range_edges_km, tb) for f, tb in zip(freqs, tubes)]
+        return Scan(freqs, res[0].range_km, np.array([r.snr_db for r in res]), res)
+
+
+@dataclass
+class Scan:
+    """Signal-to-noise ratio over frequency and range."""
+
+    freqs_mhz: np.ndarray
+    range_km: np.ndarray
+    snr_db: np.ndarray              # frequencies x ranges
+    results: list
+
+    def best(self) -> tuple[np.ndarray, np.ndarray]:
+        """(best signal-to-noise ratio at each range, the frequency that gives it)."""
+        s = np.where(np.isfinite(self.snr_db), self.snr_db, -np.inf)
+        i = np.argmax(s, axis=0)
+        top = s[i, np.arange(s.shape[1])]
+        return top, np.where(np.isfinite(top), self.freqs_mhz[i], np.nan)
+
+    def span(self, need_db: float = 12.0) -> Span:
+        """Range covered when the radar may pick the best frequency for each range."""
+        return detection_span(self.range_km, self.best()[0], need_db)
+
+
+def budget_lines(res: Result, range_km: float) -> list[str]:
+    """The radar equation at one range, term by term, as text."""
+    j = res.at(range_km)
+    if not np.isfinite(res.snr_db[j]):
+        return [f"{res.f_mhz:g} MHz, {res.range_km[j]:.0f} km: no ray lands here (skip distance {res.skip_km:.0f} km)"]
+    t = res.terms_db
+    free = -10 * np.log10(4 * np.pi * (res.tx.group_km[j] * 1e3) ** 2)
+    rows = [
+        (f"{res.f_mhz:g} MHz, ground range {res.range_km[j]:.0f} km", None),
+        ("average power", t["power"], "dBW"),
+        ("spreading over the group path, one way", free, f"dB(1/m^2)   path {res.tx.group_km[j]:.0f} km"),
+        ("absorption and ground reflections, out", -res.tx.loss_db[j],
+         f"dB   {100 * res.tx.one_hop[j]:.0f} % of power by one hop"),
+        ("transmit antenna at take-off angle, with focusing", res.tx.t_db[j] - free + res.tx.loss_db[j],
+         f"dB   take-off {res.tx.elev_deg[j]:.1f} deg"),
+        ("  = power density at the target", res.density_dbw_m2[j], "dBW/m^2"),
+        ("target cross-section", t["rcs"], f"dBsm ({res.rcs_m2:.0f} m^2)"),
+        ("spreading over the group path, back", -10 * np.log10(4 * np.pi * (res.rx.group_km[j] * 1e3) ** 2), "dB(1/m^2)"),
+        ("absorption and ground reflections, back", -res.rx.loss_db[j], "dB"),
+        ("receive directivity at arrival angle, with focusing",
+         res.rx.t_db[j] + 10 * np.log10(4 * np.pi * (res.rx.group_km[j] * 1e3) ** 2) + res.rx.loss_db[j], "dB"),
+        ("wavelength^2 / 4 pi", t["aperture"], "dB(m^2)"),
+        ("coherent integration", t["integration"], "dB(s)"),
+        ("noise density", -t["noise"], f"dBW/Hz   external noise factor {res.fa_db:.1f} dB"),
+        ("polarization and processing losses", t["losses"], "dB"),
+        ("  = signal-to-noise ratio", res.snr_db[j], "dB"),
+        ("clutter in the same cell, over noise", res.cnr_db[j], f"dB   cell {res.cell_m2[j] / 1e6:.0f} km^2"),
+        ("target over that clutter, before Doppler", res.scr_db[j], "dB"),
+    ]
+    out = []
+    for row in rows:
+        out.append(row[0] if row[1] is None else f"  {row[0]:<52s}{row[1]:9.1f} {row[2]}")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Figures
+# ---------------------------------------------------------------------------
+
+def plot_patterns(antennas: dict, f_mhz: float, grounds=("dry", "wet", "sea"), max_elev_deg: float = 40.0,
+                  width_in: float = 11.5):
+    """Gain against elevation for each antenna, one panel per ground. ``antennas`` maps a label to an antenna."""
+    import matplotlib.pyplot as plt
+
+    from .plots import INK, INK2, SERIES, _style
+    elev = np.linspace(0.25, max_elev_deg, 400)
+    fig, axes = plt.subplots(1, len(grounds), figsize=(width_in, width_in * 0.4), facecolor="white", sharey=True)
+    axes = np.atleast_1d(axes)
+    floor = -10.0
+    for ax, gname in zip(axes, grounds):
+        g = as_ground(gname)
+        for (label, ant), col in zip(antennas.items(), SERIES):
+            ax.plot(elev, np.maximum(ant.gain_dbi(elev, 0.0, f_mhz, g), floor - 5), color=col, lw=1.8, label=label)
+        ax.axvspan(3.0, 20.0, color="#eeeeee", lw=0, zorder=0)
+        ax.set_xlim(0, max_elev_deg)
+        ax.set_ylim(floor, None)
+        ax.set_xlabel("elevation angle (deg)")
+        ax.set_title(g.name or gname, fontsize=10, loc="left", color=INK)
+        if not g.perfect:
+            ax.text(1.0, 1.02, f"vertical polarization cancels below {g.brewster_deg(f_mhz):.0f} deg", fontsize=7.5,
+                    transform=ax.transAxes, ha="right", va="bottom", color=INK2)
+        _style(ax)
+    axes[0].set_ylabel("gain (dBi)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, fontsize=8.5, frameon=False, loc="lower left", bbox_to_anchor=(0.055, 0.0),
+               ncol=len(labels))
+    fig.suptitle(f"The ground decides the low-angle gain ({f_mhz:g} MHz)", x=0.06, y=0.98, ha="left", fontsize=12,
+                 color=INK, weight="bold")
+    fig.text(0.06, 0.885, "Shaded: 3 to 20 deg, the take-off angles that reach 1500 to 3500 km by one F-layer hop",
+             fontsize=8.5, color=INK2, ha="left")
+    fig.subplots_adjust(left=0.06, right=0.985, top=0.8, bottom=0.2, wspace=0.08)
+    return fig
+
+
+def compare(cases, rx: Antenna, cond: Conditions, rcs_m2, freqs_mhz, rx_ground="wet",
+            range_edges_km=DEFAULT_EDGES_KM, **radar_kw) -> list:
+    """One frequency scan per transmit case, all with the same receive antenna and the same ray tubes.
+
+    ``cases`` is a list of ``(label, transmit antenna, transmit ground)``; other keywords go to
+    :class:`SkywaveRadar`. Returns one :class:`Scan` per case.
+    """
+    freqs = np.asarray(freqs_mhz, dtype=float)
+    tubes = [ray_tubes(cond, f, max_hops=radar_kw.get("max_hops", 2)) for f in freqs]
+    return [SkywaveRadar(tx, rx, gnd, rx_ground, **radar_kw).scan(cond, freqs, rcs_m2, range_edges_km, tubes)
+            for _, tx, gnd in cases]
+
+
+def plot_detection(cases, scans, f_mhz: float | None = None, need_db: float = 12.0, main: int = 0,
+                   width_in: float = 11.5):
+    """Four panels comparing transmit antennas: elevation patterns, signal-to-noise ratio against range at one
+    frequency, the frequency-range map for one of them, and the range each covers at its best frequency.
+
+    ``cases`` and ``scans`` are the input and output of :func:`compare`; ``main`` picks the case mapped in the
+    third panel; ``f_mhz`` (default: mid-band) is moved to the nearest scanned frequency.
+    """
+    import matplotlib.pyplot as plt
+
+    from .plots import DENSITY_CMAP, INK, INK2, SERIES, _style
+    freqs = scans[0].freqs_mhz
+    k0 = freqs.size // 2 if f_mhz is None else int(np.argmin(np.abs(freqs - f_mhz)))
+    f_mhz = float(freqs[k0])
+    single = [sc.results[k0] for sc in scans]
+    rng = single[0].range_km
+    step = np.gradient(rng)
+    lo_edge, hi_edge = rng[0] - step[0] / 2, rng[-1] + step[-1] / 2
+    fig, axes = plt.subplots(2, 2, figsize=(width_in, width_in * 0.72), facecolor="white")
+    (a, b), (c, d) = axes
+
+    elev = np.linspace(0.25, 40.0, 400)
+    path = single[main].tx
+    serve = (path.one_hop > 0.5) & (rng > 1500.0) & (rng < 3500.0) & np.isfinite(path.elev_deg)
+    note = ""
+    if serve.any():
+        a.axvspan(path.elev_deg[serve].min(), path.elev_deg[serve].max(), color="#eeeeee", lw=0, zorder=0)
+        note = "; shaded: angles that reach 1500 to 3500 km in one hop"
+    for (label, tx, gnd), col in zip(cases, SERIES):
+        a.plot(elev, np.maximum(tx.gain_dbi(elev, 0.0, f_mhz, gnd), -15), color=col, lw=1.8, label=label)
+    a.set_xlim(0, 40)
+    a.set_ylim(-10, None)
+    a.set_xlabel("elevation angle (deg)" + note)
+    a.set_ylabel("transmit gain (dBi)")
+    a.set_title(f"Transmit gain against elevation, {f_mhz:g} MHz", fontsize=10, loc="left", color=INK)
+
+    for res, (label, _, _), col in zip(single, cases, SERIES):
+        b.plot(rng, np.where(np.isfinite(res.snr_db), res.snr_db, np.nan), color=col, lw=1.6, label=label)
+    b.axhline(need_db, color=INK2, lw=0.6, ls="--")
+    b.text(rng[-1], need_db + 1, f"{need_db:g} dB needed", ha="right", va="bottom", fontsize=7.5, color=INK2)
+    if np.isfinite(single[0].skip_km) and single[0].skip_km > lo_edge:
+        b.axvspan(lo_edge, single[0].skip_km, color="#eeeeee", lw=0, zorder=0)
+        b.text(0.5 * (lo_edge + single[0].skip_km), need_db - 18, "skip\nzone", ha="center", va="center",
+               fontsize=7.5, color=INK2)
+    b.set_xlim(lo_edge, hi_edge)
+    b.set_ylim(need_db - 25, None)
+    b.set_xlabel("ground range (km)")
+    b.set_ylabel("signal-to-noise ratio (dB)")
+    b.set_title(f"Signal-to-noise ratio against range, {f_mhz:g} MHz", fontsize=10, loc="left", color=INK)
+    b.legend(fontsize=7.5, frameon=False, loc="upper right")
+
+    sc = scans[main]
+    z = np.where(np.isfinite(sc.snr_db), sc.snr_db, np.nan)
+    df = freqs[1] - freqs[0] if freqs.size > 1 else 1.0
+    im = c.imshow(z, origin="lower", aspect="auto", cmap=DENSITY_CMAP, vmin=need_db - 12, vmax=need_db + 30,
+                  extent=(lo_edge, hi_edge, freqs[0] - df / 2, freqs[-1] + df / 2))
+    c.contour(rng, freqs, np.nan_to_num(z, nan=-99.0), levels=[need_db], colors=[INK], linewidths=0.9)
+    top, fbest = sc.best()
+    line = np.where(top >= need_db, fbest, np.nan)
+    line[1:][np.abs(np.diff(line)) > 2.5] = np.nan               # break the line where the best mode changes
+    c.plot(rng, line, color="#ffffff", lw=2.8)
+    c.plot(rng, line, color=SERIES[1], lw=1.4, label="best frequency")
+    c.set_xlabel("ground range (km)")
+    c.set_ylabel("frequency (MHz)")
+    c.set_title(f"Frequency-range map: {cases[main][0]}", fontsize=10, loc="left", color=INK)
+    c.legend(fontsize=7.5, frameon=False, loc="upper left")
+    cb = fig.colorbar(im, ax=c, pad=0.02)
+    cb.set_label(f"signal-to-noise ratio (dB); line: {need_db:g} dB", fontsize=8)
+    cb.ax.tick_params(labelsize=7.5)
+
+    for k, (scan, (label, _, _), col) in enumerate(zip(scans, cases, SERIES)):
+        ok = scan.best()[0] >= need_db
+        y = len(cases) - 1 - k
+        edge = np.diff(np.concatenate([[0], ok.astype(int), [0]]))
+        runs = [(rng[i0] - step[i0] / 2, rng[i1 - 1] + step[i1 - 1] / 2 - rng[i0] + step[i0] / 2)
+                for i0, i1 in zip(np.nonzero(edge == 1)[0], np.nonzero(edge == -1)[0])]
+        d.broken_barh(runs, (y - 0.22, 0.44), facecolors=col, edgecolors="white", linewidth=0.8)
+        d.text(hi_edge + 60, y, f"{step[ok].sum():,.0f} km", va="center", ha="left", fontsize=8, color=INK)
+    d.set_yticks(range(len(cases)))
+    d.set_yticklabels([lab for lab, _, _ in cases][::-1], fontsize=8)
+    d.set_xlim(lo_edge, hi_edge)
+    d.set_ylim(-0.6, len(cases) - 0.4)
+    d.set_xlabel("ground range (km)")
+    d.set_title(f"Range covered at {need_db:g} dB or better, best frequency {freqs[0]:g}-{freqs[-1]:g} MHz",
+                fontsize=10, loc="left", color=INK)
+    for ax in (a, b, c, d):
+        _style(ax)
+    d.grid(axis="y", visible=False)
+    fig.suptitle("Skywave radar detection range by transmit antenna and site ground", x=0.06, ha="left",
+                 fontsize=12, color=INK, weight="bold")
+    fig.tight_layout()
+    return fig
