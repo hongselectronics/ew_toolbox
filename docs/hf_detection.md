@@ -12,7 +12,8 @@ ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect_day.png --gif 
 ew-toolbox hf-detect --foF2 5 --hmF2 350 --ymF2 110 --foE 0.6 --hour 0 --out hf_detect_night.png
 ```
 
-`--gif` adds an animation to either command.
+`--gif` adds an animation to either command, and `hf-track` follows an
+aircraft through the coverage (see [Following an aircraft](#following-an-aircraft)).
 
 ![Signal-to-noise ratio against range as the radar steps up in frequency](hf/skywave_sweep.gif)
 
@@ -266,6 +267,61 @@ The F layer is higher at night, so one hop reaches 4000 km. The skip zone
 grows: nothing closer than 1000 km is covered, the figure such radars are
 usually sited to tolerate. A single dipole no longer detects the aircraft at
 any range.
+
+## Following an aircraft
+
+`hf-track` flies an aircraft along the boresight and looks at it at a fixed
+revisit interval. On each look the radar uses the scanned frequency that gives
+the best signal-to-noise ratio at the aircraft's range, so the frequency
+follows the aircraft inwards.
+
+```
+$ ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --out hf_track.gif
+15 m wingspan aircraft at 250 m/s from 3400 to 700 km, a look every 150 s; lpda-array on wet ground, 200 kW, 12.0 h local
+  min  range km    MHz  median dB  this look dB  Doppler Hz  seen
+    0      3400   28.0       11.2          13.1        46.5  no
+   15      3175   27.8       21.3          19.9        46.1  yes
+   30      2950   26.9       24.0          27.8        44.5  yes
+   45      2725   26.0       25.9          25.9        42.9  yes
+   60      2500   24.9       27.3          29.6        40.9  yes
+   75      2275   23.6       28.2          33.7        38.6  yes
+   90      2050   22.2       28.8          31.2        36.0  yes
+  105      1825   20.6       28.7          28.1        33.1  yes
+  120      1600   18.9       28.6          29.3        29.9  yes
+  135      1375   17.0       27.8          27.3        26.3  yes
+  150      1150   15.1       26.3          22.2        22.5  yes
+  165       925   13.1       24.4          30.1        18.4  yes
+  180       700   11.3       19.9          10.1        14.2  no
+detected on 64 of 73 looks; first at 3325 km, last at 775 km
+```
+
+![An aircraft flying from 3400 km to 700 km: signal-to-noise ratio at the frequency in use, the history of looks, and a range and closing-speed display](hf/aircraft_track.gif)
+
+The three panels show the same looks three ways: the signal-to-noise ratio
+against range at the frequency in use, with the aircraft riding just past the
+skip zone; every look so far against time; and a range and closing-speed
+display, where the ground clutter sits at zero speed from the skip zone
+outwards and the aircraft's echo stands clear of it.
+
+- **Fading.** The echo power changes from look to look with an exponential
+  distribution about the median cross-section and is steady within a dwell
+  (Swerling I), the usual description of skywave aircraft echoes (Fabrizio,
+  sec. 4.1.1). Nine of the 73 looks miss: two at the far end, where the
+  median itself is under the 15 dB needed, and seven fades of 3 to 20 dB
+  below the median.
+- **Closing speed.** A ray that arrives at elevation `e` sees the ground speed
+  times `cos(e)`, so 250 m/s reads as 249 m/s at 3300 km and 197 m/s at 775 km,
+  where the path leaves at 38 degrees.
+- **What the display is.** It is drawn from the model's own numbers: noise,
+  the clutter power in each range cell spread over the speed of the sea's Bragg
+  lines, and the echo, in cells of 25 km by 4 m/s. It is not processed from a
+  simulated waveform. The Doppler shift runs from 47 Hz down to 14 Hz, which a
+  real waveform's repetition frequency would fold; range and Doppler
+  ambiguities and window sidelobes are not drawn.
+- **Frequency selection.** Picking the best frequency for the aircraft's own
+  range is the most a frequency management system could do for one target. A
+  real radar lights range bands a few hundred kilometres deep and the aircraft
+  crosses them.
 
 ## Example: stacking a curtain
 

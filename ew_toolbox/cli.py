@@ -121,6 +121,33 @@ def _add_iono_args(p) -> None:
     g.add_argument("--profile", help="CSV with columns height_km,plasma_freq_mhz (e.g. from IRI or an ionosonde); overrides the layers")
 
 
+def _add_skywave_args(p) -> None:
+    """Ionosphere, radar and conditions shared by the skywave detection commands."""
+    _add_iono_args(p)
+    p.add_argument("--tx", default="lpda-array", help="Transmit antenna kit (see hf-antenna)")
+    p.add_argument("--rx", default="rx-long", help="Receive antenna kit")
+    p.add_argument("--tx-ground", default="wet", help="Ground at the transmit site: perfect, sea, wet, dry, very dry")
+    p.add_argument("--rx-ground", default="wet")
+    p.add_argument("--design-mhz", type=float, default=15.0, help="Frequency the antennas' lengths are cut for")
+    p.add_argument("--power-kw", type=float, default=200.0, help="Average transmit power")
+    p.add_argument("--cit-s", type=float, default=4.0, help="Coherent integration time")
+    p.add_argument("--bandwidth-khz", type=float, default=10.0, help="Waveform bandwidth (range cell, clutter)")
+    p.add_argument("--wingspan-m", type=float, default=15.0, help="Aircraft target size for the resonance RCS model")
+    p.add_argument("--rcs-m2", type=float, default=None, help="Fixed target RCS instead of the aircraft model")
+    p.add_argument("--hour", type=float, default=12.0, help="Local time: sets noise and, with --lat and --day, absorption")
+    p.add_argument("--lat", type=float, default=40.0, help="Latitude of the path midpoint, deg")
+    p.add_argument("--day", type=int, default=172, help="Day of the year")
+    p.add_argument("--ssn", type=float, default=100.0, help="Sunspot number")
+    p.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
+    p.add_argument("--need-db", type=float, default=15.0, help="Signal-to-noise ratio that counts as detection")
+    p.add_argument("--loss-db", type=float, default=13.0, help="Polarization mismatch (3 dB) plus system losses "
+                                                                "(10 dB): windows, receive chain, straddling")
+    p.add_argument("--fmin", type=float, default=6.0)
+    p.add_argument("--fmax", type=float, default=28.0)
+    p.add_argument("--fstep", type=float, default=0.1, help="Frequency step, MHz. A coarser step runs faster but "
+                    "under-counts the ranges that only just reach the needed signal-to-noise ratio")
+
+
 def _add_hf_commands(sub) -> None:
     r = sub.add_parser("hf-rays", help="Ray fan over a curved Earth at one frequency (PNG)")
     _add_iono_args(r)
@@ -226,35 +253,24 @@ def _add_hf_commands(sub) -> None:
 
     dt = sub.add_parser("hf-detect", help="Skywave (over-the-horizon) radar detection range for a chosen transmit "
                                           "and receive antenna, compared with other antennas and grounds (table + PNG)")
-    _add_iono_args(dt)
-    dt.add_argument("--tx", default="lpda-array", help="Transmit antenna kit (see hf-antenna)")
-    dt.add_argument("--rx", default="rx-long", help="Receive antenna kit")
-    dt.add_argument("--tx-ground", default="wet", help="Ground at the transmit site: perfect, sea, wet, dry, very dry")
-    dt.add_argument("--rx-ground", default="wet")
-    dt.add_argument("--design-mhz", type=float, default=15.0, help="Frequency the antennas' lengths are cut for")
-    dt.add_argument("--power-kw", type=float, default=200.0, help="Average transmit power")
-    dt.add_argument("--cit-s", type=float, default=4.0, help="Coherent integration time")
-    dt.add_argument("--bandwidth-khz", type=float, default=10.0, help="Waveform bandwidth (range cell, clutter)")
-    dt.add_argument("--wingspan-m", type=float, default=15.0, help="Aircraft target size for the resonance RCS model")
-    dt.add_argument("--rcs-m2", type=float, default=None, help="Fixed target RCS instead of the aircraft model")
-    dt.add_argument("--hour", type=float, default=12.0, help="Local time: sets noise and, with --lat and --day, absorption")
-    dt.add_argument("--lat", type=float, default=40.0, help="Latitude of the path midpoint, deg")
-    dt.add_argument("--day", type=int, default=172, help="Day of the year")
-    dt.add_argument("--ssn", type=float, default=100.0, help="Sunspot number")
-    dt.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
-    dt.add_argument("--need-db", type=float, default=15.0, help="Signal-to-noise ratio that counts as detection")
-    dt.add_argument("--loss-db", type=float, default=13.0, help="Polarization mismatch (3 dB) plus system losses "
-                                                                "(10 dB): windows, receive chain, straddling")
-    dt.add_argument("--fmin", type=float, default=6.0)
-    dt.add_argument("--fmax", type=float, default=28.0)
-    dt.add_argument("--fstep", type=float, default=0.1, help="Frequency step, MHz. A coarser step runs faster but "
-                    "under-counts the ranges that only just reach the needed signal-to-noise ratio")
+    _add_skywave_args(dt)
     dt.add_argument("--freq", type=float, default=None, help="Frequency for the single-frequency panels and the "
                                                              "budget (default: the best one at --range-km)")
     dt.add_argument("--range-km", type=float, default=2000.0, help="Range for the term-by-term budget")
     dt.add_argument("--no-compare", action="store_true", help="Only the chosen antennas, no comparison set")
     dt.add_argument("--out", default="hf_detect.png")
     dt.add_argument("--gif", default=None, help="Also write an animation stepping up through the frequencies")
+
+    tr = sub.add_parser("hf-track", help="Follow an aircraft flying towards a skywave radar, look by look "
+                                         "(table + animated GIF)")
+    _add_skywave_args(tr)
+    tr.add_argument("--start-km", type=float, default=3400.0, help="Ground range where the aircraft starts")
+    tr.add_argument("--end-km", type=float, default=700.0, help="Ground range where it ends")
+    tr.add_argument("--speed-ms", type=float, default=250.0, help="Ground speed along the boresight")
+    tr.add_argument("--revisit-s", type=float, default=150.0, help="Time between looks at the aircraft")
+    tr.add_argument("--no-fading", action="store_true", help="Median cross-section on every look")
+    tr.add_argument("--seed", type=int, default=1)
+    tr.add_argument("--out", default="hf_track.gif")
 
 
 def _pair(txt):
@@ -823,6 +839,36 @@ def _run_hf_detect(args, iono) -> None:
         print(f"Saved {args.gif} ({n} frames)")
 
 
+def _run_hf_track(args, iono) -> None:
+    import numpy as np
+
+    from .hf.antennas import kit
+    from .hf.hfswr import aircraft_rcs_m2
+    from .hf.skywave import Conditions, SkywaveRadar, animate_track, fly, track_lines
+
+    cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env)
+    if args.rcs_m2 is not None:
+        rcs, what = args.rcs_m2, f"{args.rcs_m2:g} m^2 target"
+    else:
+        def rcs(f):
+            return aircraft_rcs_m2(f, args.wingspan_m)
+        what = f"{args.wingspan_m:g} m wingspan aircraft"
+    radar = SkywaveRadar(kit(args.tx, args.design_mhz), kit(args.rx, args.design_mhz), args.tx_ground, args.rx_ground,
+                         p_avg_w=args.power_kw * 1e3, cit_s=args.cit_s, bandwidth_hz=args.bandwidth_khz * 1e3,
+                         loss_db=args.loss_db)
+    freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
+    label = f"{args.tx} by the sea" if args.tx_ground == "sea" else f"{args.tx} on {args.tx_ground} ground"
+    print(f"{what} at {args.speed_ms:g} m/s from {args.start_km:g} to {args.end_km:g} km, a look every {args.revisit_s:g} s; "
+          f"{label}, {args.power_kw:g} kW, {args.hour:04.1f} h local")
+    print(f"Scanning {freqs.size} frequencies (about half a minute at the default step)...", flush=True)
+    scan = radar.scan(cond, freqs, rcs)
+    track = fly(scan, args.start_km, args.end_km, args.speed_ms, args.revisit_s, args.need_db, not args.no_fading,
+                args.seed)
+    print("\n".join(track_lines(track)))
+    n = animate_track(scan, track, args.out, label, seed=args.seed)
+    print(f"Saved {args.out} ({n} frames)")
+
+
 def _ionosphere_from_args(args):
     from .hf.ionosphere import Ionosphere, ProfileTable
 
@@ -876,6 +922,9 @@ def _run_hf_command(args) -> None:
     iono = _ionosphere_from_args(args)
     if args.cmd == "hf-detect":
         _run_hf_detect(args, iono)
+        return
+    if args.cmd == "hf-track":
+        _run_hf_track(args, iono)
         return
     if args.cmd == "hf-rays":
         P.plot_ray_fan(iono, args.freq, max_range_km=args.max_range_km, target_range_km=args.target_range_km,
