@@ -7,10 +7,14 @@ the signal-to-noise ratio against range for a chosen transmit and receive
 antenna, from public models only, and compares antennas and sites.
 
 ```bash
-ew-toolbox hf-antenna --out hf_antenna.png
-ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect_day.png
+ew-toolbox hf-antenna --out hf_antenna.png --gif antenna_ground.gif
+ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect_day.png --gif skywave_sweep.gif
 ew-toolbox hf-detect --foF2 5 --hmF2 350 --ymF2 110 --foE 0.6 --hour 0 --out hf_detect_night.png
 ```
+
+`--gif` adds an animation to either command.
+
+![Signal-to-noise ratio against range as the radar steps up in frequency](hf/skywave_sweep.gif)
 
 `hf-detect` takes about half a minute: it scans 221 frequencies for six
 transmit antennas.
@@ -120,6 +124,8 @@ sea: vertical polarization cancels below about 0.7 deg elevation
 
 ![Gain against elevation for five antennas over dry ground, wet ground and sea water](hf/antenna_patterns.png)
 
+![The same patterns as the ground changes continuously from dry soil to sea water](hf/antenna_ground.gif)
+
 A one-hop path to 3000 km leaves the ground at about 7 degrees, so the column
 that matters for long range is the gain at low angles.
 
@@ -133,19 +139,23 @@ that matters for long range is the gain at low angles.
   changes by 0.4 dB between dry ground and sea.
 
 Left out: the change of feed impedance with ground type, coupling between
-array elements, and metal ground screens. A reflection-point model would make
-a short screen look as good as a perfect ground, but low-angle radiation from
-an antenna on the ground forms over a Fresnel zone that reaches about
-`wavelength / sin(elev)^2` in front of it, 2.6 km at 5 degrees and 15 MHz. What
-a 100 to 200 m screen recovers of that is a diffraction problem. Compare `dry`
-with `perfect` to bracket it.
+array elements, and metal ground screens. Skywave radars lay mesh screens
+reaching 100 to 200 m in front of their transmit elements to raise the
+low-angle gain and to even out the ground under the array (Fabrizio,
+sec. 3.2.1). A reflection-point model would make such a screen look as good as
+a perfect ground, but low-angle radiation from an antenna on the ground forms
+over a Fresnel zone that reaches about `wavelength / sin(elev)^2` in front of
+it, 2.6 km at 5 degrees and 15 MHz, and what a screen recovers of that is a
+diffraction problem. Compare `dry` with `perfect` to bracket it.
 
 ## Detection range
 
-The example is a midsummer noon at latitude 40 with sunspot number 100: 200 kW
-average power, 4 s of coherent integration, a 15 m wingspan aircraft (median
-cross-section from the resonance model in `hfswr.py`, 14 m^2 at 15 MHz), a 2 km
-receive array, 6 dB of polarization and processing losses.
+The example is a midsummer noon at latitude 40 with sunspot number 100, which
+is a high-absorption case: 200 kW average power, 4 s of coherent integration, a
+15 m wingspan aircraft (median cross-section from the resonance model in
+`hfswr.py`, 14 m^2 at 15 MHz) and a 2 km receive array. Losses are 13 dB (3 dB
+of polarization mismatch and 10 dB of system losses) and detection needs 15 dB;
+both figures follow the representative values in Fabrizio (sec. 1.3).
 
 ```
 $ ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12
@@ -154,58 +164,64 @@ $ ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12
 
 lpda-array on wet ground: best frequency and signal-to-noise ratio by range
  range km  best MHz  SNR dB  take-off deg  one-hop share  absorption dB
-      750      11.7    28.2          39.1           100%            8.3
-     1000      13.8    32.1          30.5           100%            7.6
-     1500      18.1    35.3          20.1           100%            6.5
-     2000      21.9    35.7          14.0           100%            5.9
-     2500      24.9    34.3          10.0           100%            5.6
-     3000      27.1    30.7           7.1           100%            5.5
-     3500      28.0    15.0           4.1           100%            5.8
-     4000      21.9    11.8          14.1             0%           12.2
-     5000      24.9    10.9          10.1             0%           11.8
-12 dB or better from 475 to 3600 km (3125 km of it covered)
+      750      11.7    21.2          39.1           100%            8.3
+     1000      13.8    25.1          30.5           100%            7.6
+     1500      18.1    28.3          20.1           100%            6.5
+     2000      21.9    28.7          14.0           100%            5.9
+     2500      24.9    27.3          10.0           100%            5.6
+     3000      27.1    23.7           7.1           100%            5.5
+     3500      28.0     8.0           4.1           100%            5.8
+     4000      21.9     4.8          14.1             0%           12.2
+     5000      24.9     3.9          10.1             0%           11.8
+15 dB or better from 600 to 3300 km (2700 km of it covered)
 
 21.9 MHz, ground range 1988 km
   average power                                            53.0 dBW
   spreading over the group path, one way                 -137.6 dB(1/m^2)   path 2133 km
   absorption and ground reflections, out                   -5.9 dB   100 % of power by one hop
-  transmit antenna at take-off angle, with focusing        27.9 dB   take-off 14.0 deg
+  focusing by the ionosphere, out                           8.8 dB
+  transmit gain over the take-off angles in use            19.1 dB   take-off 14.0 deg
     = power density at the target                         -62.6 dBW/m^2
   target cross-section                                      9.7 dBsm (9 m^2)
   spreading over the group path, back                    -137.6 dB(1/m^2)
   absorption and ground reflections, back                  -5.9 dB
-  receive directivity at arrival angle, with focusing      40.5 dB
+  focusing by the ionosphere, back                          8.8 dB
+  receive directivity over the arrival angles in use       31.6 dB
   wavelength^2 / 4 pi                                      11.7 dB(m^2)
   coherent integration                                      6.0 dB(s)
   noise density                                          -179.8 dBW/Hz   external noise factor 23.8 dB
-  polarization and processing losses                       -6.0 dB
-    = signal-to-noise ratio                                35.7 dB
-  clutter in the same cell, over noise                     87.5 dB   cell 284 km^2
-  target over that clutter, before Doppler                -51.8 dB
+  polarization and system losses                          -13.0 dB
+    = signal-to-noise ratio                                28.7 dB
+  clutter in the same cell, over noise                     83.5 dB   cell 284 km^2
+  target over that clutter, before Doppler                -54.8 dB
+  at 21.9 MHz alone, 15 dB or better from 1900 to 2225 km (325 km)
 
-Best-frequency signal-to-noise ratio (dB) at 1000, 2000, 3000, 4000 km, and the range covered at 12 dB or better:
-  lpda-array on wet ground       32.1   35.7   30.7   11.8    3125 km (475 to 3600 km)
-  dipole on wet ground           23.7   24.0   17.8    0.1    2775 km (500 to 3275 km)
-  monopole-array on dry ground   29.4   30.7   25.5    6.8    2925 km (475 to 3400 km)
-  monopole-array by the sea      32.6   36.2   33.8   12.3    4800 km (450 to 5325 km)
-  lpda-array by the sea          34.6   40.0   37.5   16.0    5525 km (475 to 6000 km)
-  curtain-pair on wet ground     26.8   36.6   20.3   12.6    4125 km (500 to 5125 km)
+Best-frequency signal-to-noise ratio (dB) at 1000, 2000, 3000, 4000 km, and the range covered at 15 dB or better:
+  lpda-array on wet ground       25.1   28.7   23.7    4.8    2700 km (600 to 3300 km)
+  dipole on wet ground           16.7   17.0   10.8   -6.9    1675 km (700 to 2375 km)
+  monopole-array on dry ground   22.4   23.7   18.5   -0.2    2675 km (575 to 3250 km)
+  monopole-array by the sea      25.6   29.2   26.8    5.3    2900 km (550 to 3450 km)
+  lpda-array by the sea          27.6   33.0   30.5    9.0    3075 km (575 to 3650 km)
+  curtain-pair on wet ground     19.8   29.6   13.3    5.6    2275 km (625 to 2900 km)
 ```
 
 ![Transmit patterns, signal-to-noise ratio against range, the frequency-range map and range covered, for six transmit antenna and ground combinations at noon](hf/skywave_detection.png)
 
-The middle block is the radar equation at one range, term by term. The "with
-focusing" lines are what is left after spreading and absorption are taken out:
-the antenna's gain at the take-off angle plus the focusing gain. Here the best
-frequency puts 2000 km just past the skip-zone edge, where focusing is
-strongest, so those lines are about 9 dB above the antenna gain alone.
+The middle block is the radar equation at one range, term by term. Focusing
+is the gain of the path over inverse-square spreading along it, and belongs to
+the ionosphere, not the antenna. Here the best frequency puts 2000 km just past
+the skip-zone edge, where focusing is strongest: 8.8 dB each way. At that one
+frequency the aircraft is detectable over only 325 km of range, because past
+the edge the focusing falls back, the path leaves at lower angles where a
+vertical antenna on wet ground has less gain, and absorption rises.
 
-The last two lines are an estimate of the surface clutter in the target's
-range-azimuth cell, for an assumed scattering coefficient of -23 dB (the
-`sigma0_db` parameter). The cell's width is the receive beamwidth and its depth
-comes from the bandwidth. Clutter is far above noise and the aircraft is 52 dB
-below the clutter, which is why these radars separate targets from the ground
-by Doppler and why a longer receive array, with its smaller cell, helps twice.
+The next two lines estimate the surface clutter in the target's range-azimuth
+cell, for a scattering coefficient of -20 dB (the `sigma0_db` parameter; land
+runs from about -40 to -10 dB and the sea varies by 20 dB). The cell's width is
+the receive beamwidth and its depth comes from the bandwidth. Clutter is far
+above noise and the aircraft is 55 dB below the clutter, which is why these
+radars separate targets from the ground by Doppler and why a longer receive
+array, with its smaller cell, helps twice.
 
 ### What the comparison shows
 
@@ -222,23 +238,23 @@ by Doppler and why a longer receive array, with its smaller cell, helps twice.
 - **The best frequency climbs with range**, from 12 MHz at 750 km to the top of
   the band at 3500 km, staying just under the highest frequency the path
   supports. One hop ends near 3600 km, since a ray leaving at the horizon
-  lands at about 3800 km. Coverage resumes with two-hop paths, 19 dB weaker.
-- **Range covered is a threshold statistic.** Two-hop signal-to-noise ratios
-  here sit within a few dB of the 12 dB needed, so a 1 dB change in any term
-  moves the covered range by more than 1000 km. The dB columns are the robust
-  comparison.
+  lands at about 3800 km. Two-hop paths beyond are 19 dB weaker and stay under
+  the 15 dB needed.
+- **Coverage is one hop.** The arrays cover from about 600 km to between 2900
+  and 3650 km, which matches the 1000 to 3000 km usually quoted for such
+  radars (Fabrizio, sec. 1.4.1).
 
 At midnight (`--foF2 5 --hmF2 350 --ymF2 110 --foE 0.6 --hour 0`) the balance
 changes:
 
 ```
-Best-frequency signal-to-noise ratio (dB) at 1000, 2000, 3000, 4000 km, and the range covered at 12 dB or better:
-  lpda-array on wet ground       19.7   31.6   32.0   27.0    5250 km (750 to 6000 km)
-  dipole on wet ground           12.6   17.2   16.1    9.9    2700 km (950 to 3825 km)
-  monopole-array on dry ground   17.6   25.9   25.4   19.8    3825 km (750 to 4775 km)
-  monopole-array by the sea      20.7   31.2   33.4   31.9    5300 km (700 to 6000 km)
-  lpda-array by the sea          21.9   35.4   38.1   36.6    5275 km (725 to 6000 km)
-  curtain-pair on wet ground     13.2   33.0   32.0   26.4    5050 km (950 to 6000 km)
+Best-frequency signal-to-noise ratio (dB) at 1000, 2000, 3000, 4000 km, and the range covered at 15 dB or better:
+  lpda-array on wet ground       12.7   24.6   25.0   20.0    3300 km (1075 to 4600 km)
+  dipole on wet ground            5.6   10.2    9.1    2.9       0 km
+  monopole-array on dry ground   10.6   18.9   18.4   12.8    2275 km (1275 to 3725 km)
+  monopole-array by the sea      13.7   24.2   26.4   24.9    3875 km (1050 to 5225 km)
+  lpda-array by the sea          14.9   28.4   31.1   29.6    5000 km (1000 to 6000 km)
+  curtain-pair on wet ground      6.2   26.0   25.0   19.4    3250 km (1300 to 5075 km)
 ```
 
 ![The same comparison at midnight](hf/skywave_detection_night.png)
@@ -247,7 +263,9 @@ The best frequency for 2000 km falls from 21.9 to 11 MHz. One-way absorption
 falls from 5.9 to 1.4 dB, but the external noise factor rises from 23.8 to
 41.3 dB, so the net signal-to-noise ratio at 2000 km is 4 dB lower than by day.
 The F layer is higher at night, so one hop reaches 4000 km. The skip zone
-grows: nothing closer than 700 km is covered.
+grows: nothing closer than 1000 km is covered, the figure such radars are
+usually sited to tolerate. A single dipole no longer detects the aircraft at
+any range.
 
 ## Example: stacking a curtain
 
@@ -273,20 +291,22 @@ for (label, pair, ground), scan in zip(cases, scans):
     s = summarize(pair.antennas[1], 18.0, ground)
     best = scan.best()[0]
     at = [best[int(np.argmin(np.abs(scan.range_km - r)))] for r in (1000, 2000, 3000)]
-    print(label, round(s.peak_dbi, 1), s.takeoff_deg, np.round(at, 1), scan.span(12.0).covered_km)
+    print(label, round(s.peak_dbi, 1), s.takeoff_deg, np.round(at, 1), scan.span(15.0).covered_km)
 ```
 
 | Curtain | Peak gain | Lobe (3 dB) | SNR at 1000 km | 2000 km | 3000 km | Covered |
 |---|---|---|---|---|---|---|
-| HR 4/4/1.0 | 22.1 dBi at 7.25° | 3.75° to 11.25° | 23.9 dB | 25.5 dB | 24.2 dB | 3075 km |
-| HR 4/4/0.5 | 21.2 dBi at 9.25° | 4.75° to 14.5° | 20.1 dB | 33.6 dB | 22.7 dB | 3600 km |
-| HR 4/3/0.5 | 20.2 dBi at 12.0° | 6.0° to 18.75° | 26.8 dB | 36.6 dB | 20.3 dB | 4125 km |
-| HR 4/2/0.5 | 18.7 dBi at 16.75° | 8.25° to 26.5° | 31.4 dB | 36.7 dB | 17.1 dB | 4500 km |
+| HR 4/4/1.0 | 22.1 dBi at 7.25° | 3.75° to 11.25° | 16.9 dB | 18.5 dB | 17.2 dB | 2450 km |
+| HR 4/4/0.5 | 21.2 dBi at 9.25° | 4.75° to 14.5° | 13.1 dB | 26.6 dB | 15.7 dB | 1850 km |
+| HR 4/3/0.5 | 20.2 dBi at 12.0° | 6.0° to 18.75° | 19.8 dB | 29.6 dB | 13.3 dB | 2275 km |
+| HR 4/2/0.5 | 18.7 dBi at 16.75° | 8.25° to 26.5° | 24.4 dB | 29.7 dB | 10.1 dB | 2100 km |
 
 Gain and lobe are at 18 MHz, the high-band curtain's design frequency, with angles to the nearest 0.25°.
 
-The tallest curtain has the most gain and the least coverage. Each row added
-narrows the lobe and lowers it, which trades the near ranges for the far ones.
+Each row added narrows the lobe and lowers it, which trades the near ranges
+for the far ones. The tallest curtain is 7 dB better than the two-row one at
+3000 km and 7.5 dB worse at 1000 km, and 11 dB worse at 2000 km for all its
+extra gain. Range covered does not follow peak gain.
 
 ## Checks
 
@@ -302,6 +322,7 @@ narrows the lobe and lowers it, which trades the near ranges for the far ones.
 | Power density from a thin layer, against the closed form for a spherical mirror | 0.001 dB |
 | Power landing on the ground against power launched | equal to 0.05 % |
 | A ray fan four times finer | median change 0.1 dB |
+| The worked example in Fabrizio, sec. 1.3.9 (next section) | 23.9 dB against the book's 22 dB, for a winter noon and the book's noise density |
 
 The NEC-2 numbers are stored in `tests/test_hf_antennas.py`. If PyNEC is
 installed, one test reruns NEC-2 and compares again; without it that test is
@@ -310,7 +331,63 @@ there is that the published gains fall between the model's values for poor and
 for perfect ground.
 
 There is no end-to-end check of signal-to-noise ratio against a measured
-detection: the open literature gives too few of the inputs for one.
+detection: the open literature gives too few of the inputs for one. The
+nearest thing is the published worked example below.
+
+## Against published figures
+
+Fabrizio's *High Frequency Over-the-Horizon Radar* works one example by hand
+(sec. 1.3.9): 200 kW at 20 MHz, antenna gains of 20 and 30 dB, a 15 dBsm
+aircraft at 3000 km slant range (2900 km on the ground), 1 s of integration,
+10 dB of system losses, a propagation factor of +3 dB, 6 dB of two-way
+absorption and noise at -185 dBW/Hz. The plain radar equation
+(`radar_equation_db`) gives 21.5 dB for those numbers; the book rounds each
+term and prints 22 dB.
+
+Given the same hardware, the model works out the path, the focusing, the
+absorption and the noise for itself:
+
+| | Worked example | Model, winter noon, sunspot number 50 | Model, midsummer noon, sunspot number 100 |
+|---|---|---|---|
+| One-way path | 3000 km | 2984 km | 2984 km |
+| Focusing, two-way, less 3 dB of polarization mismatch | +3 dB | +8.6 dB | +8.6 dB |
+| Absorption, two-way | 6 dB | 9.2 dB | 21.7 dB |
+| Noise density | -185 dBW/Hz | -178.3 dBW/Hz | -178.3 dBW/Hz |
+| Signal-to-noise ratio | 22 dB | 17.2 dB | 4.7 dB |
+| The same with the book's noise density | 22 dB | 23.9 dB | 11.4 dB |
+
+Three differences are worth knowing.
+
+- **Focusing.** Ray theory for a smooth, spherically layered ionosphere gives
+  11.6 dB over the two-way path at this range, most of it from the curvature of
+  the layer at a 4 degree take-off angle. The book's +3 dB is a representative
+  net figure. Treat the model's focusing as an upper bound.
+- **Absorption.** The Lucas-Haydon formula gives 5 dB two-way at 22 to 25 MHz on
+  a winter noon, inside the book's 3 to 6 dB for usual daytime conditions, and
+  11 to 12 dB at midsummer noon with sunspot number 100, inside its 10 to 20 dB
+  for unfavourable ones. At 20 MHz and a 4 degree take-off angle it gives more
+  than either figure: 22 dB at midsummer noon.
+- **Noise.** The model's ITU-R P.372 median, -178 dBW/Hz at 20 MHz at noon, sits
+  between the book's quiet-day figure of -185 and its statement that the median
+  is above -175 in mid-band. The default receiver noise figure of 10 dB puts
+  internal noise at -194 dBW/Hz, where the book has -195.
+
+Other figures in the book that the model can be set beside:
+
+| Quantity | Book | Model |
+|---|---|---|
+| Ray leaving at 5 degrees, reflected at a virtual height of 300 km | lands at about 3000 km | 2877 km (mirror geometry) |
+| Power returned from just past the skip zone, against farther ranges | up by an order of magnitude | 7.4 dB two-way |
+| Resolution cell, 10 kHz bandwidth and 3 km aperture | 80 to 90 dB(m^2) | 81.5 to 84.6 dB(m^2) at 15 and 20 MHz, 2000 and 3000 km |
+| Aircraft of 10 to 20 dBsm against the clutter in its cell, backscatter coefficient -20 dB | 40 to 60 dB below | 46.5 to 49.6 dB below, for 15 dBsm |
+| One-hop coverage | 1000 to 3000 km nominal, 500 to 4000 km at the limits | 600 to 3300 km by day, 1075 to 4175 km at night (`lpda-array` on wet ground) |
+| Skip zone tolerated | about 1000 km | 1000 to 1300 km at night |
+| Range depth lit at one frequency | 500 to 1000 km, more for large targets by day | 325 km (wet ground, midsummer noon) to 2000 km (by the sea, winter noon) for the 15 m aircraft at 21.9 MHz |
+| Transmit and receive gain | 15 to 25 dB; 25 to 35 dB with a 0.2 to 2 degree beam | 13 to 22 dBi for the three transmit arrays; 30.8 dBi and 0.77 degrees for `rx-long` at 15 MHz |
+
+The book's figures are representative values, not measurements of one radar,
+so this is a check that the model lands in the published range and not a
+validation of any single number.
 
 ## What is left out
 
@@ -324,6 +401,8 @@ detection: the open literature gives too few of the inputs for one.
   stated value.
 - Spread-Doppler clutter and interference from other users of the band, which
   often set the limit in practice.
+- Irregularities that weaken focusing. The ionosphere here is smooth, so the
+  focusing gain is the most ray theory allows (see the comparison above).
 
 The absorption formula is an empirical median for undisturbed days. Its form
 and absorption index are from the 1966 report; the two constants (677.2 and
@@ -333,6 +412,7 @@ the integer parts.
 ## References
 
 - A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987 (transl. W. F. Barton), ch. 2, 5 and 9.
+- G. A. Fabrizio, *High Frequency Over-the-Horizon Radar: Fundamental Principles, Signal Processing, and Practical Applications*, McGraw-Hill, 2013, ch. 1 to 4.
 - D. L. Lucas and G. W. Haydon, "Predicting statistical performance indexes for high frequency ionospheric telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1, 1966.
 - ITU-R Recommendation BS.705, *HF transmitting and receiving antennas characteristics and diagrams*.
 - ITU-R Recommendation P.527, *Electrical characteristics of the surface of the Earth*.

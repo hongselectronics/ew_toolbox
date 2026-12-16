@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ew_toolbox.hf import Ionosphere, trace_fan
-from ew_toolbox.hf.antennas import Antenna, Curtain, kit
+from ew_toolbox.hf.antennas import Antenna, Curtain, LinearArray, Monopole, kit
 from ew_toolbox.hf.ionosphere import QPLayer
 from ew_toolbox.hf.skywave import (
     KT0_DBW_HZ,
@@ -20,6 +20,7 @@ from ew_toolbox.hf.skywave import (
     hop_paths,
     one_way,
     overlap,
+    radar_equation_db,
     ray_tubes,
     solar_zenith_deg,
 )
@@ -34,6 +35,23 @@ class Hemisphere(Antenna):
     def _power(self, elev, az, f_mhz, ground):
         e, _ = np.broadcast_arrays(np.asarray(elev, dtype=float), np.asarray(az, dtype=float))
         return np.ones_like(e), np.zeros_like(e)
+
+
+class Flat(Antenna):
+    """The same gain at every angle, for examples that give antenna gains as plain numbers."""
+
+    def __init__(self, gain_db: float):
+        self.g = 10 ** (gain_db / 10)
+
+    def gain(self, elev_deg, az_deg, f_mhz, ground="perfect"):
+        e, _ = np.broadcast_arrays(np.asarray(elev_deg, dtype=float), np.asarray(az_deg, dtype=float))
+        return self.g + 0 * e, 0 * e
+
+    def directivity(self, elev_deg, az_deg, f_mhz, ground="perfect"):
+        return self.gain(elev_deg, az_deg, f_mhz, ground)[0]
+
+    def ground_loss_db(self, f_mhz, ground):
+        return 0.0
 
 
 def _lossless(tb: Tubes) -> Tubes:
@@ -150,7 +168,8 @@ def test_radar_equation_terms(day):
     assert np.allclose(res.snr_db[ok], total[ok])
     assert res.terms_db["power"] == pytest.approx(53.01, abs=0.01) and res.terms_db["rcs"] == pytest.approx(10.0)
     assert res.noise_dbw_hz == pytest.approx(KT0_DBW_HZ + res.fa_db, abs=0.3)       # external noise dominates
-    for change, gain in ((dict(p_avg_w=400e3), 3.01), (dict(cit_s=8.0), 3.01), (dict(loss_db=9.0), -3.0)):
+    assert res.terms_db["losses"] == -13.0
+    for change, gain in ((dict(p_avg_w=400e3), 3.01), (dict(cit_s=8.0), 3.01), (dict(loss_db=16.0), -3.0)):
         other = SkywaveRadar(radar.tx, radar.rx, "wet", "wet", **change).evaluate(cond, 20.0, 10.0, tubes=tubes[20.0])
         assert np.allclose(other.snr_db[ok] - res.snr_db[ok], gain, atol=0.01)
     more = radar.evaluate(cond, 20.0, lambda f: 100.0, tubes=tubes[20.0])
@@ -178,6 +197,65 @@ def test_skip_zone_and_bounded_focusing(day):
     fine = radar.evaluate(cond, 20.0, 10.0, tubes=ray_tubes(cond, 20.0, np.arange(0.25, 50.0, 0.0125)))
     both = np.isfinite(res.snr_db) & np.isfinite(fine.snr_db)
     assert np.median(np.abs(res.snr_db[both] - fine.snr_db[both])) < 0.2
+
+
+def test_path_sum_splits_into_spreading_focusing_loss_and_gain(day):
+    cond, tubes = day
+    tb = tubes[20.0]
+    a = one_way(tb, kit("lpda-array"), "wet")
+    b = one_way(tb, kit("curtain"), "sea")
+    ok = a.t > 0
+    spreading = -10 * np.log10(4 * np.pi * (a.group_km[ok] * 1e3) ** 2)
+    assert np.allclose(spreading + a.focus_db[ok] - a.loss_db[ok] + a.antenna_db[ok], a.t_db[ok])
+    single = ok & (b.t > 0) & (a.one_hop > 0.99) & (b.one_hop > 0.99)
+    assert single.sum() > 20                                # focusing belongs to the path, not the antenna
+    assert np.max(np.abs(a.focus_db[single] - b.focus_db[single])) < 0.1
+    flat = one_way(tb, Flat(20.0), "wet")
+    assert np.allclose(flat.antenna_db[ok], 20.0, atol=0.05)
+    j = int(np.argmin(np.abs(a.range_km - 2500.0)))
+    assert abs(a.antenna_db[j] - float(kit("lpda-array").gain_dbi(a.elev_deg[j], 0.0, 20.0, "wet"))) < 0.5
+
+
+def test_published_worked_example():
+    """Fabrizio, *High Frequency Over-the-Horizon Radar* (2013), sec. 1.3.9: 200 kW at 20 MHz, gains of 20 and
+    30 dB, a 15 dBsm aircraft at 3000 km slant range (2900 km on the ground), 1 s of integration, 10 dB of system
+    loss, a propagation factor of +3 dB, 6 dB of two-way absorption and noise at -185 dBW/Hz: 22 dB.
+
+    The model is given the same hardware and works out the path for itself."""
+    book = radar_equation_db(200e3, 20.0, 30.0, 20.0, 15.0, 1.0, 3000.0, -185.0, loss_db=16.0, propagation_db=3.0)
+    assert book == pytest.approx(21.5, abs=0.1)             # the book rounds each term and prints 22
+    radar = SkywaveRadar(Flat(20.0), Flat(30.0), p_avg_w=200e3, cit_s=1.0, loss_db=13.0)    # 10 dB + polarization
+    out = {}
+    for name, day_of_year, ssn in (("winter", 355, 50.0), ("summer", 172, 100.0)):
+        res = radar.evaluate(Conditions.at(DAY, 12.0, 40.0, day_of_year, ssn=ssn), 20.0, 10 ** 1.5)
+        j = res.at(2900.0)
+        out[name] = dict(snr=res.snr_db[j], noise=res.noise_dbw_hz, focus=2 * res.tx.focus_db[j],
+                         absorb=res.tx.loss_db[j] + res.rx.loss_db[j], path=res.tx.group_km[j],
+                         elev=res.tx.elev_deg[j])
+    w, s = out["winter"], out["summer"]
+    assert abs(w["path"] - 3000.0) < 50.0 and 3.0 < w["elev"] < 6.0
+    assert 9.0 < w["focus"] < 14.0                          # the book's +3 dB is focusing less polarization mismatch
+    assert 6.0 < w["absorb"] < 12.0 and 18.0 < s["absorb"] < 25.0      # book: 3-6 dB usual, 10-20 dB when unfavourable
+    assert -185.0 < w["noise"] < -175.0                     # book: -185 when quiet, median above -175
+    with_book_noise = w["snr"] + w["noise"] + 185.0
+    assert abs(with_book_noise - book) < 4.0                # a winter noon: within a few dB of the worked example
+    assert w["snr"] < with_book_noise - 4.0                 # this model's median noise is higher than the book's quiet value
+    assert s["snr"] < w["snr"] - 10.0                       # midsummer noon, high sunspot number: absorption takes over
+
+
+def test_clutter_cell_matches_published_estimate():
+    """Same book, sec. 4.1.2: a 10 kHz bandwidth and a 3 km aperture give a cell of 80 to 90 dB(m^2); with a
+    backscatter coefficient of -20 dB a 10 to 20 dBsm aircraft is 40 to 60 dB below the clutter in its cell."""
+    rx = LinearArray(Monopole(5.0), 300, 10.0)
+    radar = SkywaveRadar(Flat(20.0), rx, bandwidth_hz=10e3)
+    assert radar.sigma0_db == -20.0
+    cond = Conditions.at(DAY, 12.0)
+    for f in (15.0, 20.0):
+        res = radar.evaluate(cond, f, 10 ** 1.5)
+        for r in (2000.0, 3000.0):
+            j = res.at(r)
+            assert 80.0 < 10 * np.log10(res.cell_m2[j]) < 90.0
+            assert -60.0 < res.scr_db[j] < -40.0
 
 
 def test_site_ground_and_receive_noise(day):
@@ -245,6 +323,25 @@ def test_night_uses_lower_frequencies_and_loses_less():
     assert out["night"][0] < out["day"][0]
     assert out["night"][1] < 2.0 < out["day"][1]               # absorption nearly gone at night...
     assert out["night"][2] > out["day"][2] + 8.0               # ...but the noise is far higher
+
+
+def test_animations(tmp_path, day):
+    from PIL import Image
+
+    from ew_toolbox.hf.skywave import animate_detection, animate_patterns
+
+    cond, _ = day
+    cases = [("vertical array, dry", kit("monopole-array"), "dry"), ("vertical array, sea", kit("monopole-array"), "sea")]
+    scans = compare(cases, kit("rx-short"), cond, 10.0, np.arange(14.0, 24.1, 2.0))
+    out = tmp_path / "sweep.gif"
+    assert animate_detection(cases, scans, out, stride=1) == 6
+    with Image.open(out) as im:
+        assert im.n_frames == 6 and im.size[0] > 600
+    out = tmp_path / "ground.gif"
+    n = animate_patterns({"monopole": kit("monopole"), "dipole": kit("dipole")}, 15.0, out, steps=2, hold=1)
+    assert n == 12                                           # dry, 2 steps, wet, 2 steps, sea, and back
+    with Image.open(out) as im:
+        assert im.n_frames > 6
 
 
 def test_commands(tmp_path, monkeypatch, capsys):

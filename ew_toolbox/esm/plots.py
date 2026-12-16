@@ -345,3 +345,134 @@ def plot_scanloc(res, emitter: int | None = None):
     fig.suptitle(f"Locating rotating radars from {n_rx} receivers: {what}", x=0.065, ha="left", fontsize=14,
                  weight="bold", color=INK)
     return fig
+
+
+def _zero_contour(ax, x, y, z) -> list[np.ndarray]:
+    """Vertices of the z = 0 contour as a list of polylines (works across Matplotlib versions)."""
+    cs = ax.contour(x, y, z, levels=[0.0])
+    if hasattr(cs, "collections"):                              # Matplotlib < 3.10
+        paths = [p for c in cs.collections for p in c.get_paths()]
+        for c in cs.collections:
+            c.remove()
+    else:
+        paths = list(cs.get_paths())
+        cs.remove()
+    return [v for p in paths for v in p.to_polygons(closed_only=False) if len(v) > 1]
+
+
+def animate_scanloc(res, out_path, emitter: int | None = None, fps: int = 12, dpi: int = 80) -> int:
+    """Animated GIF of scan-timing geolocation for one emitter: the beam sweeps past two receivers, the time
+    between the two passages becomes an angle, the angle becomes an arc on the map, the pulses' time difference
+    adds a hyperbola, and the two cross at the fix. ``res`` is a :class:`ew_toolbox.esm.scanloc.ScanResult`.
+    Returns the number of frames written.
+    """
+    from matplotlib.animation import FuncAnimation, PillowWriter
+
+    from ..geoloc.observables import TDOA, ScanAngle
+    from ..geoloc.solver import wrap_angle
+
+    sc = res.scene
+    fixes = sorted(res.fixes, key=lambda f: f.truth)
+    show = next((f for f in fixes if f.truth == emitter), fixes[0])
+    em = sc.emitters[show.truth]
+    col = COLS[show.truth % len(COLS)]
+    rot = show.rotation
+    ref, other = rot.receivers[0], rot.receivers[1]
+    period, angle = rot.period_s, float(rot.angles_rad[0])
+    first, second, gap = (ref, other, angle) if angle <= np.pi else (other, ref, 2 * np.pi - angle)
+    lag = gap / (2 * np.pi) * period                               # beam travel time, the shorter way round
+    rx = sc.receivers_en_km
+    te, tn = sc.frame.en_km(sc.emitter_ecef(show.truth, sc.duration_s / 2))
+    fe, fn = sc.frame.en_km(show.fix.ecef)
+    sense = 1.0 if show.clockwise else -1.0
+    az_first = np.degrees(np.arctan2(rx[first, 0] - te, rx[first, 1] - tn))    # azimuth from the radar, from north
+
+    pts = np.vstack([rx[[ref, other]], [[te, tn]]])
+    centre = 0.5 * (pts.max(0) + pts.min(0))
+    half = 0.5 * np.ptp(pts, axis=0).max() + 9.0
+    ge, gn = np.linspace(centre[0] - half, centre[0] + half, 281), np.linspace(centre[1] - half, centre[1] + half, 281)
+    grid = sc.frame.ground(*np.meshgrid(ge, gn))
+    sites = sc.receivers_ecef
+
+    fig, ax = plt.subplots(figsize=(6.6, 6.4), facecolor="white")
+    d = wrap_angle(ScanAngle(sites[[ref, other]], period, clockwise=show.clockwise).model(grid)[..., 0] - angle)
+    arc = [ax.plot(v[:, 0], v[:, 1], color=col, lw=1.8, alpha=0.0)[0]
+           for v in _zero_contour(ax, ge, gn, np.where(np.abs(d) < 1.0, d, np.nan))]
+    hyp = []
+    if show.tdoa:
+        k = show.tdoa_receivers[0]
+        dt = TDOA(sites[[show.receivers[0], k]], 1e-9).model(grid)[..., 0] - show.tdoa[0].tdoa_s
+        hyp = [ax.plot(v[:, 0], v[:, 1], color=INK, lw=1.3, ls="--", alpha=0.0)[0] for v in _zero_contour(ax, ge, gn, dt)]
+    ax.plot(rx[[ref, other], 0], rx[[ref, other], 1], "s", color=INK, ms=7, zorder=5)
+    for r, name in ((first, "receiver 1"), (second, "receiver 2")):
+        ax.text(rx[r, 0], rx[r, 1] - 0.045 * 2 * half, name, ha="center", va="top", fontsize=8, color=INK)
+    ax.plot([te], [tn], "o", color=col, ms=6, zorder=5)
+    ax.text(te + 0.05 * half, tn + 0.14 * half, "rotating radar\n(position unknown)", ha="left", va="bottom",
+            fontsize=8, color=col)
+    beam, = ax.plot([], [], color=col, lw=2.2, alpha=0.75, solid_capstyle="round")
+    flash = [ax.plot([rx[r, 0]], [rx[r, 1]], "o", ms=22, mfc="none", mec=col, mew=2.0, alpha=0.0)[0]
+             for r in (first, second)]
+    rays = [ax.plot([te, rx[r, 0]], [tn, rx[r, 1]], color=col, lw=0.9, ls=":", alpha=0.0)[0] for r in (first, second)]
+    fix, = ax.plot([fe], [fn], "x", color=INK, ms=11, mew=2.2, alpha=0.0, zorder=6)
+    major, minor, _ = show.fix.summary(0.95)
+    caption = ax.text(0.02, 0.98, "", transform=ax.transAxes, ha="left", va="top", fontsize=9.5, color=INK,
+                      bbox=dict(facecolor="white", edgecolor="none", alpha=0.9, pad=3.0))
+    ax.set_xlim(ge[0], ge[-1])
+    ax.set_ylim(gn[0], gn[-1])
+    ax.set_xlabel("east (km)")
+    ax.set_ylabel("north (km)")
+    ax.set_title(f"Locating a rotating radar from when its beam passes two receivers ({em.name.split(':')[0]})",
+                 fontsize=9.5, loc="left", color=INK)
+    _style(ax, equal=True)
+    fig.tight_layout()
+
+    n_sweep, n_fade, n_hold = 54, 12, 26
+    lead = 0.12 * period
+    sweep_t = np.linspace(-lead, lag + 0.1 * period, n_sweep)     # time since the beam passed the first receiver
+    total = n_sweep + (3 if hyp else 2) * n_fade + n_hold
+    reach = 2.9 * half
+    error = float(np.hypot(fe - te, fn - tn) * 1e3)
+
+    def update(i):
+        t = sweep_t[min(i, n_sweep - 1)]
+        az = np.radians(az_first + sense * 360.0 * t / period)
+        beam.set_data([te, te + reach * np.sin(az)], [tn, tn + reach * np.cos(az)])
+        beam.set_alpha(0.75 if i < n_sweep else 0.0)
+        for j, t_hit in enumerate((0.0, lag)):
+            since = t - t_hit
+            flash[j].set_alpha(float(np.clip(1.0 - since / (0.06 * period), 0.0, 1.0)) if since >= 0 and i < n_sweep else 0.0)
+            rays[j].set_alpha(0.9 if since >= 0 else 0.0)
+        if t < 0:
+            text = "The beam turns once every %.2f s" % period
+        elif t < lag:
+            text = "Beam passes receiver 1 ... %.0f ms" % (1e3 * t)
+        else:
+            text = ("Receiver 2 sees it %.0f ms later:\n360 deg x %.0f ms / %.2f s = %.1f deg of rotation"
+                    % (1e3 * lag, 1e3 * lag, period, np.degrees(gap)))
+        j = i - n_sweep
+        fade = float(np.clip((j + 1) / n_fade, 0.0, 1.0)) if j >= 0 else 0.0
+        for line in arc:
+            line.set_alpha(fade)
+        if j >= 0:
+            text = "The radar is somewhere the two receivers\nappear %.1f deg apart: on this arc" % np.degrees(gap)
+        j -= n_fade
+        if hyp:
+            for line in hyp:
+                line.set_alpha(float(np.clip((j + 1) / n_fade, 0.0, 1.0)) if j >= 0 else 0.0)
+            if j >= 0:
+                text = ("Each pulse reaches the receivers %.2f us apart:\nthe radar is also on this hyperbola"
+                        % abs(1e6 * show.tdoa[0].tdoa_s))
+            j -= n_fade
+        shown = float(np.clip((j + 1) / n_fade, 0.0, 1.0)) if j >= 0 else 0.0
+        fix.set_alpha(shown)
+        if j >= 0:
+            text = ("Fix where they cross: %.0f m from the true position\n"
+                    "(%d s of data; 95 %% ellipse semi-axes %.0f and %.0f m)"
+                    % (error, round(sc.duration_s), major, minor))
+        caption.set_text(text)
+        return [beam]
+
+    FuncAnimation(fig, update, frames=total, blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    plt.close(fig)
+    return total
+

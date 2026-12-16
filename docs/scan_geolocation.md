@@ -18,12 +18,15 @@ per emitter    fit the rotation                      one period, one phase per r
                fix                                   scan angles (+ TDOA) -> position and 95 % ellipse  (geoloc/)
 ```
 
+![A beam sweeps past two receivers; the delay becomes an arc, the pulse time difference a hyperbola, and they cross at the radar](esm/scan_timing.gif)
+
 ![Scan-timing geolocation with two receivers](esm/scanloc.png)
 
 ## Quick start
 
 ```bash
 ew-toolbox scan-locate                                   # two receivers: scan timing + pulse TDOA
+ew-toolbox scan-locate --gif scan_timing.gif             # ... and the animation above
 ew-toolbox scan-locate --receivers 3 --no-tdoa --sigma-clock-ns 10000   # three receivers, 10 us clocks, no TDOA
 ew-toolbox scan-locate --ripple 0.003                    # antennas whose rotation rate varies by 0.3 %
 ew-toolbox scan-locate --ripple 0.003 --assume-ripple 0.003   # ... and an ellipse that allows for it

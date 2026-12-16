@@ -387,7 +387,11 @@ three figures.
 
 **Limits.**
 - The Norton factor is flat-earth. Earth-curvature loss beyond ~100 km is
-  only partly absorbed by the calibration, which was made at 278 km.
+  only partly absorbed by the calibration, which was made at 278 km. For
+  scale: at 5 MHz and 200 km over the sea the flat-earth form gives 214 dB
+  for the two-way path term `L_b^2 lambda^2 / 4 pi`, where the worked example
+  in Fabrizio (2013, sec. 5.1.2), read from smooth-sea curves that include
+  the curvature, uses about 230 dB.
 - The atmospheric-noise table is one site and season.
 - Clutter and target fluctuations are simple exponential (Rayleigh-power)
   draws.

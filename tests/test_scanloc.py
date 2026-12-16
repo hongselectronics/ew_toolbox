@@ -255,3 +255,16 @@ def test_scan_locate_command(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["ew-toolbox", "scan-locate", "--no-tdoa"])
     with pytest.raises(SystemExit):
         cli.main()
+
+
+def test_animation(two, tmp_path):
+    from PIL import Image
+
+    from ew_toolbox.esm.plots import animate_scanloc
+
+    out = tmp_path / "scan.gif"
+    n = animate_scanloc(two[2], out, dpi=50)
+    assert n == 54 + 3 * 12 + 26                             # sweep, arc, hyperbola and fix fading in, hold
+    with Image.open(out) as im:
+        assert im.n_frames > 60 and im.size[0] > 250
+
