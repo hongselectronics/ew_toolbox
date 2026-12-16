@@ -246,8 +246,8 @@ ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
 ew-toolbox hf-range-doppler --freq 12 --coast-km 1200
 ew-toolbox hf-bragg --freq 13.4 --current 0.4
 ew-toolbox hf-swr --freq 4.5 --hour 12
-ew-toolbox hf-antenna --out hf_antenna.png
-ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect.png
+ew-toolbox hf-antenna --out hf_antenna.png --gif antenna_ground.gif
+ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect.png --gif skywave_sweep.gif
 ```
 
 **What it covers:**
@@ -281,14 +281,26 @@ through the ionosphere: ray-tube power density with focusing and the skip
 zone, D-region absorption, external noise, and the antennas' gain at the
 take-off angle over real ground.
 
+![Signal-to-noise ratio against range as the radar steps up in frequency: the skip zone moves outwards](docs/hf/skywave_sweep.gif)
+
+Stepping up in frequency moves the lit band outwards. Each frequency lights a
+band a few hundred kilometres deep just past its skip zone, so the radar tiles
+its coverage with several frequencies.
+
+![Antenna gain against elevation as the ground changes from dry soil to sea water](docs/hf/antenna_ground.gif)
+
+The same antennas over ground from dry soil to sea water. The vertical ones
+fill in at low angles as the ground improves; the horizontal ones stay put.
+
 ![Skywave radar detection range for six transmit antenna and ground combinations](docs/hf/skywave_detection.png)
 
 - By day the same 16-monopole transmit array gains 8 dB at 3000 km by standing
   beside the sea instead of on dry ground: vertical polarization cancels
   below 14.5 degrees elevation over dry ground and below 1 degree over sea
   water, and that path leaves at 7 degrees.
-- A taller dipole curtain has more gain and less coverage: each row added
-  lowers and narrows the lobe.
+- Peak gain is not coverage: a taller dipole curtain has a lower, narrower
+  lobe. Against a two-row curtain, four rows starting a wavelength up gain
+  7 dB at 3000 km and lose 11 dB at 2000 km.
 - At night absorption nearly vanishes but external noise is 17 dB higher, and
   the best frequency for 2000 km falls from 22 to 11 MHz.
 
@@ -302,6 +314,10 @@ take-off angle over real ground.
   0.25 dB. The ray-tube power density matches the closed forms for a flat and
   a spherical mirror within 0.01 dB (tests in `tests/test_hf_antennas.py` and
   `tests/test_hf_skywave.py`).
+- Given the hardware of the worked example in Fabrizio's *High Frequency
+  Over-the-Horizon Radar* (sec. 1.3.9, 22 dB), the skywave model gives 24 dB
+  for a winter noon with the book's noise density, and 17 dB with its own
+  ITU-R P.372 noise. The comparison is in `docs/hf_detection.md`.
 
 **Details:** [`docs/hf.md`](docs/hf.md) and
 [`docs/hf_detection.md`](docs/hf_detection.md).
@@ -389,9 +405,11 @@ pulse arrival-time differences into TDOAs and solves for each position.
 ### Rotating radars: scan-timing geolocation
 
 ```bash
-ew-toolbox scan-locate
+ew-toolbox scan-locate --gif scan_timing.gif
 ew-toolbox scan-locate --receivers 3 --no-tdoa --sigma-clock-ns 10000
 ```
+
+![A beam sweeps past two receivers; the delay becomes an arc, the pulse time difference a hyperbola, and they cross at the radar](docs/esm/scan_timing.gif)
 
 ![Scan-timing geolocation](docs/esm/scanloc.png)
 
@@ -558,6 +576,7 @@ tests/
 - D. S. K. Pok, C.-I. H. Chen, J. J. Schamus, C. T. Montgomery and J. B. Y. Tsui, "Chip design for monobit receiver," *IEEE Trans. MTT*, 45(12), 1997.
 - J. Grajal et al., "Analysis and characterization of a monobit receiver for electronic warfare," *IEEE Trans. AES*, 39(1), 2003.
 - A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987 (transl. W. F. Barton).
+- G. A. Fabrizio, *High Frequency Over-the-Horizon Radar*, McGraw-Hill, 2013.
 - D. L. Lucas and G. W. Haydon, "Predicting statistical performance indexes for high frequency ionospheric telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1, 1966.
 - ITU-R Recommendation BS.705, *HF transmitting and receiving antennas characteristics and diagrams*.
 - G. J. Burke and A. J. Poggio, "Numerical Electromagnetics Code (NEC) - Method of Moments," Lawrence Livermore Laboratory, 1981.

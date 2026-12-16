@@ -35,11 +35,18 @@ deviative absorption near the reflection height, sporadic E, auroral
 absorption, horizontal gradients, and ground reflection close to the target.
 The ionosphere changes by the hour; results are for the profile supplied.
 
+The default losses (3 dB of polarization mismatch and 10 dB of system losses),
+the 15 dB taken as detection and the -20 dB surface backscatter coefficient are
+the representative values in Fabrizio, ch. 1 and 4. ``tests/test_hf_skywave.py``
+sets the model beside that book's worked example.
+
 References: A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987,
-ch. 2 (radar equation), ch. 5 (noise), ch. 9 (system parameters); D. L. Lucas
-and G. W. Haydon, "Predicting statistical performance indexes for high
-frequency ionospheric telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1,
-1966 (absorption); ITU-R Rec. P.372 (noise).
+ch. 2 (radar equation), ch. 5 (noise), ch. 9 (system parameters); G. A. Fabrizio,
+*High Frequency Over-the-Horizon Radar*, McGraw-Hill, 2013, sec. 1.3 (radar
+equation, worked example), sec. 4.1.2 (clutter); D. L. Lucas and G. W. Haydon,
+"Predicting statistical performance indexes for high frequency ionospheric
+telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1, 1966 (absorption);
+ITU-R Rec. P.372 (noise).
 """
 
 from __future__ import annotations
@@ -223,13 +230,28 @@ class Transfer:
     range_km: np.ndarray        # bin centres
     t: np.ndarray               # power density per radiated watt, 1/m^2, measured across the ray
     elev_deg: np.ndarray        # take-off angle, weighted by delivered power (nan where nothing arrives)
-    loss_db: np.ndarray         # absorption and ground-reflection loss, weighted likewise
+    loss_db: np.ndarray         # absorption and ground-reflection loss: delivered power without it, over with it
     group_km: np.ndarray
     one_hop: np.ndarray         # share of the power that arrives by one-hop modes
+    geo: np.ndarray | None = None   # the same density for a lossless isotropic radiator: geometry alone
 
     @property
     def t_db(self) -> np.ndarray:
         return 10 * np.log10(np.maximum(self.t, 1e-300))
+
+    @property
+    def focus_db(self) -> np.ndarray:
+        """Focusing gain: geometric power density over inverse-square spreading along the group path, dB.
+        A property of the paths; the antenna enters only through the weighting of the mean group path."""
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return 10 * np.log10(self.geo * 4 * np.pi * (self.group_km * 1e3) ** 2)
+
+    @property
+    def antenna_db(self) -> np.ndarray:
+        """Effective antenna gain (or directivity) over the take-off angles in use, dB: what is left of the
+        path sum once spreading, focusing and loss are taken out."""
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return 10 * np.log10(self.t / self.geo) + self.loss_db
 
 
 def overlap(lo_km, hi_km, edges_km, min_width_km=0.0) -> np.ndarray:
@@ -258,7 +280,7 @@ def one_way(tubes: Tubes, antenna: Antenna, ground="wet", range_edges_km=DEFAULT
     centre = 0.5 * (edges[:-1] + edges[1:])
     if tubes.elev_deg.size == 0:
         z = np.zeros(centre.size)
-        return Transfer(centre, z, z * np.nan, z * np.nan, z * np.nan, z * np.nan)
+        return Transfer(centre, z, z * np.nan, z * np.nan, z * np.nan, z * np.nan, z)
     if use == "gain":
         gv, gh = antenna.gain(tubes.elev_deg, az_deg, tubes.f_mhz, ground)
         g = gv + gh
@@ -268,7 +290,8 @@ def one_way(tubes: Tubes, antenna: Antenna, ground="wet", range_edges_km=DEFAULT
         raise ValueError("use must be 'gain' or 'directivity'")
     e = np.radians(tubes.elev_deg)
     # Power per radian of azimuth in the tube, over sin(elevation) to turn ground area into area across the ray.
-    w = g * np.cos(e) * tubes.d_elev_rad / (4 * np.pi) * 10 ** (-tubes.loss_db / 10) / np.sin(e)
+    bare = np.cos(e) * tubes.d_elev_rad / (4 * np.pi) / np.sin(e)          # isotropic, no loss
+    w = g * bare * 10 ** (-tubes.loss_db / 10)
     a = tubes.re_km * 1e3
     strip = a * np.sin(centre / tubes.re_km) * np.diff(edges) * 1e3          # ground area per radian of azimuth
     key = (edges.size, float(edges[0]), float(edges[-1]), float(smooth_km))
@@ -280,8 +303,23 @@ def one_way(tubes: Tubes, antenna: Antenna, ground="wet", range_edges_km=DEFAULT
         def mean(x):
             return np.where(p > 0, (share @ (w * x)) / p, np.nan)
 
-        return Transfer(centre, p / strip, mean(tubes.elev_deg), mean(tubes.loss_db), mean(tubes.group_km),
-                        mean((tubes.hops == 1).astype(float)))
+        loss = np.where(p > 0, 10 * np.log10((share @ (g * bare)) / p), np.nan)   # delivered power, without / with loss
+        return Transfer(centre, p / strip, mean(tubes.elev_deg), loss, mean(tubes.group_km),
+                        mean((tubes.hops == 1).astype(float)), (share @ bare) / strip)
+
+
+def radar_equation_db(p_avg_w: float, gt_db: float, gr_db: float, f_mhz: float, rcs_dbsm: float, cit_s: float,
+                      slant_km: float, noise_dbw_hz: float, loss_db: float = 0.0, propagation_db: float = 0.0) -> float:
+    """The noise-limited skywave radar equation in its back-of-the-envelope form, in dB.
+
+    ``P G_t G_r lambda^2 sigma F_p T / ((4 pi)^3 L N_0 R^4)`` with ``R`` the one-way slant range. The gains,
+    the propagation factor ``F_p`` (focusing less polarization mismatch) and the losses ``L`` (absorption plus
+    system losses) are numbers the user supplies; :class:`SkywaveRadar` computes them instead.
+    """
+    lam = C_M_PER_US / f_mhz
+    return float(10 * np.log10(p_avg_w) + gt_db + gr_db + 20 * np.log10(lam) + rcs_dbsm + propagation_db
+                 + 10 * np.log10(cit_s) - 30 * np.log10(4 * np.pi) - loss_db - noise_dbw_hz
+                 - 40 * np.log10(slant_km * 1e3))
 
 
 @dataclass
@@ -319,7 +357,7 @@ class Span:
         return self.covered_km > 0
 
 
-def detection_span(range_km, snr_db, need_db: float = 12.0) -> Span:
+def detection_span(range_km, snr_db, need_db: float = 15.0) -> Span:
     r, s = np.asarray(range_km, dtype=float), np.asarray(snr_db, dtype=float)
     ok = s >= need_db
     if not ok.any():
@@ -340,10 +378,10 @@ class SkywaveRadar:
     cit_s: float = 4.0                  # coherent integration time
     bandwidth_hz: float = 10e3          # sets the range cell (15 km at 10 kHz)
     rx_noise_figure_db: float = 10.0
-    loss_db: float = 6.0                # polarization mismatch (3 dB) and processing losses (3 dB)
+    loss_db: float = 13.0               # polarization mismatch (3 dB) and system losses (10 dB)
     az_deg: float = 0.0                 # look direction from both antennas' boresight
     max_hops: int = 2
-    sigma0_db: float = -23.0            # surface scattering coefficient for the clutter estimate
+    sigma0_db: float = -20.0            # surface scattering coefficient for the clutter estimate
     smooth_km: float = 100.0            # least ground extent of a ray tube, per hop (see one_way)
 
     def noise_dbw_hz(self, f_mhz: float, cond: Conditions) -> tuple[float, float]:
@@ -412,7 +450,7 @@ class Scan:
         top = s[i, np.arange(s.shape[1])]
         return top, np.where(np.isfinite(top), self.freqs_mhz[i], np.nan)
 
-    def span(self, need_db: float = 12.0) -> Span:
+    def span(self, need_db: float = 15.0) -> Span:
         """Range covered when the radar may pick the best frequency for each range."""
         return detection_span(self.range_km, self.best()[0], need_db)
 
@@ -430,18 +468,19 @@ def budget_lines(res: Result, range_km: float) -> list[str]:
         ("spreading over the group path, one way", free, f"dB(1/m^2)   path {res.tx.group_km[j]:.0f} km"),
         ("absorption and ground reflections, out", -res.tx.loss_db[j],
          f"dB   {100 * res.tx.one_hop[j]:.0f} % of power by one hop"),
-        ("transmit antenna at take-off angle, with focusing", res.tx.t_db[j] - free + res.tx.loss_db[j],
+        ("focusing by the ionosphere, out", res.tx.focus_db[j], "dB"),
+        ("transmit gain over the take-off angles in use", res.tx.antenna_db[j],
          f"dB   take-off {res.tx.elev_deg[j]:.1f} deg"),
         ("  = power density at the target", res.density_dbw_m2[j], "dBW/m^2"),
         ("target cross-section", t["rcs"], f"dBsm ({res.rcs_m2:.0f} m^2)"),
         ("spreading over the group path, back", -10 * np.log10(4 * np.pi * (res.rx.group_km[j] * 1e3) ** 2), "dB(1/m^2)"),
         ("absorption and ground reflections, back", -res.rx.loss_db[j], "dB"),
-        ("receive directivity at arrival angle, with focusing",
-         res.rx.t_db[j] + 10 * np.log10(4 * np.pi * (res.rx.group_km[j] * 1e3) ** 2) + res.rx.loss_db[j], "dB"),
+        ("focusing by the ionosphere, back", res.rx.focus_db[j], "dB"),
+        ("receive directivity over the arrival angles in use", res.rx.antenna_db[j], "dB"),
         ("wavelength^2 / 4 pi", t["aperture"], "dB(m^2)"),
         ("coherent integration", t["integration"], "dB(s)"),
         ("noise density", -t["noise"], f"dBW/Hz   external noise factor {res.fa_db:.1f} dB"),
-        ("polarization and processing losses", t["losses"], "dB"),
+        ("polarization and system losses", t["losses"], "dB"),
         ("  = signal-to-noise ratio", res.snr_db[j], "dB"),
         ("clutter in the same cell, over noise", res.cnr_db[j], f"dB   cell {res.cell_m2[j] / 1e6:.0f} km^2"),
         ("target over that clutter, before Doppler", res.scr_db[j], "dB"),
@@ -504,7 +543,7 @@ def compare(cases, rx: Antenna, cond: Conditions, rcs_m2, freqs_mhz, rx_ground="
             for _, tx, gnd in cases]
 
 
-def plot_detection(cases, scans, f_mhz: float | None = None, need_db: float = 12.0, main: int = 0,
+def plot_detection(cases, scans, f_mhz: float | None = None, need_db: float = 15.0, main: int = 0,
                    width_in: float = 11.5):
     """Four panels comparing transmit antennas: elevation patterns, signal-to-noise ratio against range at one
     frequency, the frequency-range map for one of them, and the range each covers at its best frequency.
@@ -596,3 +635,130 @@ def plot_detection(cases, scans, f_mhz: float | None = None, need_db: float = 12
                  fontsize=12, color=INK, weight="bold")
     fig.tight_layout()
     return fig
+
+
+# ---------------------------------------------------------------------------
+# Animations
+# ---------------------------------------------------------------------------
+
+def animate_detection(cases, scans, out_path, need_db: float = 15.0, main: int = 0, stride: int = 3, fps: int = 9,
+                      width_in: float = 10.0, dpi: int = 80) -> int:
+    """Animated GIF stepping up through the scanned frequencies: the frequency-range map of one case with a
+    marker at the current frequency, beside every case's signal-to-noise ratio against range at that frequency.
+    The skip zone pushes outwards as the frequency rises. Returns the number of frames written.
+
+    ``cases`` and ``scans`` are the input and output of :func:`compare`.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FuncAnimation, PillowWriter
+    from matplotlib.patches import Rectangle
+
+    from .plots import DENSITY_CMAP, INK, INK2, SERIES, _style
+    freqs = scans[0].freqs_mhz
+    rng = scans[0].range_km
+    step = np.gradient(rng)
+    lo_edge, hi_edge = rng[0] - step[0] / 2, rng[-1] + step[-1] / 2
+    lit = [k for k in range(freqs.size) if np.isfinite(scans[main].snr_db[k]).any()]
+    ks = lit[::max(stride, 1)]
+    finite = np.concatenate([sc.snr_db[np.isfinite(sc.snr_db)] for sc in scans])
+    top = float(np.ceil(finite.max() / 5.0) * 5.0 + 2.0)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(width_in, width_in * 0.42), facecolor="white")
+    sc = scans[main]
+    z = np.where(np.isfinite(sc.snr_db), sc.snr_db, np.nan)
+    df = freqs[1] - freqs[0] if freqs.size > 1 else 1.0
+    a.imshow(z, origin="lower", aspect="auto", cmap=DENSITY_CMAP, vmin=need_db - 12, vmax=need_db + 30,
+             extent=(lo_edge, hi_edge, freqs[0] - df / 2, freqs[-1] + df / 2))
+    a.contour(rng, freqs, np.nan_to_num(z, nan=-99.0), levels=[need_db], colors=[INK], linewidths=0.8)
+    mark = a.axhline(freqs[ks[0]], color=SERIES[1], lw=1.6)
+    a.set_xlabel("ground range (km)")
+    a.set_ylabel("frequency (MHz)")
+    a.set_title(f"{cases[main][0]}: frequency-range map", fontsize=9.5, loc="left", color=INK)
+    lines = [b.plot(rng, np.full(rng.size, np.nan), color=col, lw=1.6, label=label)[0]
+             for (label, _, _), col in zip(cases, SERIES)]
+    zone = Rectangle((lo_edge, 0.0), 0.0, 1.0, transform=b.get_xaxis_transform(), color="#eeeeee", lw=0, zorder=0)
+    b.add_patch(zone)
+    b.axhline(need_db, color=INK2, lw=0.6, ls="--")
+    b.text(hi_edge, need_db + 0.8, f"{need_db:g} dB needed", ha="right", va="bottom", fontsize=7.5, color=INK2)
+    b.set_xlim(lo_edge, hi_edge)
+    b.set_ylim(need_db - 25, top)
+    b.set_xlabel("ground range (km)")
+    b.set_ylabel("signal-to-noise ratio (dB)")
+    title = b.set_title("", fontsize=9.5, loc="left", color=INK)
+    b.legend(fontsize=7, frameon=False, loc="upper right")
+    for ax in (a, b):
+        _style(ax)
+    fig.tight_layout()
+
+    def update(i):
+        k = ks[i]
+        mark.set_ydata([freqs[k], freqs[k]])
+        for line, s in zip(lines, scans):
+            line.set_ydata(np.where(np.isfinite(s.snr_db[k]), s.snr_db[k], np.nan))
+        skip = scans[main].results[k].skip_km
+        edge = skip if np.isfinite(skip) else lo_edge
+        zone.set_width(max(edge, lo_edge) - lo_edge)
+        title.set_text(f"{freqs[k]:.1f} MHz: skip zone to {edge:,.0f} km")
+        return lines
+
+    FuncAnimation(fig, update, frames=len(ks), blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    plt.close(fig)
+    return len(ks)
+
+
+def animate_patterns(antennas: dict, f_mhz: float, out_path, steps: int = 14, hold: int = 5, fps: int = 9,
+                     floor_db: float = -10.0, dpi: int = 80) -> int:
+    """Animated GIF of gain against elevation while the ground changes from dry soil through wet soil to sea
+    water and back. Vertically polarized antennas fill in at low angles as the pseudo-Brewster angle falls;
+    horizontally polarized ones hardly change. ``antennas`` maps a label to an antenna. Returns the frame count.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FuncAnimation, PillowWriter
+
+    from .antennas import GROUNDS
+    from .plots import INK, INK2, SERIES, _style
+    anchors = [GROUNDS["dry"], GROUNDS["wet"], GROUNDS["sea"]]
+    seq = []
+    for g0, g1 in zip(anchors[:-1], anchors[1:]):
+        seq += [g0] * hold
+        for u in np.linspace(0.0, 1.0, steps + 2)[1:-1]:
+            seq.append(Ground(g0.eps_r + u * (g1.eps_r - g0.eps_r),
+                              float(np.exp(np.log(g0.sigma) + u * (np.log(g1.sigma) - np.log(g0.sigma)))),
+                              f"{g0.name} to {g1.name}"))
+    seq += [anchors[-1]] * hold
+    seq += seq[-hold - 1:hold - 1:-1]                       # and back, so the loop closes
+    elev = np.linspace(0.25, 60.0, 300)
+    peak = max(float(np.max(ant.gain_dbi(elev, 0.0, f_mhz, "perfect"))) for ant in antennas.values())
+
+    fig, ax = plt.subplots(figsize=(7.6, 4.4), facecolor="white")
+    lines = [ax.plot(elev, elev * np.nan, color=col, lw=1.9, label=label)[0]
+             for label, col in zip(antennas, SERIES)]
+    brew = ax.axvline(0.0, color=INK2, lw=0.8, ls="--")
+    note = ax.text(0.0, floor_db + 1.0, "", fontsize=7.5, color=INK2, ha="left", va="bottom")
+    ax.axvspan(3.0, 20.0, color="#eeeeee", lw=0, zorder=0)
+    ax.text(11.5, np.ceil(peak) + 1.2, "take-off angles for 1500-3500 km", ha="center", va="top", fontsize=7.5, color=INK2)
+    ground = ax.text(0.985, 0.04, "", transform=ax.transAxes, ha="right", va="bottom", fontsize=9.5, color=INK,
+                     bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=3.0))
+    ax.set_xlim(0, elev[-1])
+    ax.set_ylim(floor_db, np.ceil(peak) + 2.0)
+    ax.set_xlabel("elevation angle (deg)")
+    ax.set_ylabel("gain (dBi)")
+    ax.set_title(f"Gain against elevation as the ground changes, {f_mhz:g} MHz", fontsize=10, loc="left", color=INK)
+    ax.legend(fontsize=7.5, frameon=False, loc="upper right", ncol=2)
+    _style(ax)
+    fig.tight_layout()
+
+    def update(i):
+        g = seq[i]
+        for line, ant in zip(lines, antennas.values()):
+            line.set_ydata(np.maximum(ant.gain_dbi(elev, 0.0, f_mhz, g), floor_db - 5))
+        b = g.brewster_deg(f_mhz)
+        brew.set_xdata([b, b])
+        note.set_position((b + 0.6, floor_db + 1.0))
+        note.set_text(f"vertical polarization\ncancels below {b:.1f} deg")
+        ground.set_text(f"{g.name}\npermittivity {g.eps_r:.0f}, conductivity {g.sigma:.2g} S/m")
+        return lines
+
+    FuncAnimation(fig, update, frames=len(seq), blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    plt.close(fig)
+    return len(seq)

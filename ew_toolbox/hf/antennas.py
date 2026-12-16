@@ -36,19 +36,22 @@ impedance with ground type and coupling between array elements.
 ``tests/test_hf_antennas.py`` checks it against stored NEC-2 results and the
 examples in BS.705, and against NEC-2 itself where PyNEC is installed.
 
-Metal ground screens are not modelled. A reflection-point model would make a
-short screen look as good as a perfect ground, but low-angle radiation from an
-antenna on the ground forms over a Fresnel zone that reaches about
-``wavelength / sin(elev)^2`` in front of it (2.6 km at 5 degrees and 15 MHz),
-and what a 100 to 200 m screen recovers of that is a diffraction problem.
-The "perfect" ground gives the limit an endless screen would reach.
+Metal ground screens are not modelled. Skywave radars lay mesh screens 100 to
+200 m out in front of their transmit elements to raise low-angle gain
+(Fabrizio, sec. 3.2.1). A reflection-point model would make such a screen look
+as good as a perfect ground, but low-angle radiation from an antenna on the
+ground forms over a Fresnel zone that reaches about ``wavelength / sin(elev)^2``
+in front of it (2.6 km at 5 degrees and 15 MHz), and what the screen recovers
+of that is a diffraction problem. The "perfect" ground gives the limit an
+endless screen would reach.
 
 References: ITU-R Rec. BS.705, "HF transmitting and receiving antennas
 characteristics and diagrams"; ITU-R Rec. P.527, "Electrical characteristics of
 the surface of the Earth"; G. J. Burke and A. J. Poggio, "Numerical
 Electromagnetics Code (NEC) - Method of Moments," Lawrence Livermore Laboratory,
 1981; A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987,
-sec. 9.2.1 (antenna requirements).
+sec. 9.2.1 (antenna requirements); G. A. Fabrizio, *High Frequency
+Over-the-Horizon Radar*, McGraw-Hill, 2013, sec. 3.2 (antenna elements, arrays).
 """
 
 from __future__ import annotations

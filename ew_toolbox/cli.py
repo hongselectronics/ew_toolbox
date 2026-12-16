@@ -107,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Sense of rotation the solver assumes (the simulated antennas turn clockwise)")
     sl.add_argument("--moving", action="store_true", help="Give the third radar a speed of 8 m/s")
     sl.add_argument("--out", default="scan_locate.png")
+    sl.add_argument("--gif", default=None, help="Also write an animation of the method for the first radar")
     return parser
 
 
@@ -220,6 +221,8 @@ def _add_hf_commands(sub) -> None:
     an.add_argument("--design-mhz", type=float, default=15.0, help="Frequency the antennas' lengths are cut for")
     an.add_argument("--grounds", default="dry,wet,sea", help="Comma-separated: perfect, sea, wet, dry, very dry")
     an.add_argument("--out", default="hf_antenna.png")
+    an.add_argument("--gif", default=None, help="Also write an animation of the patterns as the ground changes "
+                                                "from dry soil to sea water")
 
     dt = sub.add_parser("hf-detect", help="Skywave (over-the-horizon) radar detection range for a chosen transmit "
                                           "and receive antenna, compared with other antennas and grounds (table + PNG)")
@@ -239,7 +242,9 @@ def _add_hf_commands(sub) -> None:
     dt.add_argument("--day", type=int, default=172, help="Day of the year")
     dt.add_argument("--ssn", type=float, default=100.0, help="Sunspot number")
     dt.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
-    dt.add_argument("--need-db", type=float, default=12.0, help="Signal-to-noise ratio that counts as detection")
+    dt.add_argument("--need-db", type=float, default=15.0, help="Signal-to-noise ratio that counts as detection")
+    dt.add_argument("--loss-db", type=float, default=13.0, help="Polarization mismatch (3 dB) plus system losses "
+                                                                "(10 dB): windows, receive chain, straddling")
     dt.add_argument("--fmin", type=float, default=6.0)
     dt.add_argument("--fmax", type=float, default=28.0)
     dt.add_argument("--fstep", type=float, default=0.1, help="Frequency step, MHz. A coarser step runs faster but "
@@ -249,6 +254,7 @@ def _add_hf_commands(sub) -> None:
     dt.add_argument("--range-km", type=float, default=2000.0, help="Range for the term-by-term budget")
     dt.add_argument("--no-compare", action="store_true", help="Only the chosen antennas, no comparison set")
     dt.add_argument("--out", default="hf_detect.png")
+    dt.add_argument("--gif", default=None, help="Also write an animation stepping up through the frequencies")
 
 
 def _pair(txt):
@@ -641,6 +647,11 @@ def main() -> None:
         if res.fixes:
             plot_scanloc(res).savefig(args.out, dpi=130)
             print(f"Saved {args.out}")
+            if args.gif:
+                from .esm.plots import animate_scanloc
+
+                n = animate_scanloc(res, args.gif)
+                print(f"Saved {args.gif} ({n} frames)")
 
 
 def _run_monobit_demo(args) -> None:
@@ -708,7 +719,7 @@ def _run_monobit_demo(args) -> None:
 
 def _run_hf_antenna(args) -> None:
     from .hf.antennas import as_ground, azimuth_beamwidth_deg, kit, summarize
-    from .hf.skywave import plot_patterns
+    from .hf.skywave import animate_patterns, plot_patterns
 
     names = [n.strip() for n in args.antennas.split(",") if n.strip()]
     grounds = [g.strip() for g in args.grounds.split(",") if g.strip()]
@@ -728,6 +739,9 @@ def _run_hf_antenna(args) -> None:
             print(f"{g}: vertical polarization cancels below about {gr.brewster_deg(args.freq):.1f} deg elevation")
     plot_patterns(ants, args.freq, grounds).savefig(args.out, dpi=130)
     print(f"Saved {args.out}")
+    if args.gif:
+        n = animate_patterns(ants, args.freq, args.gif)
+        print(f"Saved {args.gif} ({n} frames)")
 
 
 def _run_hf_detect(args, iono) -> None:
@@ -735,7 +749,7 @@ def _run_hf_detect(args, iono) -> None:
 
     from .hf.antennas import kit
     from .hf.hfswr import aircraft_rcs_m2
-    from .hf.skywave import Conditions, budget_lines, compare, plot_detection
+    from .hf.skywave import Conditions, animate_detection, budget_lines, compare, detection_span, plot_detection
 
     cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env)
     if args.rcs_m2 is not None:
@@ -756,7 +770,8 @@ def _run_hf_detect(args, iono) -> None:
             if (name, ground) != (args.tx, args.tx_ground):
                 cases.append((label, kit(name, args.design_mhz), ground))
     freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
-    kw = dict(p_avg_w=args.power_kw * 1e3, cit_s=args.cit_s, bandwidth_hz=args.bandwidth_khz * 1e3)
+    kw = dict(p_avg_w=args.power_kw * 1e3, cit_s=args.cit_s, bandwidth_hz=args.bandwidth_khz * 1e3,
+              loss_db=args.loss_db)
     print(f"{args.hour:04.1f} h local, latitude {args.lat:g}, day {args.day}: sun {cond.chi_deg:.0f} deg from the zenith, "
           f"sunspot number {args.ssn:g}")
     print(f"{args.power_kw:g} kW average, {args.cit_s:g} s integration, {what}; receive: {args.rx} on {args.rx_ground} ground")
@@ -786,6 +801,10 @@ def _run_hf_detect(args, iono) -> None:
         print(f"nowhere reaches {args.need_db:g} dB")
     print()
     print("\n".join(budget_lines(scan.results[k0], args.range_km)))
+    one = detection_span(scan.range_km, scan.results[k0].snr_db, args.need_db)
+    if one:
+        print(f"  at {freqs[k0]:g} MHz alone, {args.need_db:g} dB or better from {one.near_km:.0f} to {one.far_km:.0f} km "
+              f"({one.covered_km:.0f} km)")
     if len(cases) > 1:
         marks = (1000, 2000, 3000, 4000)
         width = max(len(label) for label, _, _ in cases)
@@ -799,6 +818,9 @@ def _run_hf_detect(args, iono) -> None:
                   + (f" ({sp.near_km:.0f} to {sp.far_km:.0f} km)" if sp else ""))
     plot_detection(cases, scans, float(freqs[k0]), args.need_db).savefig(args.out, dpi=130)
     print(f"Saved {args.out}")
+    if args.gif:
+        n = animate_detection(cases, scans, args.gif, args.need_db)
+        print(f"Saved {args.gif} ({n} frames)")
 
 
 def _ionosphere_from_args(args):
