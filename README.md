@@ -26,7 +26,9 @@ Open-source electronic warfare analysis tools in Python. There are six parts:
    - cross-correlation TDOA against the Cramér–Rao bound
    - the cross-ambiguity function
 4. **ESM chain**: deinterleave the pulses at several receivers, then geolocate
-   each emitter from pulse arrival times.
+   each emitter from pulse arrival times. Rotating radars can also be located
+   from the moment their beams sweep past each receiver, with two receivers
+   or with clocks a thousand times looser than TDOA needs.
 5. **Wideband search receiver**: find signals in wideband IQ, give each a
    narrowband channel, demodulate FM and read its CTCSS tone.
 6. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
@@ -52,13 +54,16 @@ flowchart LR
   subgraph pulses["Radar pulses"]
     scen["Scenario generator"] --> pdw["PDWs: TOA, RF, PW,<br/>amplitude, AOA"]
     iq["IQ from an SDR or<br/>the link simulator"] --> det["Pulse detector"] --> pdw
+    iq --> mono["Monobit receiver<br/>model"] --> pdw
     pdw --> batch["Batch deinterleaving<br/>CDIF, SDIF, PRI transform"]
     pdw --> stream["Streaming deinterleaver<br/>with bearing tracking"]
     stream --> report["Emitter analysis<br/>PRI type, scan, report"]
     batch --> bench["Benchmark<br/>difficulty sweeps"]
     batch --> chain["ESM chain: match emitters<br/>across receivers, pulse TDOAs,<br/>clock calibration"]
+    pdw --> scanloc["Scan timing of<br/>rotating radars"]
   end
-  chain --> geo["Geolocation<br/>TDOA, FDOA, AOA, error ellipses"]
+  chain --> geo["Geolocation<br/>TDOA, FDOA, AOA, scan angle,<br/>error ellipses"]
+  scanloc --> geo
 ```
 
 ## Why a deinterleaving testbed?
@@ -102,6 +107,8 @@ What it includes:
 - **An IQ front end**:
   - baseband waveform synthesis
   - a pulse detector that measures PDWs from IQ
+  - a channelized detector and a monobit receiver model for pulses that
+    overlap in time
   - truth alignment that handles unknown latency and carrier offset
   - cabled-loopback drivers for USRP B205mini-i / B206mini-i (UHD) and
     ADALM-Pluto (pyadi-iio)
@@ -200,6 +207,28 @@ the better choice.
 
 Setup, safety notes, levels and simulated performance are in
 [`docs/iq_loopback.md`](docs/iq_loopback.md).
+
+### Monobit receiver model
+
+```bash
+ew-toolbox iq-monobit-demo
+```
+
+![Monobit receiver model](docs/iq/monobit.png)
+
+A monobit receiver is an FFT built without multipliers: a one- or two-bit
+converter and a Fourier kernel rounded to four values. It reports several
+signals at once, at a price in dynamic range that this model measures.
+- **Spurs match theory**: 9.51 and 13.90 dB below a tone, against 9.54 and
+  13.98 dB for the third and fifth harmonics of a square wave.
+- **A second signal is held only within 6.6 dB of the first** (two-bit
+  converter, four-point kernel). An eight-point kernel gives 11.2 dB, an exact
+  one 13.7 dB, and a hard limiter 1.7 dB.
+- **On dense pulse scenes** it finds 99.9 % of pulses that stand alone and
+  87 % of pulses that overlap another; one PDW in eight is a spur or a
+  fragment. A full-precision FFT on the same frames finds 99.9 % of both.
+
+**Details:** [`docs/monobit.md`](docs/monobit.md).
 
 ## HF propagation and HF radar
 
@@ -329,6 +358,33 @@ pulse arrival-time differences into TDOAs and solves for each position.
 
 **Details:** [`docs/esm_chain.md`](docs/esm_chain.md).
 
+### Rotating radars: scan-timing geolocation
+
+```bash
+ew-toolbox scan-locate
+ew-toolbox scan-locate --receivers 3 --no-tdoa --sigma-clock-ns 10000
+```
+
+![Scan-timing geolocation](docs/esm/scanloc.png)
+
+A rotating radar sweeps its beam past one receiver, then the next. The delay,
+as a fraction of the rotation period, is the angle the two receivers subtend
+at the radar, which puts the radar on a circular arc through both.
+- **Two receivers are enough.** The arc crosses the TDOA hyperbola. Three
+  radars 23 to 43 km from a 10 km baseline are located with median errors of
+  18, 13 and 69 m, and 94.7 % of 300 ellipses contain the true position.
+- **Three receivers need no TDOA.** Two arcs cross (the surveyor's resection
+  problem). The fix is as good with 10 µs clock offsets as with 10 ns, and
+  still good to about 200 m with 1 ms.
+- **The limit is an unsteady rotation.** A rotation rate that varies by 0.3 %
+  once per turn triples the error and nothing in two receivers' data shows it;
+  the solver can be told to allow for it.
+- **The pulse simulator gained** aperture antenna patterns with real
+  sidelobes, a soft detection threshold, saturation, amplitude-dependent
+  timing noise and moving platforms. Existing scenes are unchanged.
+
+**Details:** [`docs/scan_geolocation.md`](docs/scan_geolocation.md).
+
 ## Wideband search receiver
 
 ```bash
@@ -395,6 +451,7 @@ ew_toolbox/
   deinterleave/
     pdw.py          PDW container + CSV I/O
     scenario.py     generic emitter / receiver models, seeded generator, JSON I/O
+    antenna.py      scan patterns: Gaussian beam, uniform and cosine-tapered apertures
     algorithms.py   CDIF, SDIF, PRI transform, presort, sequence search
     metrics.py      ARI, pulse accuracy, emitter recovery, PRI error
     benchmark.py    difficulty sweeps, CSV I/O, summaries
@@ -405,13 +462,14 @@ ew_toolbox/
     waveform.py     scenario -> baseband IQ, simulated link, cf32 I/O
     detect.py       IQ -> PDWs (pulse detector)
     channelized.py  channelized pulse detector: separates pulses that overlap in time
-    plots.py        channelized-detector figure
+    monobit.py      monobit receiver model: quantizer, approximated kernels, frame tracker, dynamic-range tests
+    plots.py        channelized-detector and monobit figures
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
   geoloc/
     geodesy.py      WGS-84: ECEF, LLA, local ENU frame
-    observables.py  TDOA, TDOA+FDOA (moving platforms), AOA measurement models
+    observables.py  TDOA, TDOA+FDOA (moving platforms), AOA and scan-angle measurement models
     solver.py       surface Levenberg-Marquardt, error ellipses, Monte Carlo coverage, GDOP
     dsp.py          cross-correlation TDOA, Cramer-Rao bound, cross-ambiguity function
     crosscheck.py   optional comparison with the independent ewgeo library
@@ -420,7 +478,8 @@ ew_toolbox/
     plots.py        isochrons, isodops, bearings, ellipses, GDOP, CAF
   esm/
     chain.py        per-receiver deinterleaving, association, pulse TDOAs, clock calibration, fixes
-    plots.py        chain summary figure
+    scanloc.py      rotating radars: beam-passage timing, rotation fit, scan angle (+ TDOA) fixes
+    plots.py        chain, calibration and scan-geolocation figures
   search/
     spectrum.py     windowed-FFT spectra, robust noise floor, false-alarm maths
     events.py       run grouping, tracking with hang time, lockouts, channel leasing
@@ -441,9 +500,11 @@ ew_toolbox/
 docs/
   deinterleaving.md   method notes and results
   iq_loopback.md, iq/ SDR loopback setup, IQ front end, channelized detector figure
+  monobit.md          monobit receiver model
   hf.md, hf/          HF propagation guide and figures
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   esm_chain.md, esm/        ESM chain guide and figures
+  scan_geolocation.md       scan-timing geolocation of rotating radars
   search.md, search/        search receiver guide and figure
   streaming/, elint/        figures for the streaming and emitter-analysis sections
   benchmark/          benchmark CSVs and figures
@@ -462,6 +523,10 @@ tests/
 - D. J. Torrieri, "Statistical theory of passive location systems," *IEEE Trans. AES*, 20(2), 1984.
 - K. C. Ho and Y. T. Chan, "Geolocation of a known altitude object from TDOA and FDOA measurements," *IEEE Trans. AES*, 33(3), 1997.
 - S. Stein, "Algorithms for ambiguity function processing," *IEEE Trans. ASSP*, 29(3), 1981.
+- G. Høye and E. J. Opland, "Pulse Descriptor Word (PDW) simulator – Version 1.0," FFI-rapport 2013/00048, Norwegian Defence Research Establishment, 2013.
+- D. S. K. Pok, C.-I. H. Chen, J. J. Schamus, C. T. Montgomery and J. B. Y. Tsui, "Chip design for monobit receiver," *IEEE Trans. MTT*, 45(12), 1997.
+- J. Grajal et al., "Analysis and characterization of a monobit receiver for electronic warfare," *IEEE Trans. AES*, 39(1), 2003.
+- J. D. Pelan, "Modular multi-signal tracking pulse descriptor word (PDW) generator with field programmable gate array (FPGA) implementation," M.S. thesis, Wright State University, 2016.
 
 ## License
 

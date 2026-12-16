@@ -12,6 +12,7 @@ from ..deinterleave.pdw import PDWs
 from .align import AlignmentReport, align
 from .channelized import ChannelizerConfig, detect_pulses_channelized
 from .detect import DetectionInfo, DetectorConfig, detect_pulses
+from .monobit import MonobitConfig, detect_pulses_monobit
 from .waveform import Waveform
 
 # IF emitters sit ~1 MHz apart, so the presort gap must be far below the
@@ -32,9 +33,15 @@ class PipelineResult:
 
 def run_pipeline(wave: Waveform, rx_iq: np.ndarray, fs: float, method: str = "sdif",
                  presort: bool = True, detector: DetectorConfig | None = None,
-                 config: DeinterleaveConfig | None = None, channels: int = 0) -> PipelineResult:
-    """``channels`` of 2 or more selects the channelized detector, which separates pulses that overlap in time."""
-    if channels >= 2:
+                 config: DeinterleaveConfig | None = None, channels: int = 0,
+                 monobit: MonobitConfig | None = None) -> PipelineResult:
+    """``channels`` of 2 or more selects the channelized detector, which separates pulses that overlap in time.
+    ``monobit`` selects the monobit-style FFT receiver of :mod:`.monobit` instead."""
+    if monobit is not None:
+        det, minfo = detect_pulses_monobit(rx_iq, fs, monobit)
+        peak = float(np.abs(rx_iq).max()) if len(rx_iq) else 0.0
+        info = DetectionInfo(minfo.noise_db - 20 * np.log10(monobit.nfft), 20 * np.log10(max(peak, 1e-10)), len(det))
+    elif channels >= 2:
         det, cinfo = detect_pulses_channelized(rx_iq, fs, detector, ChannelizerConfig(n_channels=channels))
         info = cinfo.detection
     else:

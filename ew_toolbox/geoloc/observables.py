@@ -1,10 +1,13 @@
-"""Measurement models for TDOA, TDOA+FDOA from moving platforms, and AOA.
+"""Measurement models for TDOA, TDOA+FDOA from moving platforms, AOA, and the scan timing of a rotating emitter.
 
 | Observable | Measures | One measurement constrains the emitter to |
 |---|---|---|
 | TDOA | difference in range between two receivers | a hyperbola on the ground (isochron) |
 | FDOA | difference in range rate (receivers must move) | an isodop curve |
 | AOA | bearing from one receiver | a line of bearing |
+| Scan angle | angle the emitter's beam turns between two receivers | a circular arc through both receivers |
+
+:class:`Stacked` joins several of them into one problem.
 
 Each class exposes ``model(X)`` (vectorized over ECEF points, shape (..., 3) -> (..., M)),
 ``Linv`` (whitening matrix), ``angular`` (mask of residuals that wrap) and
@@ -22,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .geodesy import C, LocalFrame, ecef2lla, enu_basis, project_to_surface
+from .geodesy import C, LocalFrame, azimuth, ecef2lla, enu_basis, project_to_surface
 
 
 class TDOA:
@@ -143,3 +146,63 @@ class AOA:
     def measure(self, x, rng=None):
         rng = np.random.default_rng() if rng is None else rng
         return self.model(x) + self.sigma * rng.standard_normal(len(self.S))
+
+
+class ScanAngle:
+    """Angle a rotating emitter's beam turns through between sweeping past receiver 0 and each other receiver.
+
+    A radar that turns at a steady rate sweeps its beam past one receiver, then the next. The
+    time between the two, as a fraction of the rotation period, is the angle the two receivers
+    subtend at the radar. All points that see two receivers under the same angle lie on a
+    circular arc through both (the inscribed-angle theorem), so one measurement puts the
+    emitter on that arc.
+
+    ``model`` returns that angle in radians, measured in the direction the antenna turns
+    (``clockwise`` seen from above), plus the small term from the pulses' different travel
+    times to the two receivers: ``rate x (R_k - R_0) / c``. Angles wrap.
+
+    ``cov`` is the covariance of the angles (rad^2). Without it they get ``sigma_rad^2 (I + 1 1^T)``:
+    each receiver's beam-passage time has error ``sigma_rad`` (as an angle) and every difference
+    shares receiver 0's.
+    """
+
+    def __init__(self, receivers_ecef, period_s: float, sigma_rad: float = 1e-3, clockwise: bool = True, cov=None):
+        self.S = np.atleast_2d(np.asarray(receivers_ecef, dtype=float))
+        self.period = float(period_s)
+        self.sign = 1.0 if clockwise else -1.0
+        m = len(self.S) - 1
+        self.cov = (np.asarray(cov, dtype=float).reshape(m, m) if cov is not None
+                    else float(sigma_rad) ** 2 * (np.eye(m) + np.ones((m, m))))
+        self.Linv = np.linalg.inv(np.linalg.cholesky(self.cov))
+        self.angular = np.ones(m, bool)
+
+    def model(self, X):
+        X = np.asarray(X, dtype=float)[..., None, :]
+        az = azimuth(X, self.S)
+        R = np.linalg.norm(X - self.S, axis=-1)
+        return self.sign * (az[..., 1:] - az[..., :1]) + 2 * np.pi / self.period * (R[..., 1:] - R[..., :1]) / C
+
+    def measure(self, x, rng=None):
+        rng = np.random.default_rng() if rng is None else rng
+        return self.model(x) + np.linalg.cholesky(self.cov) @ rng.standard_normal(len(self.S) - 1)
+
+
+class Stacked:
+    """Several observables of one emitter as a single problem (their errors independent of each other)."""
+
+    def __init__(self, problems):
+        self.problems = list(problems)
+        sizes = [len(p.angular) for p in self.problems]
+        self.Linv = np.zeros((sum(sizes), sum(sizes)))
+        at = 0
+        for p, m in zip(self.problems, sizes):
+            self.Linv[at:at + m, at:at + m] = p.Linv
+            at += m
+        self.angular = np.concatenate([p.angular for p in self.problems])
+
+    def model(self, X):
+        return np.concatenate([p.model(X) for p in self.problems], -1)
+
+    def measure(self, x, rng=None):
+        rng = np.random.default_rng() if rng is None else rng
+        return np.concatenate([np.atleast_1d(p.measure(x, rng)) for p in self.problems])

@@ -242,6 +242,10 @@ Ten random scenes per row, 45 dB full-scale SNR (`iq-channelize-demo`):
 - **Simulated link only.** It has not been run on a radio capture. The
   receiver's DC offset is removed as one constant for the whole capture.
 
+A third detector, a model of the multiplier-free monobit receiver, is described
+in [`monobit.md`](monobit.md) with a comparison of all three on dense scenes.
+`run_pipeline(..., monobit=MonobitConfig.preset("monobit"))` selects it.
+
 ## How the detector works (`detect.py`)
 
 1. **DC block:** remove AD936x LO leakage and DC offset with a 20 µs moving average.

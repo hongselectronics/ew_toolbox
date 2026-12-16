@@ -109,3 +109,32 @@ def align(detected: PDWs, truth: PDWs, period_s: float, capture_s: float,
         pw_err_pct_median=float(np.median(pw_err) * 100) if pw_err else np.nan,
         cfo_hz=cfo,
     )
+
+
+def overlapped(truth: PDWs) -> np.ndarray:
+    """Mask of true pulses that overlap another true pulse in time (any carrier)."""
+    o = np.argsort(truth.toa, kind="stable")
+    t, end = truth.toa[o], truth.toa[o] + truth.pw[o]
+    over = np.zeros(len(truth), bool)
+    if len(truth) > 1:
+        over[o[1:]] |= t[1:] < np.maximum.accumulate(end)[:-1]
+        over[o[:-1]] |= np.minimum.accumulate(t[::-1])[::-1][1:] < end[:-1]
+    return over
+
+
+def truth_hits(detected: PDWs, truth: PDWs, period_s: float, offset_s: float, cfo_hz: float = 0.0,
+               toa_tol_s: float = 1e-6, freq_tol_hz: float = 300e3) -> np.ndarray:
+    """Mask of true pulses that some detection matches (same tolerances as :func:`align`), for a capture that
+    covers one period of the waveform."""
+    hit = np.zeros(len(truth), bool)
+    if len(detected) == 0 or len(truth) == 0:
+        return hit
+    order = np.argsort(truth.toa, kind="stable")
+    ts = truth.toa[order]
+    rel = np.mod(detected.toa - offset_s, period_s)
+    lo = np.searchsorted(ts, rel - toa_tol_s, side="left")
+    hi = np.searchsorted(ts, rel + toa_tol_s, side="right")
+    for i in np.nonzero(hi > lo)[0]:
+        q = order[lo[i]:hi[i]]
+        hit[q[np.abs(truth.freq[q] - (detected.freq[i] - cfo_hz)) < freq_tol_hz]] = True
+    return hit

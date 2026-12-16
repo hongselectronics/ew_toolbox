@@ -9,6 +9,13 @@ A :class:`Scenario` is a list of :class:`Emitter` definitions plus a
 measurement noise, missed pulses, spurious pulses, sensitivity limits and
 pulse-overlap blanking. Generation is fully deterministic for a given seed,
 so benchmark results are reproducible.
+
+Three optional receiver effects are off by default: a detection probability
+that rises smoothly through the sensitivity level instead of a hard cut
+(``detect_width_db``), a saturation level that clips strong pulses
+(``saturation_db``), and arrival-time noise that grows as pulses get weaker
+(``toa_knee_db``). A scanning emitter's antenna can be a Gaussian beam or an
+aperture pattern with real sidelobes (:mod:`.antenna`).
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .antenna import PATTERNS, pattern_db
 from .pdw import PDWs
 
 PRI_MODES = ("constant", "jitter", "stagger", "dwell_switch", "sliding")
@@ -53,10 +61,16 @@ class Emitter:
     aoa_deg: float | None = None  # bearing from the receiver at t = 0 (None = no AOA measured)
     aoa_rate_dps: float = 0.0  # bearing rate, deg/s (a moving platform)
     on_s: list[float] | None = None  # [t_on, t_off]: the emitter radiates only inside this window
+    pattern: str = "gaussian"  # antenna pattern of a scanning emitter: gaussian, sinc or cosine (see antenna.py)
+    scan_clockwise: bool = True  # seen from above; the beam's azimuth increases with time
+    scan_ripple: float = 0.0  # rotation rate varies by this fraction, once per turn (wind on the antenna)
+    scan_ripple_deg: float = 0.0  # azimuth at which the antenna runs fastest
 
     def __post_init__(self) -> None:
         if self.pri_mode not in PRI_MODES:
             raise ValueError(f"pri_mode must be one of {PRI_MODES}")
+        if self.pattern not in PATTERNS:
+            raise ValueError(f"pattern must be one of {PATTERNS}")
         if isinstance(self.pri_s, (int, float)):
             self.pri_s = [float(self.pri_s)]
         self.pri_s = [float(p) for p in self.pri_s]
@@ -105,8 +119,8 @@ class Emitter:
         frac = (k % self.pulses_per_dwell) / max(self.pulses_per_dwell - 1, 1)
         return p[0] + (p[1] - p[0]) * frac
 
-    def generate(self, duration_s: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Return true (toa, freq, pw, amp) before receiver impairments."""
+    def emit(self, duration_s: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """True (time, freq, pw, amp) of every pulse sent, before the antenna scan and the ``on_s`` window."""
         start = rng.uniform(0, self.mean_pri * len(self.pri_s)) if self.start_s is None else self.start_s
         n = int(np.ceil((duration_s - start) / min(self.pri_s))) + 2
         if n <= 0:
@@ -121,14 +135,33 @@ class Emitter:
             freq = self.freq_hz + rng.uniform(-0.5, 0.5, m) * self.freq_agile_hz
         else:
             freq = np.full(m, self.freq_hz)
-        pw = np.full(m, self.pw_s)
-        amp = np.full(m, self.amp_db)
+        return toa, freq, np.full(m, self.pw_s), np.full(m, self.amp_db)
+
+    def boresight_deg(self, t, phase_deg: float):
+        """Azimuth the beam points at (deg clockwise from north, not wrapped) at time(s) ``t``.
+
+        ``phase_deg`` is where the scan is at t = 0. With ``scan_ripple`` the rotation rate is
+        ``(1 + ripple cos(mean angle - scan_ripple_deg))`` times its mean, so the pointing runs
+        ahead of and behind a steady rotation by up to ``ripple`` radians, once per turn.
+        """
+        mean = 360.0 * np.asarray(t, dtype=float) / self.scan_period_s + phase_deg
+        if self.scan_ripple:
+            mean = mean + np.degrees(self.scan_ripple) * np.sin(np.radians(mean - self.scan_ripple_deg))
+        return mean if self.scan_clockwise else -mean
+
+    def scan_gain_db(self, t, look_deg, phase_deg: float):
+        """Antenna gain (dB, 0 at the peak) towards azimuth ``look_deg`` at time(s) ``t``."""
+        theta = (self.boresight_deg(t, phase_deg) - look_deg) % 360.0
+        theta = np.minimum(theta, 360.0 - theta)  # angle off boresight
+        return pattern_db(theta, self.beamwidth_deg, self.pattern, self.sidelobe_db)
+
+    def generate(self, duration_s: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Return true (toa, freq, pw, amp) before receiver impairments, for a receiver due north of the emitter."""
+        toa, freq, pw, amp = self.emit(duration_s, rng)
+        if toa.size == 0:
+            return toa, freq, pw, amp
         if self.scan_period_s > 0:
-            phase = rng.uniform(0, 360)
-            theta = (360.0 * toa / self.scan_period_s + phase) % 360.0
-            theta = np.minimum(theta, 360.0 - theta)  # angle off boresight
-            gain = -12.0 * (theta / self.beamwidth_deg) ** 2  # Gaussian beam, -3 dB at bw/2
-            amp = amp + np.maximum(gain, self.sidelobe_db)
+            amp = amp + self.scan_gain_db(toa, 0.0, rng.uniform(0, 360))
         if self.on_s is not None:
             on = (toa >= self.on_s[0]) & (toa < self.on_s[1])
             toa, freq, pw, amp = toa[on], freq[on], pw[on], amp[on]
@@ -149,6 +182,31 @@ class Receiver:
     dead_time_s: float = 0.0  # blanking after each pulse (models pulse-on-pulse loss)
     band_hz: tuple[float, float] = (2e9, 18e9)
     aoa_noise_deg: float = 3.0  # bearing error per pulse; used only when emitters carry ``aoa_deg``
+    detect_width_db: float = 0.0  # >0: detection probability rises smoothly through sensitivity_db (logistic, this scale)
+    saturation_db: float | None = None  # measured amplitudes are clipped at this level
+    toa_knee_db: float | None = None  # TOA noise grows as 1/voltage for pulses weaker than sensitivity_db + this
+
+    def toa_factor(self, amp_db):
+        """Factor on ``toa_noise_s`` for pulses of true amplitude ``amp_db`` (1 above the knee)."""
+        if self.toa_knee_db is None:
+            return 1.0
+        return 10 ** (np.maximum(self.sensitivity_db + self.toa_knee_db - np.asarray(amp_db, dtype=float), 0.0) / 20)
+
+    def detected(self, amp_true_db, amp_measured_db, u):
+        """Which pulses are detected; ``u`` holds one uniform random number per pulse.
+
+        By default a pulse is detected when its measured amplitude reaches ``sensitivity_db`` (and it
+        is not one of the ``miss_prob`` random losses). With ``detect_width_db`` the probability is
+        instead a smooth function of the true amplitude: half at ``sensitivity_db``, 95 % three
+        widths above it.
+        """
+        if self.detect_width_db <= 0:
+            return (amp_measured_db >= self.sensitivity_db) & (u >= self.miss_prob)
+        pd = 1.0 / (1.0 + np.exp(-(np.asarray(amp_true_db, dtype=float) - self.sensitivity_db) / self.detect_width_db))
+        return u < (1.0 - self.miss_prob) * pd
+
+    def clip(self, amp_db):
+        return amp_db if self.saturation_db is None else np.minimum(amp_db, self.saturation_db)
 
 
 @dataclass
@@ -182,11 +240,12 @@ class Scenario:
         if n == 0:
             return p
         # Measurement noise
-        toa = p.toa + rng.normal(0, rx.toa_noise_s, n)
+        toa = p.toa + rng.normal(0, rx.toa_noise_s, n) * rx.toa_factor(p.amp)
         freq = p.freq + rng.normal(0, rx.freq_noise_hz, n)
         pw = p.pw * (1.0 + rng.normal(0, rx.pw_noise_frac, n))
         amp = p.amp + rng.normal(0, rx.amp_noise_db, n)
-        keep = (amp >= rx.sensitivity_db) & (rng.random(n) >= rx.miss_prob)
+        keep = rx.detected(p.amp, amp, rng.random(n))
+        amp = rx.clip(amp)
         aoa = p.aoa
         if p.has_aoa:
             # Drawn after every other random number, so scenes without bearings are unchanged.

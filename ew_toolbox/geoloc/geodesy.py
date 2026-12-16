@@ -50,6 +50,21 @@ def enu_basis(lat_deg, lon_deg):
     return e, n, u
 
 
+def azimuth(x, s):
+    """Azimuth (rad, clockwise from north) of point(s) ``s`` seen from point(s) ``x``.
+
+    Measured in the horizontal plane at ``x``, which is the plane an antenna at ``x`` turns in.
+    ECEF in, shapes broadcast.
+    """
+    x = np.asarray(x, dtype=float)
+    lat, lon, _ = ecef2lla(x)
+    la, lo = np.radians(lat), np.radians(lon)
+    d = np.asarray(s, dtype=float) - x
+    east = -np.sin(lo) * d[..., 0] + np.cos(lo) * d[..., 1]
+    north = -np.sin(la) * (np.cos(lo) * d[..., 0] + np.sin(lo) * d[..., 1]) + np.cos(la) * d[..., 2]
+    return np.arctan2(east, north)
+
+
 def project_to_surface(x, h_m):
     """Move ECEF point(s) along the ellipsoid normal to height ``h_m``: ECEF -> LLA -> set h -> ECEF."""
     lat, lon, _ = ecef2lla(x)
