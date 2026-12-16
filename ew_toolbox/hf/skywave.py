@@ -35,6 +35,9 @@ deviative absorption near the reflection height, sporadic E, auroral
 absorption, horizontal gradients, and ground reflection close to the target.
 The ionosphere changes by the hour; results are for the profile supplied.
 
+:func:`fly` follows one aircraft through the coverage look by look, with the
+frequency chosen for its range and the echo fading between looks.
+
 The default losses (3 dB of polarization mismatch and 10 dB of system losses),
 the 15 dB taken as detection and the -20 dB surface backscatter coefficient are
 the representative values in Fabrizio, ch. 1 and 4. ``tests/test_hf_skywave.py``
@@ -762,3 +765,192 @@ def animate_patterns(antennas: dict, f_mhz: float, out_path, steps: int = 14, ho
     FuncAnimation(fig, update, frames=len(seq), blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
     plt.close(fig)
     return len(seq)
+
+
+# ---------------------------------------------------------------------------
+# An aircraft followed dwell by dwell
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Track:
+    """One aircraft on a radial course, as the radar sees it on each revisit."""
+
+    time_s: np.ndarray
+    range_km: np.ndarray
+    f_mhz: np.ndarray            # frequency chosen for that range (nan where none lights it)
+    index: np.ndarray            # that frequency's index in the scan, -1 where none
+    median_db: np.ndarray        # signal-to-noise ratio for the median cross-section
+    snr_db: np.ndarray           # the same with this dwell's fading
+    closing_ms: np.ndarray       # speed along the ray, positive inbound
+    doppler_hz: np.ndarray
+    detected: np.ndarray
+    need_db: float
+    speed_ms: float = float("nan")   # ground speed
+
+    def first_detection_km(self) -> float:
+        return float(self.range_km[self.detected][0]) if self.detected.any() else float("nan")
+
+
+def fly(scan: Scan, start_km: float = 3400.0, end_km: float = 700.0, speed_ms: float = 250.0,
+        revisit_s: float = 150.0, need_db: float = 15.0, fading: bool = True, seed: int = 1) -> Track:
+    """Fly an aircraft along the boresight from ``start_km`` to ``end_km`` and look at it every ``revisit_s``.
+
+    On each look the radar uses the scanned frequency that gives the best signal-to-noise ratio at the
+    aircraft's range: frequency management that follows the target, which a real radar approaches by
+    lighting each range band with a suitable frequency. With ``fading`` the echo power varies from look to
+    look with an exponential distribution about the median (Swerling I: steady within a dwell, independent
+    between revisits), which is how skywave echoes from aircraft usually behave.
+    """
+    rng = np.random.default_rng(seed)
+    step = -speed_ms if end_km < start_km else speed_ms
+    n = int(abs(end_km - start_km) * 1e3 / (speed_ms * revisit_s)) + 1
+    t = np.arange(n) * revisit_s
+    d = start_km + step * t / 1e3
+    snr = np.where(np.isfinite(scan.snr_db), scan.snr_db, -np.inf)
+    j = np.argmin(np.abs(scan.range_km[None, :] - d[:, None]), axis=1)
+    k = np.argmax(snr[:, j], axis=0)
+    median = snr[k, j]
+    lit = np.isfinite(median)
+    elev = np.array([scan.results[kk].tx.elev_deg[jj] if ok else np.nan for kk, jj, ok in zip(k, j, lit)])
+    closing = -np.sign(step) * speed_ms * np.cos(np.radians(elev))
+    f = np.where(lit, scan.freqs_mhz[k], np.nan)
+    fade = 10 * np.log10(rng.exponential(1.0, n) / np.log(2.0)) if fading else np.zeros(n)
+    faded = median + fade
+    return Track(t, d, f, np.where(lit, k, -1), median, faded, closing, 2 * closing * f / C_M_PER_US,
+                 lit & (faded >= need_db), need_db, speed_ms)
+
+
+def track_lines(track: Track, every: int = 6) -> list[str]:
+    """A table of the track, one row every ``every`` looks, and a summary line."""
+    out = [f"{'min':>5} {'range km':>9} {'MHz':>6} {'median dB':>10} {'this look dB':>13} {'Doppler Hz':>11}  seen"]
+    for i in range(0, track.time_s.size, every):
+        if track.index[i] < 0:
+            out.append(f"{track.time_s[i] / 60:5.0f} {track.range_km[i]:9.0f} {'-':>6} {'no path':>10}")
+            continue
+        out.append(f"{track.time_s[i] / 60:5.0f} {track.range_km[i]:9.0f} {track.f_mhz[i]:6.1f} {track.median_db[i]:10.1f} "
+                   f"{track.snr_db[i]:13.1f} {track.doppler_hz[i]:11.1f}  {'yes' if track.detected[i] else 'no'}")
+    seen = track.detected
+    if seen.any():
+        out.append(f"detected on {seen.sum()} of {seen.size} looks; first at {track.first_detection_km():.0f} km, "
+                   f"last at {track.range_km[seen][-1]:.0f} km")
+    else:
+        out.append(f"never reaches {track.need_db:g} dB")
+    return out
+
+
+def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int = 8, dpi: int = 80,
+                  seed: int = 1, speed_cell_ms: float = 4.0) -> int:
+    """Animated GIF of the track: the signal-to-noise ratio against range at the frequency in use, with the
+    aircraft on it; the history of looks; and a range and closing-speed display with the ground clutter ridge
+    at zero speed and the aircraft's echo away from it. Returns the number of frames.
+
+    The display is drawn from the model's own numbers (noise, clutter in each cell, the echo), in cells of
+    25 km by ``speed_cell_ms``. Range and Doppler ambiguities and window sidelobes are not drawn.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FuncAnimation, PillowWriter
+    from matplotlib.patches import Rectangle
+
+    from .plots import DENSITY_CMAP, INK, INK2, SERIES, _style
+    need = track.need_db
+    rng_km = scan.range_km
+    step = np.gradient(rng_km)
+    lo_edge = rng_km[0] - step[0] / 2
+    hi_edge = min(rng_km[-1] + step[-1] / 2, max(track.range_km.max(), track.range_km.min()) + 700.0)
+    keep = rng_km <= hi_edge
+    speeds = np.arange(-80.0, float(np.nanmax(np.abs(track.closing_ms))) + 80.0, speed_cell_ms)
+    finite = track.snr_db[np.isfinite(track.snr_db)]
+    top = float(np.ceil((max(finite.max(), np.nanmax(track.median_db[np.isfinite(track.median_db)])) + 4) / 5.0) * 5.0)
+    minutes = track.time_s / 60.0
+
+    fig = plt.figure(figsize=(10.0, 5.4), facecolor="white")
+    gs = fig.add_gridspec(2, 2, width_ratios=(1.0, 1.15), left=0.07, right=0.945, top=0.9, bottom=0.1, hspace=0.42,
+                          wspace=0.2)
+    a, b, c = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[:, 1])
+
+    curve, = a.plot(rng_km, rng_km * np.nan, color=SERIES[0], lw=1.6)
+    zone = Rectangle((lo_edge, 0.0), 0.0, 1.0, transform=a.get_xaxis_transform(), color="#eeeeee", lw=0, zorder=0)
+    a.add_patch(zone)
+    a.axhline(need, color=INK2, lw=0.6, ls="--")
+    plane, = a.plot([], [], marker="<" if track.range_km[-1] < track.range_km[0] else ">", ms=11, mec=INK, mew=1.4,
+                    mfc=INK, ls="none", zorder=5)
+    a.set_xlim(lo_edge, hi_edge)
+    a.set_ylim(need - 25, top)
+    a.set_xlabel("ground range (km)")
+    a.set_ylabel("signal-to-noise (dB)")
+    head = a.set_title(" ", fontsize=9.5, loc="left", color=INK)
+
+    b.plot(minutes, np.where(np.isfinite(track.median_db), track.median_db, np.nan), color=INK2, lw=0.9,
+           label="median")
+    hits, = b.plot([], [], "o", ms=4.5, color=INK, ls="none", label="look: detected")
+    misses, = b.plot([], [], "o", ms=4.5, mfc="white", mec=INK2, ls="none", label="look: missed")
+    b.axhline(need, color=INK2, lw=0.6, ls="--")
+    b.text(minutes[-1], need + 0.8, f"{need:g} dB needed", ha="right", va="bottom", fontsize=7.5, color=INK2)
+    b.set_xlim(minutes[0], minutes[-1])
+    b.set_ylim(need - 25, top)
+    b.set_xlabel("time (min)")
+    b.set_ylabel("signal-to-noise (dB)")
+    b.legend(fontsize=7, frameon=False, loc="lower right", ncol=3, handletextpad=0.3, columnspacing=0.9)
+
+    image = c.imshow(np.zeros((speeds.size, int(keep.sum()))), origin="lower", aspect="auto", cmap=DENSITY_CMAP,
+                     vmin=8.0, vmax=50.0, interpolation="nearest",
+                     extent=(lo_edge, hi_edge, speeds[0] - speed_cell_ms / 2, speeds[-1] + speed_cell_ms / 2))
+    trail, = c.plot([], [], ".", ms=4, color=SERIES[1], ls="none")
+    ring, = c.plot([], [], "o", ms=15, mfc="none", mec=SERIES[1], mew=1.6)
+    c.text(0.985, 0.03, "ground clutter at zero speed, from the skip zone outwards", transform=c.transAxes,
+           ha="right", va="bottom", fontsize=7.5, color=INK2)
+    c.set_xlabel("ground range (km)")
+    c.set_ylabel("closing speed (m/s)")
+    c.set_title("Range and closing-speed display of each look", fontsize=9.5, loc="left", color=INK)
+    bar = fig.colorbar(image, ax=c, pad=0.02, fraction=0.045)
+    bar.set_label("dB over noise", fontsize=8)
+    bar.ax.tick_params(labelsize=7.5)
+    for ax in (a, b):
+        _style(ax)
+    c.tick_params(colors=INK2, labelsize=8)
+    fig.suptitle(f"A {track.speed_ms:.0f} m/s aircraft followed by a skywave radar{': ' + label if label else ''}",
+                 x=0.07, ha="left", fontsize=11, color=INK, weight="bold")
+
+    cells = np.nonzero(keep)[0]
+
+    def update(i):
+        k = int(track.index[i])
+        d, lit = track.range_km[i], track.index[i] >= 0
+        noise = np.random.default_rng(seed + 1000 + i)
+        power = noise.exponential(1.0, (speeds.size, cells.size))
+        if lit:
+            res = scan.results[k]
+            curve.set_ydata(np.where(np.isfinite(res.snr_db), res.snr_db, np.nan))
+            zone.set_width(max(res.skip_km if np.isfinite(res.skip_km) else lo_edge, lo_edge) - lo_edge)
+            cnr = np.where(np.isfinite(res.cnr_db[cells]), 10 ** (res.cnr_db[cells] / 10), 0.0)
+            spread = 0.23 * C_M_PER_US / res.f_mhz                      # the sea's Bragg lines, as a speed: 3.4 m/s at 20 MHz
+            ridge = np.exp(-0.5 * (speeds[:, None] / spread) ** 2)
+            power += cnr[None, :] * ridge * noise.exponential(1.0, power.shape)
+            jr = int(np.argmin(np.abs(rng_km[cells] - d)))
+            jv = int(np.argmin(np.abs(speeds - track.closing_ms[i])))
+            echo = 10 ** (track.snr_db[i] / 10)
+            for dv in (-1, 0, 1):
+                for dr in (-1, 0, 1):
+                    if 0 <= jv + dv < speeds.size and 0 <= jr + dr < cells.size:
+                        power[jv + dv, jr + dr] += echo * (1.0 if dv == dr == 0 else 0.25)
+            plane.set_data([d], [np.clip(track.snr_db[i], need - 24, top - 1)])
+            state = "detected" if track.detected[i] else "missed"
+            head.set_text(f"{minutes[i]:.0f} min: {d:,.0f} km on {track.f_mhz[i]:.1f} MHz, {track.snr_db[i]:.0f} dB, {state}")
+        else:
+            curve.set_ydata(rng_km * np.nan)
+            zone.set_width(0.0)
+            plane.set_data([d], [need - 24])
+            head.set_text(f"{minutes[i]:.0f} min: {d:,.0f} km, no frequency lights this range")
+        plane.set_markerfacecolor(INK if track.detected[i] else "white")
+        image.set_data(10 * np.log10(power))
+        past = np.arange(i + 1)
+        seen, lost = past[track.detected[past]], past[~track.detected[past] & (track.index[past] >= 0)]
+        hits.set_data(minutes[seen], track.snr_db[seen])
+        misses.set_data(minutes[lost], np.maximum(track.snr_db[lost], need - 24.5))
+        trail.set_data(track.range_km[seen], track.closing_ms[seen])
+        ring.set_data([d] if track.detected[i] else [], [track.closing_ms[i]] if track.detected[i] else [])
+        return [curve]
+
+    FuncAnimation(fig, update, frames=track.time_s.size, blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    plt.close(fig)
+    return int(track.time_s.size)

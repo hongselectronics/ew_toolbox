@@ -344,6 +344,40 @@ def test_animations(tmp_path, day):
         assert im.n_frames > 6
 
 
+def test_following_an_aircraft(tmp_path, day):
+    from PIL import Image
+
+    from ew_toolbox.hf.skywave import animate_track, fly, track_lines
+
+    cond, _ = day
+    radar = SkywaveRadar(kit("lpda-array"), kit("rx-short"), "wet", "wet")
+    scan = radar.scan(cond, np.arange(10.0, 28.1, 1.0), 300.0)
+    steady = fly(scan, 3000.0, 900.0, 250.0, 300.0, fading=False)
+    assert steady.time_s.size == 29 and steady.range_km[0] == 3000.0 and steady.range_km[-1] == pytest.approx(900.0)
+    lit = steady.index >= 0
+    assert lit.sum() > 20 and np.array_equal(steady.snr_db[lit], steady.median_db[lit])
+    assert np.all(np.diff(steady.f_mhz[lit]) <= 0)             # an inbound aircraft is followed down in frequency
+    assert np.all(steady.closing_ms[lit] > 200.0) and np.all(steady.closing_ms[lit] < 250.0)   # speed along the ray
+    i = int(np.nonzero(lit)[0][5])
+    assert steady.doppler_hz[i] == pytest.approx(2 * steady.closing_ms[i] * steady.f_mhz[i] / 299.792458)
+    assert np.array_equal(steady.detected, lit & (steady.median_db >= 15.0))
+    faded = fly(scan, 3000.0, 900.0, 250.0, 300.0, seed=3)
+    again = fly(scan, 3000.0, 900.0, 250.0, 300.0, seed=3)
+    assert np.array_equal(faded.snr_db, again.snr_db) and not np.array_equal(faded.snr_db[lit], steady.snr_db[lit])
+    many = fly(scan, 2500.0, 2400.0, 1.0, 1.0, seed=5)         # the fading is exponential about the median
+    spread = 10 ** ((many.snr_db - many.median_db) / 10)
+    assert np.median(spread) == pytest.approx(1.0, rel=0.03) and spread.mean() == pytest.approx(1 / np.log(2), rel=0.03)
+    outbound = fly(scan, 900.0, 3000.0, 250.0, 300.0, fading=False)
+    assert np.all(outbound.closing_ms[outbound.index >= 0] < 0)
+    text = track_lines(faded)
+    assert "detected on" in text[-1] and "first at" in text[-1]
+    out = tmp_path / "track.gif"
+    short = fly(scan, 2600.0, 1400.0, 250.0, 900.0, seed=2)
+    assert animate_track(scan, short, out, "test", dpi=50) == short.time_s.size == 6
+    with Image.open(out) as im:
+        assert im.n_frames == 6 and im.size[0] > 400
+
+
 def test_commands(tmp_path, monkeypatch, capsys):
     from ew_toolbox import cli
 
@@ -359,3 +393,9 @@ def test_commands(tmp_path, monkeypatch, capsys):
     text = capsys.readouterr().out
     assert out.stat().st_size > 30_000
     assert "signal-to-noise ratio" in text and "lpda-array by the sea" in text and "range covered at" in text
+    out = tmp_path / "track.gif"
+    monkeypatch.setattr("sys.argv", ["ew-toolbox", "hf-track", "--foF2", "9", "--foE", "3.5", "--fstep", "2", "--rx",
+                                     "rx-short", "--revisit-s", "1500", "--out", str(out)])
+    cli.main()
+    text = capsys.readouterr().out
+    assert out.stat().st_size > 20_000 and "this look dB" in text and "(8 frames)" in text
