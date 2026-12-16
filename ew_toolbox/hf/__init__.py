@@ -3,6 +3,8 @@
 * :mod:`.ionosphere` - quasi-parabolic E/F1/F2 layers, or any tabulated profile
 * :mod:`.raytrace` - curved-Earth ray tracing, skip distance, MUF, ionograms, coverage
 * :mod:`.surface` - ground-wave attenuation (sea vs land) and HFSWR Bragg sea echo
+* :mod:`.antennas` - HF antennas over real ground: gain against elevation, arrays, curtains
+* :mod:`.skywave` - skywave radar equation: detection range for a chosen pair of antennas
 * :mod:`.plots` - ray fans, frequency-sweep animation, ionograms, coverage, dashboard
 """
 

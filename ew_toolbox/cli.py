@@ -211,6 +211,45 @@ def _add_hf_commands(sub) -> None:
     bg.add_argument("--current", type=float, default=0.4, help="Radial surface current, m/s (toward radar +)")
     bg.add_argument("--out", default="hf_bragg.png")
 
+    an = sub.add_parser("hf-antenna", help="HF antennas over real ground: gain against elevation, take-off angle, "
+                                           "ground loss (table + PNG)")
+    an.add_argument("--antennas", default="monopole,dipole,monopole-array,lpda-array,curtain",
+                    help="Comma-separated kits: monopole, dipole, monopole-array, lpda-array, curtain, curtain-pair, "
+                         "rx-short, rx-long")
+    an.add_argument("--freq", type=float, default=15.0, help="Frequency, MHz")
+    an.add_argument("--design-mhz", type=float, default=15.0, help="Frequency the antennas' lengths are cut for")
+    an.add_argument("--grounds", default="dry,wet,sea", help="Comma-separated: perfect, sea, wet, dry, very dry")
+    an.add_argument("--out", default="hf_antenna.png")
+
+    dt = sub.add_parser("hf-detect", help="Skywave (over-the-horizon) radar detection range for a chosen transmit "
+                                          "and receive antenna, compared with other antennas and grounds (table + PNG)")
+    _add_iono_args(dt)
+    dt.add_argument("--tx", default="lpda-array", help="Transmit antenna kit (see hf-antenna)")
+    dt.add_argument("--rx", default="rx-long", help="Receive antenna kit")
+    dt.add_argument("--tx-ground", default="wet", help="Ground at the transmit site: perfect, sea, wet, dry, very dry")
+    dt.add_argument("--rx-ground", default="wet")
+    dt.add_argument("--design-mhz", type=float, default=15.0, help="Frequency the antennas' lengths are cut for")
+    dt.add_argument("--power-kw", type=float, default=200.0, help="Average transmit power")
+    dt.add_argument("--cit-s", type=float, default=4.0, help="Coherent integration time")
+    dt.add_argument("--bandwidth-khz", type=float, default=10.0, help="Waveform bandwidth (range cell, clutter)")
+    dt.add_argument("--wingspan-m", type=float, default=15.0, help="Aircraft target size for the resonance RCS model")
+    dt.add_argument("--rcs-m2", type=float, default=None, help="Fixed target RCS instead of the aircraft model")
+    dt.add_argument("--hour", type=float, default=12.0, help="Local time: sets noise and, with --lat and --day, absorption")
+    dt.add_argument("--lat", type=float, default=40.0, help="Latitude of the path midpoint, deg")
+    dt.add_argument("--day", type=int, default=172, help="Day of the year")
+    dt.add_argument("--ssn", type=float, default=100.0, help="Sunspot number")
+    dt.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
+    dt.add_argument("--need-db", type=float, default=12.0, help="Signal-to-noise ratio that counts as detection")
+    dt.add_argument("--fmin", type=float, default=6.0)
+    dt.add_argument("--fmax", type=float, default=28.0)
+    dt.add_argument("--fstep", type=float, default=0.1, help="Frequency step, MHz. A coarser step runs faster but "
+                    "under-counts the ranges that only just reach the needed signal-to-noise ratio")
+    dt.add_argument("--freq", type=float, default=None, help="Frequency for the single-frequency panels and the "
+                                                             "budget (default: the best one at --range-km)")
+    dt.add_argument("--range-km", type=float, default=2000.0, help="Range for the term-by-term budget")
+    dt.add_argument("--no-compare", action="store_true", help="Only the chosen antennas, no comparison set")
+    dt.add_argument("--out", default="hf_detect.png")
+
 
 def _pair(txt):
     v = [float(x) for x in txt.split(",")]
@@ -667,6 +706,101 @@ def _run_monobit_demo(args) -> None:
     print(f"Saved {args.out}")
 
 
+def _run_hf_antenna(args) -> None:
+    from .hf.antennas import as_ground, azimuth_beamwidth_deg, kit, summarize
+    from .hf.skywave import plot_patterns
+
+    names = [n.strip() for n in args.antennas.split(",") if n.strip()]
+    grounds = [g.strip() for g in args.grounds.split(",") if g.strip()]
+    ants = {n: kit(n, args.design_mhz) for n in names}
+    print(f"{args.freq:g} MHz (lengths cut for {args.design_mhz:g} MHz)")
+    print(f"{'antenna':<15} {'ground':<8} {'peak dBi':>8} {'at deg':>7} {'3 dB span deg':>14} {'at 5 deg':>9} "
+          f"{'ground loss':>11} {'az beam deg':>11}")
+    for n, ant in ants.items():
+        for g in grounds:
+            s = summarize(ant, args.freq, g)
+            bw = azimuth_beamwidth_deg(ant, args.freq, g, max(s.takeoff_deg, 3.0))
+            print(f"{n:<15} {g:<8} {round(s.peak_dbi, 1) + 0.0:8.1f} {s.takeoff_deg:7.1f} {s.low_deg:6.1f}-{s.high_deg:<7.1f} "
+                  f"{round(s.gain_at_5_deg, 1) + 0.0:9.1f} {round(s.ground_loss_db, 1) + 0.0:11.1f} {bw:11.1f}")
+    for g in grounds:
+        gr = as_ground(g)
+        if not gr.perfect:
+            print(f"{g}: vertical polarization cancels below about {gr.brewster_deg(args.freq):.1f} deg elevation")
+    plot_patterns(ants, args.freq, grounds).savefig(args.out, dpi=130)
+    print(f"Saved {args.out}")
+
+
+def _run_hf_detect(args, iono) -> None:
+    import numpy as np
+
+    from .hf.antennas import kit
+    from .hf.hfswr import aircraft_rcs_m2
+    from .hf.skywave import Conditions, budget_lines, compare, plot_detection
+
+    cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env)
+    if args.rcs_m2 is not None:
+        rcs, what = args.rcs_m2, f"{args.rcs_m2:g} m^2 target"
+    else:
+        def rcs(f):
+            return aircraft_rcs_m2(f, args.wingspan_m)
+        what = f"aircraft, {args.wingspan_m:g} m wingspan ({rcs(15.0):.0f} m^2 at 15 MHz)"
+    rx = kit(args.rx, args.design_mhz)
+    main_label = f"{args.tx} by the sea" if args.tx_ground == "sea" else f"{args.tx} on {args.tx_ground} ground"
+    cases = [(main_label, kit(args.tx, args.design_mhz), args.tx_ground)]
+    if not args.no_compare:
+        for label, name, ground in (("dipole on wet ground", "dipole", "wet"),
+                                    ("monopole-array on dry ground", "monopole-array", "dry"),
+                                    ("monopole-array by the sea", "monopole-array", "sea"),
+                                    ("lpda-array by the sea", "lpda-array", "sea"),
+                                    ("curtain-pair on wet ground", "curtain-pair", "wet")):
+            if (name, ground) != (args.tx, args.tx_ground):
+                cases.append((label, kit(name, args.design_mhz), ground))
+    freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
+    kw = dict(p_avg_w=args.power_kw * 1e3, cit_s=args.cit_s, bandwidth_hz=args.bandwidth_khz * 1e3)
+    print(f"{args.hour:04.1f} h local, latitude {args.lat:g}, day {args.day}: sun {cond.chi_deg:.0f} deg from the zenith, "
+          f"sunspot number {args.ssn:g}")
+    print(f"{args.power_kw:g} kW average, {args.cit_s:g} s integration, {what}; receive: {args.rx} on {args.rx_ground} ground")
+    print(f"Scanning {freqs.size} frequencies for {len(cases)} transmit antenna{'s' if len(cases) > 1 else ''} "
+          "(about half a minute at the default step)...", flush=True)
+    scans = compare(cases, rx, cond, rcs, freqs, args.rx_ground, **kw)
+    scan = scans[0]
+    top, fbest = scan.best()
+    j = int(np.argmin(np.abs(scan.range_km - args.range_km)))
+    f0 = args.freq if args.freq is not None else (float(fbest[j]) if np.isfinite(fbest[j]) else float(freqs[freqs.size // 2]))
+    k0 = int(np.argmin(np.abs(freqs - f0)))
+    print(f"\n{main_label}: best frequency and signal-to-noise ratio by range")
+    print(f"{'range km':>9} {'best MHz':>9} {'SNR dB':>7} {'take-off deg':>13} {'one-hop share':>14} {'absorption dB':>14}")
+    for r in (750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000):
+        k = int(np.argmin(np.abs(scan.range_km - r)))
+        if not np.isfinite(top[k]):
+            print(f"{r:9d} {'-':>9} {'none':>7}")
+            continue
+        res = scan.results[int(np.argmin(np.abs(freqs - fbest[k])))]
+        print(f"{r:9d} {fbest[k]:9.1f} {top[k]:7.1f} {res.tx.elev_deg[k]:13.1f} {100 * res.tx.one_hop[k]:13.0f}% "
+              f"{res.tx.loss_db[k]:14.1f}")
+    span = scan.span(args.need_db)
+    if span:
+        print(f"{args.need_db:g} dB or better from {span.near_km:.0f} to {span.far_km:.0f} km "
+              f"({span.covered_km:.0f} km of it covered)")
+    else:
+        print(f"nowhere reaches {args.need_db:g} dB")
+    print()
+    print("\n".join(budget_lines(scan.results[k0], args.range_km)))
+    if len(cases) > 1:
+        marks = (1000, 2000, 3000, 4000)
+        width = max(len(label) for label, _, _ in cases)
+        print(f"\nBest-frequency signal-to-noise ratio (dB) at {', '.join(str(m) for m in marks)} km, and the range "
+              f"covered at {args.need_db:g} dB or better:")
+        for (label, _, _), sc in zip(cases, scans):
+            best = sc.best()[0]
+            cells = " ".join(f"{best[int(np.argmin(np.abs(sc.range_km - m)))]:6.1f}" for m in marks)
+            sp = sc.span(args.need_db)
+            print(f"  {label:<{width}} {cells}   {sp.covered_km:5.0f} km"
+                  + (f" ({sp.near_km:.0f} to {sp.far_km:.0f} km)" if sp else ""))
+    plot_detection(cases, scans, float(freqs[k0]), args.need_db).savefig(args.out, dpi=130)
+    print(f"Saved {args.out}")
+
+
 def _ionosphere_from_args(args):
     from .hf.ionosphere import Ionosphere, ProfileTable
 
@@ -714,7 +848,13 @@ def _run_hf_command(args) -> None:
     from .hf import plots as P
     from .hf.raytrace import muf_vs_range, skip_distances, trace_fan
 
+    if args.cmd == "hf-antenna":
+        _run_hf_antenna(args)
+        return
     iono = _ionosphere_from_args(args)
+    if args.cmd == "hf-detect":
+        _run_hf_detect(args, iono)
+        return
     if args.cmd == "hf-rays":
         P.plot_ray_fan(iono, args.freq, max_range_km=args.max_range_km, target_range_km=args.target_range_km,
                        target_alt_km=args.target_alt_km, target_window_km=args.target_window_km,

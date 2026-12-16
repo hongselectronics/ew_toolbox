@@ -18,6 +18,8 @@ Open-source electronic warfare analysis tools in Python. There are six parts:
    - synthetic vertical and oblique ionograms
    - ground-wave and sea-echo (Bragg) models
    - an HF surface-wave radar model calibrated to published measurements
+   - skywave radar detection range by antenna and site ground, with antenna
+     patterns over real ground checked against NEC-2
    - figure and animation generators
 3. **Emitter geolocation**: TDOA, FDOA and AOA on a WGS-84 Earth.
    - one surface solver for all three, with error ellipses checked by
@@ -47,6 +49,8 @@ flowchart LR
   subgraph hf["HF"]
     iono["Ionosphere model"] --> ray["Ray tracing"] --> prod["MUF, coverage, ionograms,<br/>OTH range-Doppler"]
     sea["Ground wave and<br/>sea clutter"] --> swr["Surface-wave<br/>radar model"]
+    ant["Antennas over<br/>real ground"] --> oth["Skywave radar<br/>detection range"]
+    iono --> oth
   end
   subgraph comms["Communications signals"]
     wide["Wideband IQ"] --> search["Search receiver<br/>detect, lock out, lease"] --> chan["Channelizer"] --> demod["FM demodulation,<br/>CTCSS tone"]
@@ -242,6 +246,8 @@ ew-toolbox hf-muf --foF2 10 --ranges-km 500,1000,2000,3000
 ew-toolbox hf-range-doppler --freq 12 --coast-km 1200
 ew-toolbox hf-bragg --freq 13.4 --current 0.4
 ew-toolbox hf-swr --freq 4.5 --hour 12
+ew-toolbox hf-antenna --out hf_antenna.png
+ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect.png
 ```
 
 **What it covers:**
@@ -270,13 +276,35 @@ ew-toolbox hf-swr --freq 4.5 --hour 12
 
 ![HF surface-wave radar signal environment](docs/hf/hfswr_environment.png)
 
+**Skywave radar detection range by antenna and site.** The radar equation
+through the ionosphere: ray-tube power density with focusing and the skip
+zone, D-region absorption, external noise, and the antennas' gain at the
+take-off angle over real ground.
+
+![Skywave radar detection range for six transmit antenna and ground combinations](docs/hf/skywave_detection.png)
+
+- By day the same 16-monopole transmit array gains 8 dB at 3000 km by standing
+  beside the sea instead of on dry ground: vertical polarization cancels
+  below 14.5 degrees elevation over dry ground and below 1 degree over sea
+  water, and that path leaves at 7 degrees.
+- A taller dipole curtain has more gain and less coverage: each row added
+  lowers and narrows the lobe.
+- At night absorption nearly vanishes but external noise is 17 dB higher, and
+  the best frequency for 2000 km falls from 22 to 11 MHz.
+
 **Validation.**
 - The ray tracer matches the Breit–Tuve and Martyn theorems to better than
   0.1 %.
 - The HFSWR model reproduces the measured Bragg lines quoted by Barrick and
   the calibration detection (tests in `tests/test_hfswr.py`).
+- Antenna gains agree with NEC-2 within 0.3 dB (monopole and dipole over sea,
+  wet and dry ground) and with the curtain examples in ITU-R BS.705 within
+  0.25 dB. The ray-tube power density matches the closed forms for a flat and
+  a spherical mirror within 0.01 dB (tests in `tests/test_hf_antennas.py` and
+  `tests/test_hf_skywave.py`).
 
-**Details:** [`docs/hf.md`](docs/hf.md).
+**Details:** [`docs/hf.md`](docs/hf.md) and
+[`docs/hf_detection.md`](docs/hf_detection.md).
 
 ## Streaming deinterleaving and emitter analysis
 
@@ -494,6 +522,8 @@ ew_toolbox/
     surface.py      ground wave (Norton), HFSWR Bragg sea echo
     hfswr.py        HFSWR radar equation, calibrated sea clutter, range-Doppler environment
     noise.py        external HF noise: atmospheric, galactic, man-made
+    antennas.py     HF antennas over real ground: monopoles, dipoles, arrays, curtains
+    skywave.py      skywave radar equation: ray tubes, absorption, detection range
     rangedoppler.py OTH range-Doppler maps with land/sea clutter
     video.py        sounding video with chirp-sounder audio
     plots.py        ray fans, sweep GIF, ionograms, coverage, dashboard
@@ -502,6 +532,7 @@ docs/
   iq_loopback.md, iq/ SDR loopback setup, IQ front end, channelized detector figure
   monobit.md          monobit receiver model
   hf.md, hf/          HF propagation guide and figures
+  hf_detection.md     skywave radar detection range by antenna and site
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
@@ -526,6 +557,10 @@ tests/
 - G. Høye and E. J. Opland, "Pulse Descriptor Word (PDW) simulator – Version 1.0," FFI-rapport 2013/00048, Norwegian Defence Research Establishment, 2013.
 - D. S. K. Pok, C.-I. H. Chen, J. J. Schamus, C. T. Montgomery and J. B. Y. Tsui, "Chip design for monobit receiver," *IEEE Trans. MTT*, 45(12), 1997.
 - J. Grajal et al., "Analysis and characterization of a monobit receiver for electronic warfare," *IEEE Trans. AES*, 39(1), 2003.
+- A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987 (transl. W. F. Barton).
+- D. L. Lucas and G. W. Haydon, "Predicting statistical performance indexes for high frequency ionospheric telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1, 1966.
+- ITU-R Recommendation BS.705, *HF transmitting and receiving antennas characteristics and diagrams*.
+- G. J. Burke and A. J. Poggio, "Numerical Electromagnetics Code (NEC) - Method of Moments," Lawrence Livermore Laboratory, 1981.
 - J. D. Pelan, "Modular multi-signal tracking pulse descriptor word (PDW) generator with field programmable gate array (FPGA) implementation," M.S. thesis, Wright State University, 2016.
 
 ## License
