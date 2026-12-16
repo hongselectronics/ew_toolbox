@@ -276,7 +276,7 @@ the best signal-to-noise ratio at the aircraft's range, so the frequency
 follows the aircraft inwards.
 
 ```
-$ ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --out hf_track.gif
+$ ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --coast-km 600 --out hf_track.gif
 15 m wingspan aircraft at 250 m/s from 3400 to 700 km, a look every 150 s; lpda-array on wet ground, 200 kW, 12.0 h local
   min  range km    MHz  median dB  this look dB  Doppler Hz  seen
     0      3400   28.0       11.2          13.1        46.5  no
@@ -295,14 +295,33 @@ $ ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --out hf_track.gif
 detected on 64 of 73 looks; first at 3325 km, last at 775 km
 ```
 
-![An aircraft flying from 3400 km to 700 km: signal-to-noise ratio at the frequency in use, the history of looks, and a range and closing-speed display](hf/aircraft_track.gif)
+![An aircraft flying from 3400 km to 700 km, drawn on a cross-section of the Earth and ionosphere with the rays of the frequency in use, over the history of looks and a range and closing-speed display](hf/aircraft_rays.gif)
 
-The three panels show the same looks three ways: the signal-to-noise ratio
-against range at the frequency in use, with the aircraft riding just past the
-skip zone; every look so far against time; and a range and closing-speed
-display, where the ground clutter sits at zero speed from the skip zone
-outwards and the aircraft's echo stands clear of it.
+The picture is a cross-section of the Earth and the ionosphere, with heights
+drawn three times too large. On each look it shows the ray fan of the
+frequency in use, one ray for every 2 degrees of take-off angle, and in bold
+the rays that pass through the aircraft: green when the echo is detected, grey
+when it is missed. Under it are every look so far against time, and a range
+and closing-speed display, where the clutter from the surface sits at zero
+speed from the skip zone outwards and the aircraft's echo stands clear of it.
 
+`--view panels` puts the signal-to-noise ratio against range at the frequency
+in use in place of the ray picture, with the aircraft riding just past the
+skip zone:
+
+![The same flight with the signal-to-noise ratio against range at the frequency in use in place of the ray picture](hf/aircraft_track.gif)
+
+- **The rays.** They are the detection model's own. `rays_to` solves for the
+  take-off angles that put a ray through the aircraft, and `ray_paths` gives
+  each path by the quadrature that the power density is computed from. On
+  every look of this flight there are two, a low ray and a high one: they
+  leave at 2 and 8 degrees with the aircraft at 3400 km, and at 37 and 50
+  degrees at 700 km. The scan stops at 28 MHz, which holds the first five
+  looks. After that the best frequency keeps the aircraft 29 to 60 km beyond
+  the skip distance, which is where the two rays meet and the focusing is
+  strongest. An aircraft beyond one-hop reach is drawn with the two-hop rays
+  and their ground bounce. `--coast-km` only draws the coast: the clutter
+  estimate does not tell land from sea.
 - **Fading.** The echo power changes from look to look with an exponential
   distribution about the median cross-section and is steady within a dwell
   (Swerling I), the usual description of skywave aircraft echoes (Fabrizio,

@@ -378,7 +378,60 @@ def test_following_an_aircraft(tmp_path, day):
         assert im.n_frames == 6 and im.size[0] > 400
 
 
+def test_rays_to_a_point_and_their_paths():
+    from ew_toolbox.hf.skywave import ray_paths, rays_to
+
+    re = DAY.table().re_km
+    assert rays_to(DAY, 20.0, 1000.0)[0].size == 0                  # inside the skip zone
+    near, hops = rays_to(DAY, 20.0, 1000.0, nearest_km=3000.0)     # the ray that comes down nearest instead
+    assert near.size == 1 and hops == 1
+    assert rays_to(DAY, 12.0, 5200.0)[1] == 0                      # beyond two hops
+    for f, d, count, want in ((20.0, 2000.0, 2, 1), (8.0, 600.0, 3, 1), (20.0, 4000.0, 2, 2)):
+        elev, hops = rays_to(DAY, f, d)
+        assert elev.size == count and hops == want and np.all(np.diff(elev) > 0)     # low ray first, then high
+        paths, hop = ray_paths(DAY, f, elev, hops), hop_paths(DAY, f, elev)
+        for (g, h), e, landing, apex in zip(paths, np.radians(elev), hop.ground_km, hop.apex_km):
+            assert np.all(np.diff(g) > 0) and h[0] == 0.0 and h[-1] == pytest.approx(0.0, abs=1e-9)
+            assert g[-1] == pytest.approx(hops * landing, abs=1e-6) and h.max() == pytest.approx(apex, abs=1e-6)
+            back = re * (np.arccos(re * np.cos(e) / (re + 10.0)) - e)   # the last 10 km of height, in a straight line
+            assert g[-1] - back == pytest.approx(d, abs=0.05)             # through the point, to 50 m
+    # The stepped tracer follows the same path
+    fan = trace_fan(DAY, 20.0, [8.0], step_km=0.1, record_paths=True)
+    g, h = ray_paths(DAY, 20.0, [8.0])[0]
+    assert g[-1] == pytest.approx(fan.ground_km[0], abs=2.0)
+    assert np.abs(np.interp(fan.paths[0][0], g, h) - fan.paths[0][1]).max() < 1.0
+    # A ray that goes through the ionosphere is followed to 50 km above the top of the profile
+    g, h = ray_paths(DAY, 20.0, [40.0])[0]
+    assert h[-1] == pytest.approx(DAY.table().top_km + 50.0, abs=0.3) and np.all(np.diff(h) > 0)
+
+
+def test_aircraft_on_the_ray_picture(tmp_path, day):
+    from PIL import Image
+
+    from ew_toolbox.hf.skywave import animate_track_fan, fly
+
+    cond, _ = day
+    radar = SkywaveRadar(kit("lpda-array"), kit("rx-short"), "wet", "wet")
+    scan = radar.scan(cond, np.arange(10.0, 28.1, 2.0), 300.0)
+    out = tmp_path / "fan.gif"
+    inbound = fly(scan, 2600.0, 1400.0, 250.0, 1200.0, seed=2)
+    assert animate_track_fan(scan, inbound, DAY, out, "test", coast_km=1000.0, dpi=50) == inbound.time_s.size == 5
+    with Image.open(out) as im:
+        assert im.n_frames == 5 and im.size[0] == 500
+        first = np.asarray(im.convert("RGB")).astype(int)
+        assert tuple(first[2, 2]) == (255, 255, 255)               # the background stays exactly white
+        im.seek(4)
+        last = np.asarray(im.convert("RGB")).astype(int)
+    assert 0.01 < (np.abs(last - first).max(axis=2) > 40).mean() < 0.5      # the picture moves; most of it stands still
+    # Outbound, beyond one-hop reach at the end, and nothing lit at the start: every case draws
+    outbound = fly(scan, 300.0, 5500.0, 250.0, 5200.0, seed=2)
+    assert outbound.index[0] < 0 and np.all(outbound.closing_ms[outbound.index >= 0] < 0)
+    assert animate_track_fan(scan, outbound, DAY, tmp_path / "out.gif", dpi=40) == 5
+
+
 def test_commands(tmp_path, monkeypatch, capsys):
+    from PIL import Image
+
     from ew_toolbox import cli
 
     out = tmp_path / "ant.png"
@@ -399,3 +452,10 @@ def test_commands(tmp_path, monkeypatch, capsys):
     cli.main()
     text = capsys.readouterr().out
     assert out.stat().st_size > 20_000 and "this look dB" in text and "(8 frames)" in text
+    with Image.open(out) as im:
+        fan_size = im.size
+    monkeypatch.setattr("sys.argv", ["ew-toolbox", "hf-track", "--foF2", "9", "--foE", "3.5", "--fstep", "2", "--rx",
+                                     "rx-short", "--revisit-s", "3000", "--view", "panels", "--out", str(out)])
+    cli.main()
+    with Image.open(out) as im:
+        assert im.n_frames == 4 and im.size[1] < fan_size[1]       # the ray picture is the taller of the two views
