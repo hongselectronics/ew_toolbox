@@ -102,12 +102,12 @@ def _observe(p: PDWs, emitters: list[Emitter], rx: Receiver, duration_s: float, 
     n = len(p)
     if n == 0:
         return p
-    toa = p.toa + rng.normal(0, rx.toa_noise_s, n)
+    toa = p.toa + rng.normal(0, rx.toa_noise_s, n) * rx.toa_factor(p.amp)
     freq = p.freq + rng.normal(0, rx.freq_noise_hz, n)
     pw = np.abs(p.pw * (1.0 + rng.normal(0, rx.pw_noise_frac, n)))
     amp = p.amp + rng.normal(0, rx.amp_noise_db, n)
-    keep = (amp >= rx.sensitivity_db) & (rng.random(n) >= rx.miss_prob)
-    return PDWs(toa, freq, pw, amp, p.label).subset(keep).sorted()
+    keep = rx.detected(p.amp, amp, rng.random(n))
+    return PDWs(toa, freq, pw, rx.clip(amp), p.label).subset(keep).sorted()
 
 
 def demo_scene(seed: int = 7, duration_s: float = 0.1, sigma_toa_ns: float = 30.0, sigma_clock_ns: float = 10.0,

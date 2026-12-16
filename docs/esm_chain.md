@@ -14,6 +14,10 @@ per emitter     solve the TDOAs for a position and a 95 % ellipse    (geoloc/)
 
 ![ESM chain](esm/chain.png)
 
+Rotating radars can also be located from the moment their beams sweep past each
+receiver, with two receivers or without nanosecond timing: see
+[`scan_geolocation.md`](scan_geolocation.md).
+
 ## Quick start
 
 ```bash

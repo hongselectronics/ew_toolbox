@@ -90,6 +90,23 @@ def build_parser() -> argparse.ArgumentParser:
                          "every fix before and after")
     ec.add_argument("--survey-m", type=float, default=0.0, help="How well the beacon's position is known (1 sigma, m)")
     ec.add_argument("--out", default="esm_chain.png")
+
+    sl = sub.add_parser("scan-locate", help="Locate rotating radars from the moment their beams sweep past two or "
+                                            "three receivers (scan timing, with or without pulse TDOA)")
+    sl.add_argument("--receivers", type=int, choices=[2, 3], default=2)
+    sl.add_argument("--seed", type=int, default=1)
+    sl.add_argument("--duration-s", type=float, default=20.0)
+    sl.add_argument("--sigma-clock-ns", type=float, default=10.0, help="Clock offset per receiver")
+    sl.add_argument("--no-tdoa", action="store_true", help="Use scan timing alone (needs three receivers)")
+    sl.add_argument("--ripple", type=float, default=0.0,
+                    help="Once-per-turn variation of every antenna's rotation rate, as a fraction (0.003 = 0.3 %%)")
+    sl.add_argument("--assume-ripple", type=float, default=0.0, help="Ripple the solver allows for in its error ellipse")
+    sl.add_argument("--level-db", type=float, default=0.0, help="Raise or lower every emitter (weak ones lose their "
+                                                                "sidelobe pulses, and with them the TDOA)")
+    sl.add_argument("--sense", choices=["cw", "ccw", "unknown"], default="cw",
+                    help="Sense of rotation the solver assumes (the simulated antennas turn clockwise)")
+    sl.add_argument("--moving", action="store_true", help="Give the third radar a speed of 8 m/s")
+    sl.add_argument("--out", default="scan_locate.png")
     return parser
 
 
@@ -296,6 +313,15 @@ def _add_iq_commands(sub) -> None:
     cz.add_argument("--fs", type=float, default=20e6)
     cz.add_argument("--out", default="channelized.png")
 
+    mb = sub.add_parser("iq-monobit-demo", help="Monobit receiver model: spurs, two-signal dynamic range, and its "
+                                                "PDWs on dense scenes next to the other detectors (about 2 minutes)")
+    mb.add_argument("--nfft", type=int, default=64, help="Frame length in samples")
+    mb.add_argument("--snr-db", type=float, default=15.0, help="Noise below the stronger signal in the two-signal test")
+    mb.add_argument("--seeds", type=int, default=5, help="Random scenes per emitter count (0 skips the scenes)")
+    mb.add_argument("--frames", type=int, default=2000, help="Test frames per point in the two-signal and capacity tests")
+    mb.add_argument("--fs", type=float, default=20e6)
+    mb.add_argument("--out", default="monobit.png")
+
     wf = sub.add_parser("iq-waveform", help="Write a scenario's baseband waveform (.cf32) + truth for other tools")
     _add_iq_scenario_args(wf)
     wf.add_argument("--out-prefix", default="waveform")
@@ -469,6 +495,9 @@ def main() -> None:
             fig.savefig(args.out, dpi=130)
             print(f"Saved {args.out}")
 
+    elif args.cmd == "iq-monobit-demo":
+        _run_monobit_demo(args)
+
     elif args.cmd.startswith("hf-"):
         _run_hf_command(args)
 
@@ -558,6 +587,84 @@ def main() -> None:
         print("\n".join(report_lines(res)))
         plot_chain(res).savefig(args.out, dpi=130)
         print(f"Saved {args.out}")
+
+    elif args.cmd == "scan-locate":
+        from .esm.plots import plot_scanloc
+        from .esm.scanloc import demo_scene, report_lines, run_scanloc
+
+        if args.no_tdoa and args.receivers < 3:
+            raise SystemExit("scan timing alone needs three receivers: add --receivers 3")
+        sc = demo_scene(args.seed, args.receivers, args.duration_s, args.sigma_clock_ns, args.ripple, args.level_db,
+                        args.moving)
+        res = run_scanloc(sc, clockwise={"cw": True, "ccw": False, "unknown": None}[args.sense],
+                          use_tdoa=not args.no_tdoa, assumed_ripple=args.assume_ripple)
+        print("\n".join(report_lines(res)))
+        if res.fixes:
+            plot_scanloc(res).savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
+
+
+def _run_monobit_demo(args) -> None:
+    import numpy as np
+
+    from .iq import random_iq_scenario, run_pipeline, simulate_channel, synthesize
+    from .iq.align import overlapped, truth_hits
+    from .iq.monobit import PRESETS, MonobitConfig, capacity_test, tone_spurs, two_signal_test
+    from .iq.plots import PRESET_STYLE, plot_monobit
+
+    n = args.nfft
+    print(f"One tone, no noise, {n}-point frames: strongest other responses (dB below the tone); theory 9.54 and 13.98")
+    for label, cfg in (("1-bit converter, exact transform", MonobitConfig(nfft=n, adc_bits=1, kernel="exact")),
+                       ("no quantization, 4-point kernel", MonobitConfig(nfft=n, adc_bits=0, kernel="monobit")),
+                       ("1-bit converter, 4-point kernel", MonobitConfig(nfft=n, adc_bits=1, kernel="monobit")),
+                       ("2-bit converter, 4-point kernel", MonobitConfig(nfft=n, adc_bits=2, kernel="monobit")),
+                       ("2-bit converter, 8-point kernel", MonobitConfig(nfft=n, adc_bits=2, kernel="tribit"))):
+        _, lev = tone_spurs(cfg, 3)
+        print(f"  {label:<34} " + "  ".join(f"{-v:5.2f}" for v in lev[1:4]))
+    ratios = np.arange(0.0, 21.0, 2.0)
+    print(f"\nTwo signals, noise {args.snr_db:g} dB below the stronger: both are the two strongest bins (%), by how much "
+          "weaker the second is (dB)")
+    print(f"  {'':<42}" + "".join(f"{r:5.0f}" for r in ratios))
+    for name in PRESETS:
+        p = two_signal_test(MonobitConfig.preset(name, nfft=n), ratios, args.snr_db, args.frames)
+        print(f"  {PRESET_STYLE[name][2]:<42}" + "".join(f"{100 * v:5.0f}" for v in p))
+    counts = (1, 2, 3, 4, 6, 8)
+    print("\nEqual signals: all of them among the strongest bins (%), by how many are present")
+    print(f"  {'':<42}" + "".join(f"{c:5d}" for c in counts))
+    for name in PRESETS:
+        p = capacity_test(MonobitConfig.preset(name, nfft=n), counts, args.snr_db, args.frames)
+        print(f"  {PRESET_STYLE[name][2]:<42}" + "".join(f"{100 * v:5.0f}" for v in p))
+    if args.seeds > 0:
+        scene = dict(pw_range_s=(8e-6, 40e-6), pri_range_s=(300e-6, 3e-3))
+        print(f"\nPulses of 8 to 40 us at {args.fs / 1e6:g} MS/s ({n / args.fs * 1e6:.1f} us frames), {args.seeds} scenes per row: "
+              "share of true pulses found, of those that stand alone, of those that overlap another; share of PDWs that "
+              "match no true pulse")
+        print(f"  {'emitters':>8} {'overlap':>8}  {'receiver':<42} {'found':>6} {'alone':>6} {'overlap':>8} {'unmatched':>10} {'TOA ns':>7}")
+        for n_em in (4, 8, 11):
+            rows: dict = {}
+            share = []
+            for seed in range(1, args.seeds + 1):
+                wave = synthesize(random_iq_scenario(n_em, fs=args.fs, seed=seed, **scene), args.fs)
+                rx = simulate_channel(wave.iq, args.fs, wave.iq.size, snr_db=45.0, seed=seed)
+                over = overlapped(wave.truth)
+                share.append(over.mean())
+                runs = [("wideband energy detector", dict()), ("channelized, 8 channels", dict(channels=8))]
+                runs += [(PRESET_STYLE[k][2], dict(monobit=MonobitConfig.preset(k, nfft=n))) for k in PRESETS]
+                for label, kw in runs:
+                    r = run_pipeline(wave, rx, args.fs, **kw)
+                    a = r.alignment
+                    hit = truth_hits(r.pdws, wave.truth, wave.period_s, a.offset_s)
+                    rows.setdefault(label, []).append([a.pd, hit[~over].mean(), hit[over].mean() if over.any() else np.nan,
+                                                       a.false_frac, a.toa_err_ns_median])
+            for label, v in rows.items():
+                m = np.nanmean(v, axis=0)
+                print(f"  {n_em:8d} {100 * np.mean(share):7.0f}%  {label:<42} {100 * m[0]:5.1f}% {100 * m[1]:5.1f}% {100 * m[2]:7.1f}% "
+                      f"{100 * m[3]:9.1f}% {m[4]:7.0f}")
+    fig, dr = plot_monobit(n, args.snr_db, args.frames, args.fs)
+    print("\nInstantaneous dynamic range (second signal still found 90 % of the time): "
+          + ", ".join(f"{k} {v:.1f} dB" for k, v in dr.items()))
+    fig.savefig(args.out, dpi=130)
+    print(f"Saved {args.out}")
 
 
 def _ionosphere_from_args(args):

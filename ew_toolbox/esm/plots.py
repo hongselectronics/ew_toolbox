@@ -194,3 +194,154 @@ def plot_calibration(before: ChainResult, after: ChainResult):
     fig.suptitle("Calibration emitter: an emitter at a known position measures the receivers' clock offsets",
                  x=0.07, ha="left", fontsize=14, weight="bold", color=INK)
     return fig
+
+
+def plot_scanloc(res, emitter: int | None = None):
+    """Scan-timing geolocation: what the receivers see, the arcs and hyperbolas on the map, one fix up close,
+    and the accuracy to expect anywhere on the map. ``res`` is a :class:`ew_toolbox.esm.scanloc.ScanResult`."""
+    from ..geoloc.observables import TDOA, ScanAngle, Stacked
+    from ..geoloc.solver import gdop_map, wrap_angle
+    from .scanloc import passage_sigma_s
+
+    sc = res.scene
+    fixes = sorted(res.fixes, key=lambda f: f.truth)
+    show = next((f for f in fixes if f.truth == emitter), fixes[0])
+    em = sc.emitters[show.truth]
+    col = COLS[show.truth % len(COLS)]
+    rot = show.rotation
+    sites = sc.receivers_ecef
+    fig = plt.figure(figsize=(13.5, 10.8), facecolor="white")
+    gs = fig.add_gridspec(2, 2, left=0.065, right=0.975, top=0.9, bottom=0.06, hspace=0.3, wspace=0.22)
+
+    # (a) what two receivers see: the shorter way round between the two passages
+    ax = fig.add_subplot(gs[0, 0])
+    ref, other = rot.receivers[0], rot.receivers[1]
+    lag = float(rot.first_s[1] - rot.first_s[0])                   # receiver `other` after receiver `ref`
+    first, second, gap = (ref, other, lag) if lag <= rot.period_s / 2 else (other, ref, rot.period_s - lag)
+    t0 = rot.first_s[0 if first == ref else 1]
+    t0 += rot.period_s * np.ceil((0.5 * rot.period_s - t0) / rot.period_s)
+    lo, hi = t0 - 0.45 * gap, t0 + 1.45 * gap
+    for r, c in ((first, INK), (second, col)):
+        s = res.streams[r]
+        m = (s.label == show.truth) & (s.toa > lo) & (s.toa < hi)
+        ax.plot((s.toa[m] - t0) * 1e3, s.amp[m], ".", ms=3.5, color=c, label=f"receiver {r}", rasterized=True)
+    for t, c in ((0.0, INK), (gap, col)):
+        ax.axvline(t * 1e3, color=c, lw=1.0, ls="--")
+    for level, text in ((sc.receiver.saturation_db, "saturation"), (sc.receiver.sensitivity_db, "sensitivity")):
+        if level is not None:
+            ax.axhline(level, color=INK2, lw=0.8, ls=":")
+            ax.text((hi - t0) * 1e3, level + 0.8, text + " ", ha="right", fontsize=8, color=INK2)
+    top = sc.receiver.saturation_db if sc.receiver.saturation_db is not None else float(res.streams[ref].amp.max())
+    y = top - 0.22 * (top - sc.receiver.sensitivity_db)
+    ax.annotate("", (gap * 1e3, y), (0.0, y), arrowprops=dict(arrowstyle="<->", color=INK2, lw=1.0))
+    ax.text(0.5 * gap * 1e3, y + 1.0, f"{gap * 1e3:.2f} ms of a {rot.period_s:.3f} s turn = {360 * gap / rot.period_s:.2f}°",
+            ha="center", fontsize=9, color=INK)
+    ax.set(xlim=((lo - t0) * 1e3, (hi - t0) * 1e3), xlabel=f"time after the beam passes receiver {first} (ms)",
+           ylabel="pulse amplitude (dB)")
+    ax.set_title(f"\"{em.name}\": the beam sweeps past one receiver, then the other", fontsize=10.5, loc="left")
+    ax.legend(fontsize=8, loc="lower center", markerscale=2.5, ncol=2)
+    _style(ax)
+
+    # (b) map: one arc per scan angle, one hyperbola per TDOA
+    ax = fig.add_subplot(gs[0, 1])
+    pts = np.vstack([sc.receivers_en_km, sc.emitters_en_km])
+    c0, half = 0.5 * (pts.max(0) + pts.min(0)) - np.array([0.0, 3.0]), 0.5 * np.ptp(pts, axis=0).max() + 11.0
+    ge, gn = np.linspace(c0[0] - half, c0[0] + half, 321), np.linspace(c0[1] - half, c0[1] + half, 321)
+    G = sc.frame.ground(*np.meshgrid(ge, gn))
+    for f in fixes:
+        c = COLS[f.truth % len(COLS)]
+        scan = ScanAngle(sites[f.receivers], f.rotation.period_s, clockwise=f.clockwise)
+        d = wrap_angle(scan.model(G) - f.rotation.angles_rad)
+        for k in range(d.shape[-1]):
+            ax.contour(ge, gn, np.where(np.abs(d[..., k]) < 1.0, d[..., k], np.nan), levels=[0.0], colors=[c], linewidths=1.3)
+        if f.tdoa:
+            td = TDOA(sites[[f.receivers[0], *f.tdoa_receivers]], 1e-9)
+            dt = td.model(G) - np.array([q.tdoa_s for q in f.tdoa])
+            for k in range(dt.shape[-1]):
+                ax.contour(ge, gn, dt[..., k], levels=[0.0], colors=[c], linewidths=1.1, linestyles="--")
+        te, tn = sc.frame.en_km(sc.emitter_ecef(f.truth, sc.duration_s / 2))
+        fe, fn = sc.frame.en_km(f.fix.ecef)
+        ax.plot(te, tn, marker="*", ms=15, color=c, mec="white", mew=0.8, ls="none", zorder=5)
+        ax.plot(fe, fn, marker="x", ms=8, mew=2, color=INK, ls="none", zorder=6)
+        ax.annotate(f"{sc.emitters[f.truth].name.split(':')[0]}: error {f.error_m:.0f} m", (te, tn), (9, 7),
+                    textcoords="offset points", fontsize=8.5, color=c)
+    ax.plot(*sc.receivers_en_km.T, marker="^", ms=10, color=INK, ls="none", zorder=6)
+    for k, (e, n) in enumerate(sc.receivers_en_km):
+        ax.annotate(f"rx{k}", (e, n), (-6, 9), textcoords="offset points", fontsize=8, color=INK2)
+    ax.plot([], [], color=INK2, lw=1.3, label="arc: same scan angle")
+    if any(f.tdoa for f in fixes):
+        ax.plot([], [], color=INK2, lw=1.1, ls="--", label="hyperbola: same TDOA")
+    ax.plot([], [], marker="*", ms=11, color=INK2, ls="none", label="truth")
+    ax.plot([], [], marker="x", ms=7, mew=2, color=INK, ls="none", label="fix")
+    ax.set(xlim=(ge[0], ge[-1]), ylim=(gn[0], gn[-1]), xlabel="east (km)", ylabel="north (km)")
+    how = "an arc and a hyperbola" if any(f.tdoa for f in fixes) else "two arcs"
+    ax.set_title(f"Each radar sits where {how} cross", fontsize=10.5, loc="left")
+    ax.legend(fontsize=8, loc="lower left", ncol=2)
+    _style(ax, equal=True)
+
+    # (c) one fix up close, with each measurement's one-sigma band
+    ax = fig.add_subplot(gs[1, 0])
+    x_true = sc.emitter_ecef(show.truth, sc.duration_s / 2)
+    te, tn = sc.frame.en_km(x_true)
+    maj = show.fix.summary()[0]
+    lim = max(2.2 * maj, 1.6 * show.error_m, 20.0)
+    g = np.linspace(-lim, lim, 161)
+    L = sc.frame.ground(te + np.meshgrid(g, g)[0] / 1e3, tn + np.meshgrid(g, g)[1] / 1e3)
+    scan = ScanAngle(sites[show.receivers], rot.period_s, clockwise=show.clockwise)
+    d = wrap_angle(scan.model(L) - rot.angles_rad) / np.sqrt(np.diag(rot.cov))
+    shades = [col, "#9467bd"]
+    for k in range(d.shape[-1]):
+        ax.contourf(g, g, d[..., k], levels=[-1, 1], colors=[shades[k % 2]], alpha=0.22)
+        ax.contour(g, g, d[..., k], levels=[0.0], colors=[shades[k % 2]], linewidths=1.4)
+    ax.plot([], [], color=col, lw=5, alpha=0.3, label="scan angle ± 1σ")
+    if show.tdoa:
+        td = TDOA(sites[[show.receivers[0], *show.tdoa_receivers]], 1e-9)
+        sig = np.sqrt(np.array([q.var_s2 for q in show.tdoa]) + 2 * sc.sigma_clock_s ** 2)
+        dt = (td.model(L) - np.array([q.tdoa_s for q in show.tdoa])) / sig
+        for k in range(dt.shape[-1]):
+            ax.contourf(g, g, dt[..., k], levels=[-1, 1], colors=[INK2], alpha=0.2)
+            ax.contour(g, g, dt[..., k], levels=[0.0], colors=[INK2], linewidths=1.2, linestyles="--")
+        ax.plot([], [], color=INK2, lw=5, alpha=0.3, label="TDOA ± 1σ (clock offsets included)")
+    off = -show.fix.offset_en(x_true)
+    el = show.fix.ellipse()
+    ax.plot(el[0] + off[0], el[1] + off[1], color=INK, lw=1.8, label=f"95 % ellipse, {maj:.0f} × {show.fix.summary()[1]:.0f} m")
+    ax.plot(off[0], off[1], marker="x", ms=10, mew=2.4, color=INK, ls="none", label=f"fix, {show.error_m:.0f} m from the truth")
+    ax.plot(0, 0, marker="*", ms=17, color=col, mec="white", ls="none", label="truth")
+    ax.set(xlim=(-lim, lim), ylim=(-lim, lim), xlabel="east of the true position (m)", ylabel="north (m)")
+    ax.set_title(f"\"{em.name}\" up close: the bands cross, and the ellipse is their overlap", fontsize=10.5, loc="left")
+    ax.legend(fontsize=8, loc="upper right")
+    _style(ax, equal=True)
+
+    # (d) accuracy to expect across the map
+    ax = fig.add_subplot(gs[1, 1])
+    turns = max(min(rot.n_passages), 1)
+    sig_ang = 2 * np.pi / rot.period_s * passage_sigma_s(em.beamwidth_deg, em.scan_period_s, em.mean_pri,
+                                                         sc.receiver.amp_noise_db) / np.sqrt(turns)
+    prob = ScanAngle(sites[show.receivers], rot.period_s, sig_ang, clockwise=show.clockwise)
+    if show.tdoa:
+        m = len(show.tdoa)
+        prob = Stacked([TDOA(sites[[show.receivers[0], *show.tdoa_receivers]], 0.0,
+                             cov=sc.sigma_clock_s ** 2 * (np.eye(m) + 1.0)), prob])
+    gk, semi = gdop_map(prob, sc.frame, half_km=float(half + abs(c0).max()), n=141)
+    levels = [10, 20, 50, 100, 200, 500, 1000, 3000]
+    clocks = f"{sc.sigma_clock_s * 1e9:.0f} ns" if sc.sigma_clock_s < 1e-6 else f"{sc.sigma_clock_s * 1e6:g} µs"
+    cs = ax.contourf(gk, gk, np.clip(semi, levels[0], levels[-1]), levels=levels, cmap="Blues", norm=None,
+                     extend="max")
+    ln = ax.contour(gk, gk, semi, levels=levels[1:-1], colors=[INK2], linewidths=0.6)
+    ax.clabel(ln, fmt="%d m", fontsize=7.5)
+    ax.plot(*sc.receivers_en_km.T, marker="^", ms=10, color=INK, ls="none", zorder=6)
+    for f in fixes:
+        e, n = sc.frame.en_km(sc.emitter_ecef(f.truth, sc.duration_s / 2))
+        ax.plot(e, n, marker="*", ms=13, color=COLS[f.truth % len(COLS)], mec="white", ls="none", zorder=6)
+    ax.set(xlim=(ge[0], ge[-1]), ylim=(gn[0], gn[-1]), xlabel="east (km)", ylabel="north (km)")
+    ax.set_title(f"Predicted 95 % ellipse major semi-axis for a radar like {em.name.split(':')[0]}, placed anywhere\n"
+                 f"({turns} turns, {sc.receiver.amp_noise_db:.0f} dB amplitude noise, {clocks} clocks, steady rotation)",
+                 fontsize=10.5, loc="left")
+    fig.colorbar(cs, ax=ax, shrink=0.85, pad=0.02).set_label("metres", fontsize=8.5)
+    _style(ax, equal=True)
+
+    n_rx = len(sc.receivers_en_km)
+    what = "scan timing + pulse TDOA" if any(f.tdoa for f in fixes) else "scan timing alone"
+    fig.suptitle(f"Locating rotating radars from {n_rx} receivers: {what}", x=0.065, ha="left", fontsize=14,
+                 weight="bold", color=INK)
+    return fig

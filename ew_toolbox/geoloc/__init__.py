@@ -15,8 +15,8 @@ from .dsp import (
     tdoa_crlb_s,
     xcorr_delay,
 )
-from .geodesy import LocalFrame, ecef2lla, enu_basis, lla2ecef, project_to_surface
-from .observables import AOA, TDOA, TDOAFDOA, LinearTrack
+from .geodesy import LocalFrame, azimuth, ecef2lla, enu_basis, lla2ecef, project_to_surface
+from .observables import AOA, TDOA, TDOAFDOA, LinearTrack, ScanAngle, Stacked
 from .scenarios import Scene, aoa_scene, fdoa_scene, tdoa_scene
 from .solver import (
     Fix,
@@ -34,8 +34,11 @@ __all__ = [
     "Fix",
     "LinearTrack",
     "LocalFrame",
+    "ScanAngle",
     "Scene",
+    "Stacked",
     "aoa_scene",
+    "azimuth",
     "caf_peak",
     "cross_ambiguity",
     "ecef2lla",
