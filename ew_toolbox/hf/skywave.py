@@ -37,6 +37,7 @@ The ionosphere changes by the hour; results are for the profile supplied.
 
 :func:`fly` follows one aircraft through the coverage look by look, with the
 frequency chosen for its range and the echo fading between looks.
+:func:`rays_to` and :func:`ray_paths` give the rays that reach it, for drawing.
 
 The default losses (3 dB of polarization mismatch and 10 dB of system losses),
 the 15 dB taken as detection and the -20 dB surface backscatter coefficient are
@@ -190,6 +191,48 @@ def hop_paths(iono, f_mhz: float, elevations_deg, dh_km: float = 0.25) -> Hops:
     apex = np.sum(np.where(last, h[None, :-1] + frac * dh_km, 0.0), axis=1)
     nan = np.where(landed, 1.0, np.nan)
     return Hops(elev, landed, 2 * re * theta * nan, 2 * path * nan, apex * nan)
+
+
+def ray_paths(iono, f_mhz: float, elevations_deg, hops: int = 1, dh_km: float = 0.25) -> list:
+    """(ground range, height) along each ray, in km, by the quadrature of :func:`hop_paths`: up to the turning
+    point by Bouguer's rule, the mirror image down, and the same again for each further hop. Every path ends
+    exactly at that function's landing range. A ray that goes through the ionosphere is followed to 50 km above
+    the top of the profile. Points are a height step apart, so they thin out along the ground near the turning
+    point, where the path is all but level.
+    """
+    prof = iono.table() if isinstance(iono, Ionosphere) else iono
+    re = prof.re_km
+    hb = max(prof.base_km - 1.0, 0.0)
+    h = np.arange(hb, prof.top_km + dh_km, dh_km)
+    r = re + h
+    q = r ** 2 * (1.0 - prof.fp2_at(h) / f_mhz ** 2)
+    paths = []
+    for e in np.radians(np.atleast_1d(np.asarray(elevations_deg, dtype=float))):
+        p = re * np.cos(e)
+        u = q - p ** 2
+        below = u <= 0
+        turn = int(np.argmax(below)) if below.any() else u.size       # first height at or past the turn
+        r_low = np.linspace(re, r[0], 16) if hb > 0 else np.array([re])  # free space under the ionosphere
+        root = np.sqrt(u[:turn])
+        step = 2.0 * dh_km / (root[:-1] + root[1:]) * p / (r[: turn - 1] + 0.5 * dh_km)
+        theta = np.concatenate([np.arccos(np.clip(p / r_low, -1, 1)) - e, np.arccos(np.clip(p / r[0], -1, 1)) - e
+                                + np.cumsum(step)])
+        height = np.concatenate([r_low - re, h[1:turn]])
+        if turn < u.size:                                                # the cell that holds the turning point
+            frac = u[turn - 1] / (u[turn - 1] - u[turn])
+            last = 2.0 * root[-1] * dh_km / (u[turn - 1] - u[turn]) * p / (r[turn - 1] + 0.5 * dh_km * frac)
+            theta = np.append(theta, theta[-1] + last)
+            height = np.append(height, h[turn - 1] + frac * dh_km)
+            theta = np.concatenate([theta, 2 * theta[-1] - theta[-2::-1]])
+            height = np.concatenate([height, height[-2::-1]])
+            theta = np.concatenate([theta] + [theta[1:] + k * theta[-1] for k in range(1, hops)])
+            height = np.concatenate([height] + [height[1:]] * (hops - 1))
+        else:
+            theta = np.append(theta, theta[-1] + np.arccos(p / (r[-1] + 50.0)) - np.arccos(p / r[-1]))
+            height = np.append(height, h[-1] + 50.0)
+        theta[0] = 0.0
+        paths.append((re * theta, height))
+    return paths
 
 
 def ray_tubes(cond: Conditions, f_mhz: float, elevations_deg=DEFAULT_FAN, max_hops: int = 2) -> Tubes:
@@ -838,6 +881,28 @@ def track_lines(track: Track, every: int = 6) -> list[str]:
     return out
 
 
+def _look_power(scan: Scan, track: Track, i: int, cells: np.ndarray, speeds: np.ndarray, seed: int) -> np.ndarray:
+    """One look's range and closing-speed display, as power over the mean noise (speeds x range cells):
+    noise, the clutter in each range cell spread over the speed of the sea's Bragg lines, and the echo."""
+    noise = np.random.default_rng(seed + 1000 + i)
+    power = noise.exponential(1.0, (speeds.size, cells.size))
+    if track.index[i] < 0:
+        return power
+    res = scan.results[int(track.index[i])]
+    cnr = np.where(np.isfinite(res.cnr_db[cells]), 10 ** (res.cnr_db[cells] / 10), 0.0)
+    spread = 0.23 * C_M_PER_US / res.f_mhz                          # Bragg lines as a speed: 3.4 m/s at 20 MHz
+    ridge = np.exp(-0.5 * (speeds[:, None] / spread) ** 2)
+    power += cnr[None, :] * ridge * noise.exponential(1.0, power.shape)
+    jr = int(np.argmin(np.abs(scan.range_km[cells] - track.range_km[i])))
+    jv = int(np.argmin(np.abs(speeds - track.closing_ms[i])))
+    echo = 10 ** (track.snr_db[i] / 10)
+    for dv in (-1, 0, 1):
+        for dr in (-1, 0, 1):
+            if 0 <= jv + dv < speeds.size and 0 <= jr + dr < cells.size:
+                power[jv + dv, jr + dr] += echo * (1.0 if dv == dr == 0 else 0.25)
+    return power
+
+
 def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int = 8, dpi: int = 80,
                   seed: int = 1, speed_cell_ms: float = 4.0) -> int:
     """Animated GIF of the track: the signal-to-noise ratio against range at the frequency in use, with the
@@ -858,7 +923,9 @@ def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int 
     lo_edge = rng_km[0] - step[0] / 2
     hi_edge = min(rng_km[-1] + step[-1] / 2, max(track.range_km.max(), track.range_km.min()) + 700.0)
     keep = rng_km <= hi_edge
-    speeds = np.arange(-80.0, float(np.nanmax(np.abs(track.closing_ms))) + 80.0, speed_cell_ms)
+    closing = track.closing_ms[np.isfinite(track.closing_ms)]
+    speeds = np.arange(speed_cell_ms * np.floor((closing.min(initial=0.0) - 80.0) / speed_cell_ms),      # outbound: negative
+                       closing.max(initial=0.0) + 80.0, speed_cell_ms)
     finite = track.snr_db[np.isfinite(track.snr_db)]
     top = float(np.ceil((max(finite.max(), np.nanmax(track.median_db[np.isfinite(track.median_db)])) + 4) / 5.0) * 5.0)
     minutes = track.time_s / 60.0
@@ -916,23 +983,11 @@ def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int 
     def update(i):
         k = int(track.index[i])
         d, lit = track.range_km[i], track.index[i] >= 0
-        noise = np.random.default_rng(seed + 1000 + i)
-        power = noise.exponential(1.0, (speeds.size, cells.size))
+        power = _look_power(scan, track, i, cells, speeds, seed)
         if lit:
             res = scan.results[k]
             curve.set_ydata(np.where(np.isfinite(res.snr_db), res.snr_db, np.nan))
             zone.set_width(max(res.skip_km if np.isfinite(res.skip_km) else lo_edge, lo_edge) - lo_edge)
-            cnr = np.where(np.isfinite(res.cnr_db[cells]), 10 ** (res.cnr_db[cells] / 10), 0.0)
-            spread = 0.23 * C_M_PER_US / res.f_mhz                      # the sea's Bragg lines, as a speed: 3.4 m/s at 20 MHz
-            ridge = np.exp(-0.5 * (speeds[:, None] / spread) ** 2)
-            power += cnr[None, :] * ridge * noise.exponential(1.0, power.shape)
-            jr = int(np.argmin(np.abs(rng_km[cells] - d)))
-            jv = int(np.argmin(np.abs(speeds - track.closing_ms[i])))
-            echo = 10 ** (track.snr_db[i] / 10)
-            for dv in (-1, 0, 1):
-                for dr in (-1, 0, 1):
-                    if 0 <= jv + dv < speeds.size and 0 <= jr + dr < cells.size:
-                        power[jv + dv, jr + dr] += echo * (1.0 if dv == dr == 0 else 0.25)
             plane.set_data([d], [np.clip(track.snr_db[i], need - 24, top - 1)])
             state = "detected" if track.detected[i] else "missed"
             head.set_text(f"{minutes[i]:.0f} min: {d:,.0f} km on {track.f_mhz[i]:.1f} MHz, {track.snr_db[i]:.0f} dB, {state}")
@@ -954,3 +1009,262 @@ def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int 
     FuncAnimation(fig, update, frames=track.time_s.size, blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
     plt.close(fig)
     return int(track.time_s.size)
+
+
+def rays_to(iono, f_mhz: float, range_km: float, alt_km: float = 10.0, max_hops: int = 2,
+            nearest_km: float = 0.0) -> tuple[np.ndarray, int]:
+    """Take-off angles (degrees) of the rays of one frequency that pass ``alt_km`` above the ground at ``range_km``
+    on their way down, and the number of hops they take to get there.
+
+    One-hop rays are returned if any reach the point, otherwise two-hop rays, up to ``max_hops``. Beyond the skip
+    distance there are usually two, a low ray and a high one, which meet at the skip distance itself. Each is
+    bracketed on a quarter-degree fan of :func:`hop_paths` and closed in on by false position, to a few metres.
+    With no ray through the point the result is an empty array and 0, unless ``nearest_km`` is set: then the
+    one-hop ray that comes down nearest is returned if it passes within that distance, as one does just inside
+    the skip distance.
+    """
+    prof = iono.table() if isinstance(iono, Ionosphere) else iono
+    re = prof.re_km
+    fan = np.arange(0.25, 60.01, 0.25)
+
+    def past(hop: Hops, hops: int) -> np.ndarray:       # how far beyond the point each ray comes down through alt_km
+        e = np.radians(hop.elevation_deg)
+        return hops * hop.ground_km - re * (np.arccos(re * np.cos(e) / (re + alt_km)) - e) - range_km
+
+    first = hop_paths(prof, f_mhz, fan)
+    for hops in range(1, max_hops + 1):
+        s = past(first, hops)
+        ok = (s[:-1] * s[1:] <= 0) & (np.abs(np.diff(first.apex_km)) < 40.0)      # false wherever a ray escapes
+        if not ok.any():
+            continue
+        lo, hi, s_lo, s_hi = fan[:-1][ok], fan[1:][ok], s[:-1][ok], s[1:][ok]
+        best, miss = np.where(np.abs(s_lo) < np.abs(s_hi), lo, hi), np.minimum(np.abs(s_lo), np.abs(s_hi))
+        for _ in range(12):
+            mid = lo + (hi - lo) * s_lo / np.where(s_lo == s_hi, 1.0, s_lo - s_hi)
+            s_mid = past(hop_paths(prof, f_mhz, mid), hops)
+            closer = np.abs(s_mid) < miss
+            best, miss = np.where(closer, mid, best), np.where(closer, np.abs(s_mid), miss)
+            left = np.isfinite(s_mid) & (s_mid * s_lo > 0)
+            right = np.isfinite(s_mid) & ~left
+            lo, s_lo, s_hi = np.where(left, mid, lo), np.where(left, s_mid, s_lo), np.where(left, 0.5 * s_hi, s_hi)
+            hi, s_hi, s_lo = np.where(right, mid, hi), np.where(right, s_mid, s_hi), np.where(right, 0.5 * s_lo, s_lo)
+        return np.unique(np.round(best, 5)), hops
+    miss = np.abs(past(first, 1))
+    if nearest_km > 0 and np.isfinite(miss).any() and np.nanmin(miss) <= nearest_km:
+        return fan[[int(np.nanargmin(miss))]], 1
+    return np.array([]), 0
+
+
+def _save_gif(render, frames: int, out_path, fps: int) -> None:
+    """Write ``render(i)`` (an RGB uint8 picture) for each frame as a GIF with one palette for the whole film,
+    storing after the first frame only the pixels that change. About a third smaller than a palette per frame
+    when most of the picture stands still."""
+    from PIL import Image
+
+    sample = np.concatenate([render(int(k)) for k in np.unique(np.linspace(0, frames - 1, 6).round())], axis=1)
+    cut = Image.fromarray(sample).quantize(255, method=2, dither=0).getpalette()            # octree, no dither
+    pal = np.array((list(cut) + [0] * 765)[:765], dtype=np.int32).reshape(255, 3)
+    key = (sample[..., 0].astype(np.uint32) << 16) | (sample[..., 1].astype(np.uint32) << 8) | sample[..., 2]
+    values, counts = np.unique(key, return_counts=True)
+    free = np.ones(255, dtype=bool)
+    for v in values[np.argsort(counts)[::-1][:32]]:                 # the commonest colours (white, ink) stay exact
+        colour = np.array([(v >> 16) & 255, (v >> 8) & 255, v & 255], dtype=np.int32)
+        j = int(np.argmin(np.where(free, ((pal - colour) ** 2).sum(axis=1), np.iinfo(np.int32).max)))
+        pal[j], free[j] = colour, False
+    table = pal.astype(np.uint8).tobytes() + pal[254].astype(np.uint8).tobytes()    # entry 255 marks "unchanged"
+    nearest = np.full(1 << 24, 255, dtype=np.uint8)                   # palette entry of each colour met so far
+    shots, last = [], None
+    for i in range(frames):
+        rgb = render(i)
+        key = (rgb[..., 0].astype(np.uint32) << 16) | (rgb[..., 1].astype(np.uint32) << 8) | rgb[..., 2]
+        fresh = np.unique(key[nearest[key] == 255])
+        for part in np.array_split(fresh, max(1, fresh.size // 20000)):
+            colours = np.stack([(part >> 16) & 255, (part >> 8) & 255, part & 255], axis=1).astype(np.int32)
+            nearest[part] = np.argmin(((colours[:, None, :] - pal[None, :, :]) ** 2).sum(axis=2), axis=1)
+        index = nearest[key]
+        shot = Image.fromarray(index if last is None else np.where(index == last, 255, index).astype(np.uint8))
+        shot.putpalette(table)
+        shots.append(shot)
+        last = index
+    shots[0].save(out_path, format="GIF", save_all=True, append_images=shots[1:], duration=int(1000 / fps), loop=0,
+                  transparency=255, disposal=1, optimize=False)
+
+
+def animate_track_fan(scan: Scan, track: Track, iono, out_path, label: str = "", alt_km: float = 10.0,
+                      coast_km: float | None = None, vex: float = 3.0, fps: int = 8, dpi: int = 80, seed: int = 1,
+                      speed_cell_ms: float = 4.0, width_in: float = 10.0) -> int:
+    """The track drawn on the ray picture: a cross-section of the Earth and ionosphere with the ray fan of the
+    frequency in use, the rays that reach the aircraft picked out, and the aircraft moving through it. Under it,
+    the history of looks and the range and closing-speed display of :func:`animate_track`. Returns the frame count.
+
+    ``iono`` is the ionosphere the scan was made with. The rays are the detection model's own: the ones to the
+    aircraft come from :func:`rays_to`, and all are drawn with :func:`ray_paths`. ``coast_km`` draws land out to
+    that range and sea beyond it, for orientation only: the clutter estimate does not tell land from sea.
+    """
+    import io
+
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.transforms import Affine2D
+
+    from .plots import (
+        AIRCRAFT,
+        DENSITY_CMAP,
+        ESCAPED,
+        HIT,
+        INK,
+        INK2,
+        RAY_CMAP,
+        SERIES,
+        _draw_background,
+        _draw_radar,
+        _frame_limits,
+        _style,
+        _xy,
+    )
+
+    prof = iono.table() if isinstance(iono, Ionosphere) else iono
+    re, need, looks = prof.re_km, track.need_db, track.time_s.size
+    lit = track.index >= 0
+    reach = float(track.range_km.max() + 300.0)
+    minutes = track.time_s / 60.0
+
+    # The rays: a fan at each frequency in use, and the ones that reach the aircraft on each look
+    coarse = np.arange(2.0, 62.0, 2.0)
+    fans, found, beams_of = {}, {}, {}
+
+    def line(g, h):                 # a point for every km of height or 20 km of ground, out to the picture's edge
+        along = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(g)) / 20.0 + np.abs(np.diff(h)))])
+        marks = np.append(np.arange(0.0, along[-1], 1.0), along[-1])
+        g, h = np.interp(marks, along, g), np.interp(marks, along, h)
+        return _xy(g[g <= reach * 1.02], h[g <= reach * 1.02], re, vex)
+
+    for k in np.unique(track.index[lit]):
+        fans[int(k)] = [(line(g, h), h[-1] < 1.0) for g, h in ray_paths(prof, float(scan.freqs_mhz[k]), coarse)]
+    for i in np.nonzero(lit)[0]:
+        f = float(track.f_mhz[i])
+        elev, hops = found[int(i)] = rays_to(prof, f, float(track.range_km[i]), alt_km, nearest_km=100.0)
+        beams_of[int(i)] = []
+        for e, (g, h) in zip(np.radians(elev), ray_paths(prof, f, elev, hops)):
+            if h.max() < alt_km:
+                continue
+            end = int(np.nonzero(h >= alt_km)[0][-1]) + 1                 # down to the aircraft's height on the last hop
+            g = np.append(g[:end], g[-1] - re * (np.arccos(re * np.cos(e) / (re + alt_km)) - e))
+            beams_of[int(i)].append(line(g, np.append(h[:end], alt_km)))
+
+    def angles(i: int) -> str:
+        elev, hops = found[i]
+        if elev.size == 0:
+            return ""
+        degrees = [f"{e:.0f}" for e in elev]
+        listed = degrees[0] if len(degrees) == 1 else ", ".join(degrees[:-1]) + " and " + degrees[-1]
+        return f", ray{'s' if len(degrees) > 1 else ''} leaving at {listed}°" + (", two hops" if hops == 2 else "")
+
+    # The figure, sized to the cross-section so that no space is wasted beside it
+    rng_km = scan.range_km
+    step = np.gradient(rng_km)
+    lo_edge, hi_edge = rng_km[0] - step[0] / 2, min(rng_km[-1] + step[-1] / 2, reach + 400.0)
+    cells = np.nonzero(rng_km <= hi_edge)[0]
+    closing = track.closing_ms[np.isfinite(track.closing_ms)]
+    speeds = np.arange(speed_cell_ms * np.floor((closing.min(initial=0.0) - 80.0) / speed_cell_ms),      # outbound: negative
+                       closing.max(initial=0.0) + 80.0, speed_cell_ms)
+    finite = np.concatenate([track.snr_db[np.isfinite(track.snr_db)], track.median_db[np.isfinite(track.median_db)], [need]])
+    top = float(np.ceil((finite.max() + 4) / 5.0) * 5.0)
+    xl, yl = _frame_limits(prof, reach, vex)
+    title_h, strip_h = 0.55, 2.7
+    w_px = int(round(width_in * dpi / 2)) * 2
+    h_px = int(round((width_in * (yl[1] - yl[0]) / (xl[1] - xl[0]) + title_h + strip_h) * dpi / 2)) * 2
+    height = h_px / dpi
+    fig = plt.figure(figsize=((w_px + 0.5) / dpi, (h_px + 0.5) / dpi), dpi=dpi, facecolor="white")
+    ax = fig.add_axes([0.0, strip_h / height, 1.0, 1.0 - (title_h + strip_h) / height])
+    _draw_background(ax, prof, reach, vex, coast_km)
+    _draw_radar(ax, prof, vex)
+    fig.text(0.01, 1 - 0.27 * title_h / height, f"A {track.speed_ms:.0f} m/s aircraft followed by a skywave radar"
+             f"{': ' + label if label else ''}", fontsize=11, color=INK, va="center", weight="bold")
+    title = fig.text(0.01, 1 - 0.78 * title_h / height, "", fontsize=9.5, color=INK, va="center")
+    status = fig.text(0.972, 1 - 0.78 * title_h / height, "", fontsize=9.5, color=INK, va="center", ha="right")
+    lamp = fig.add_artist(Line2D([0.986], [1 - 0.78 * title_h / height], marker="o", ms=7, ls="none", mew=1.2,
+                                 transform=fig.transFigure))
+    norm = plt.Normalize(coarse.min(), coarse.max())
+    rays = [ax.plot([], [], lw=0.9)[0] for _ in coarse]
+    beams = [ax.plot([], [], lw=2.2, color=HIT, zorder=5)[0] for _ in range(4)]
+    plane, = ax.plot([], [], marker=AIRCRAFT if track.range_km[-1] <= track.range_km[0]
+                     else AIRCRAFT.transformed(Affine2D().scale(-1.0, 1.0)), ms=15, color=INK, zorder=7, ls="none")
+    tag = ax.annotate("", (0.0, 0.0), (0, 20), textcoords="offset points", ha="center", fontsize=8, color=INK, zorder=8,
+                      bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
+    ax.legend(handles=[Line2D([], [], color=HIT, lw=2.2, label="reaches the aircraft (green: echo detected)"),
+                       Line2D([], [], color=RAY_CMAP(0.5), lw=0.9, label="comes back to the ground"),
+                       Line2D([], [], color=ESCAPED, lw=0.9, ls=(0, (3, 2)), label="goes through the ionosphere")],
+              title=f"Rays at the frequency in use (heights drawn ×{vex:g})", loc="upper right",
+              bbox_to_anchor=(0.995, 1.0), frameon=False, fontsize=8, title_fontsize=8, labelcolor=INK2,
+              handlelength=2.4, alignment="left")
+
+    y0, tall = 0.2 * strip_h / height, 0.66 * strip_h / height
+    b = fig.add_axes([0.07, y0, 0.39, tall])
+    c = fig.add_axes([0.545, y0, 0.39, tall])
+    b.plot(minutes, np.where(np.isfinite(track.median_db), track.median_db, np.nan), color=INK2, lw=0.9, label="median")
+    hits, = b.plot([], [], "o", ms=4.5, color=INK, ls="none", label="look: detected")
+    misses, = b.plot([], [], "o", ms=4.5, mfc="white", mec=INK2, ls="none", label="look: missed")
+    b.axhline(need, color=INK2, lw=0.6, ls="--")
+    b.text(0.5 * (minutes[0] + minutes[-1]), need - 0.8, f"{need:g} dB needed", ha="center", va="top", fontsize=7.5,
+           color=INK2)
+    b.set_xlim(minutes[0], max(minutes[-1], minutes[0] + 1e-6))
+    b.set_ylim(need - 25, top)
+    b.set_xlabel("time (min)", fontsize=8.5)
+    b.set_ylabel("signal-to-noise (dB)", fontsize=8.5)
+    b.legend(fontsize=7, frameon=False, loc="lower right", ncol=3, handletextpad=0.3, columnspacing=0.9)
+    _style(b)
+    image = c.imshow(np.zeros((speeds.size, cells.size)), origin="lower", aspect="auto", cmap=DENSITY_CMAP, vmin=8.0,
+                     vmax=50.0, interpolation="nearest",
+                     extent=(lo_edge, hi_edge, speeds[0] - speed_cell_ms / 2, speeds[-1] + speed_cell_ms / 2))
+    trail, = c.plot([], [], ".", ms=4, color=SERIES[1], ls="none")
+    ring, = c.plot([], [], "o", ms=14, mfc="none", mec=SERIES[1], mew=1.6)
+    c.text(0.985, 0.04, "surface clutter at zero speed", transform=c.transAxes, ha="right", va="bottom", fontsize=7.5,
+           color=INK2)
+    c.set_xlabel("ground range (km)", fontsize=8.5)
+    c.set_ylabel("closing speed (m/s)", fontsize=8.5)
+    c.tick_params(colors=INK2, labelsize=8)
+    bar = fig.colorbar(image, cax=fig.add_axes([0.943, y0, 0.012, tall]))
+    bar.set_label("dB over noise", fontsize=8)
+    bar.ax.tick_params(labelsize=7.5)
+
+    def render(i: int) -> np.ndarray:
+        d, seen = float(track.range_km[i]), bool(track.detected[i])
+        for line in rays + beams:
+            line.set_data([], [])
+        if lit[i]:
+            for line, ((x, y), back), e in zip(rays, fans[int(track.index[i])], coarse):
+                line.set_data(x, y)
+                line.set_color(RAY_CMAP(norm(e)) if back else ESCAPED)
+                line.set_linestyle("-" if back else (0, (3, 2)))
+            for line, (x, y) in zip(beams, beams_of[i]):
+                line.set_data(x, y)
+                line.set_color(HIT if seen else INK2)
+            title.set_text(f"{minutes[i]:.0f} min: aircraft at {d:,.0f} km, radar on {track.f_mhz[i]:.1f} MHz{angles(i)}")
+            status.set_text(f"DETECTED: {track.snr_db[i]:.0f} dB" if seen
+                            else f"missed: echo at {track.snr_db[i]:.0f} dB, {need:g} dB needed")
+        else:
+            title.set_text(f"{minutes[i]:.0f} min: aircraft at {d:,.0f} km")
+            status.set_text("no frequency lights this range")
+        lamp.set_markerfacecolor(HIT if seen else "white")
+        lamp.set_markeredgecolor(HIT if seen else INK2)
+        px, py = _xy([d], [alt_km], re, vex)
+        plane.set_data(px, py)
+        plane.set_color(HIT if seen else INK)
+        tag.xy = (px[0], py[0])
+        over = "" if coast_km is None else (", over the sea" if d > coast_km else ", over land")
+        tag.set_text(f"{d:,.0f} km, {alt_km:g} km up{over}")
+        image.set_data(10 * np.log10(_look_power(scan, track, i, cells, speeds, seed)))
+        past = np.arange(i + 1)
+        got, lost = past[track.detected[past]], past[~track.detected[past] & lit[past]]
+        hits.set_data(minutes[got], track.snr_db[got])
+        misses.set_data(minutes[lost], np.maximum(track.snr_db[lost], need - 24.5))
+        trail.set_data(track.range_km[got], track.closing_ms[got])
+        ring.set_data([d] if seen else [], [track.closing_ms[i]] if seen else [])
+        raw = io.BytesIO()
+        fig.savefig(raw, format="rgba", dpi=dpi)
+        return np.frombuffer(raw.getvalue(), dtype=np.uint8).reshape(h_px, w_px, 4)[..., :3]
+
+    _save_gif(render, looks, out_path, fps)
+    plt.close(fig)
+    return int(looks)

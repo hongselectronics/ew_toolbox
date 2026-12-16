@@ -248,7 +248,7 @@ ew-toolbox hf-bragg --freq 13.4 --current 0.4
 ew-toolbox hf-swr --freq 4.5 --hour 12
 ew-toolbox hf-antenna --out hf_antenna.png --gif antenna_ground.gif
 ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect.png --gif skywave_sweep.gif
-ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --out hf_track.gif
+ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --coast-km 600 --out hf_track.gif
 ```
 
 **What it covers:**
@@ -288,12 +288,14 @@ Stepping up in frequency moves the lit band outwards. Each frequency lights a
 band a few hundred kilometres deep just past its skip zone, so the radar tiles
 its coverage with several frequencies.
 
-![An aircraft flying in from 3400 km, followed look by look](docs/hf/aircraft_track.gif)
+![An aircraft flying in from 3400 km, drawn on the ray picture and followed look by look](docs/hf/aircraft_rays.gif)
 
 A 250 m/s aircraft flying in from 3400 km, looked at every 150 s. The radar
-follows it down from 28 to 11 MHz and detects it on 64 of 73 looks, from
-3325 km in to 775 km; its echo fades from look to look. On the right, ground
-clutter sits at zero closing speed and the aircraft stands clear of it.
+follows it down from 28 to 11 MHz, which keeps it just beyond the skip
+distance, where a low ray and a high ray both reach it (in bold, green when
+the echo is detected). It is detected on 64 of 73 looks, from 3325 km in to
+775 km; its echo fades from look to look. On the lower right, clutter from the
+surface sits at zero closing speed and the aircraft stands clear of it.
 
 ![Antenna gain against elevation as the ground changes from dry soil to sea water](docs/hf/antenna_ground.gif)
 

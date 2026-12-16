@@ -270,6 +270,12 @@ def _add_hf_commands(sub) -> None:
     tr.add_argument("--revisit-s", type=float, default=150.0, help="Time between looks at the aircraft")
     tr.add_argument("--no-fading", action="store_true", help="Median cross-section on every look")
     tr.add_argument("--seed", type=int, default=1)
+    tr.add_argument("--view", choices=["fan", "panels"], default="fan",
+                    help="fan: the aircraft on the ray picture, with the looks and the display under it; "
+                         "panels: signal-to-noise ratio against range in place of the ray picture")
+    tr.add_argument("--alt-km", type=float, default=10.0, help="Aircraft altitude in the ray picture")
+    tr.add_argument("--coast-km", type=float, default=None, help="Draw land out to this range and sea beyond "
+                                                                 "(for orientation; clutter is not changed)")
     tr.add_argument("--out", default="hf_track.gif")
 
 
@@ -844,7 +850,7 @@ def _run_hf_track(args, iono) -> None:
 
     from .hf.antennas import kit
     from .hf.hfswr import aircraft_rcs_m2
-    from .hf.skywave import Conditions, SkywaveRadar, animate_track, fly, track_lines
+    from .hf.skywave import Conditions, SkywaveRadar, animate_track, animate_track_fan, fly, track_lines
 
     cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env)
     if args.rcs_m2 is not None:
@@ -865,7 +871,11 @@ def _run_hf_track(args, iono) -> None:
     track = fly(scan, args.start_km, args.end_km, args.speed_ms, args.revisit_s, args.need_db, not args.no_fading,
                 args.seed)
     print("\n".join(track_lines(track)))
-    n = animate_track(scan, track, args.out, label, seed=args.seed)
+    print(f"Drawing {track.time_s.size} looks...", flush=True)
+    if args.view == "fan":
+        n = animate_track_fan(scan, track, iono, args.out, label, args.alt_km, args.coast_km, seed=args.seed)
+    else:
+        n = animate_track(scan, track, args.out, label, seed=args.seed)
     print(f"Saved {args.out} ({n} frames)")
 
 
