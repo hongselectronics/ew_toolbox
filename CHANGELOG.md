@@ -4,16 +4,21 @@
 
 ### Added
 
+- **Scenarios on an invented coast** (`ew_toolbox/ops/`, `ops-mission`). A game-level engine for search
+  and fire-control radars, noise jamming through sidelobes, a networked picture with radio and relay
+  links, anti-radiation missiles, emission control, decoys and navigation jamming, on relief generated
+  from a seed. One mission is run five ways and scored by exposure. It is the demo's fifth scene, with
+  a picker for the run and a card for any unit clicked on the chart; `--acmi` writes a run for Tacview. Notional throughout; see `docs/ops.md`.
 - **Synthetic aperture radar** (`ew_toolbox/sar/`). Range-compressed echoes of point scatterers, image
   formation by backprojection with snapshots as the aperture grows, a relief image with layover, shadow
   and speckle, and the jamming-to-signal budget for a noise jammer in the beam. See `docs/sar.md`.
-- **Live 3D demo** (`docs/demo`, `ew_toolbox/web/`, `web-data`). A web page that plays four scenes on a
+- **Live 3D demo** (`docs/demo`, `ew_toolbox/web/`, `web-data`). A web page that plays five scenes on a
   chart with real relief and sea-floor depths: an emitter located from time and Doppler differences,
   ships located from the timing of their radar beams, a radar satellite's image of the relief with a
   jammer's stripe across it and one ship brought into focus, and a jammer against four radars with one
   radar's display beside it. The page draws only what `ew-toolbox web-data` writes; the curves each
   measurement puts the emitter on are found by contouring the toolbox's measurement models. A film
-  mode plays the scenes in a minute and three quarters, one caption a shot, each up long enough to read. Notional scenes on a real map; see `docs/web_demo.md`.
+  mode plays the scenes in two minutes, one caption a shot, each up long enough to read. Notional scenes on a real map; see `docs/web_demo.md`.
 - **Tacview output** (`ew_toolbox/tacview/`). ACMI 2.2 recordings written with the standard
   library, a reader for checking them, and a real-time telemetry host. `--acmi` on `geo-tdoa`,
   `geo-fdoa`, `geo-aoa`, `scan-locate`, `hf-track` and `engage-demo`; `tacview-stream` plays a

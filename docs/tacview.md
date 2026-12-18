@@ -19,6 +19,7 @@ ew-toolbox geo-tdoa --acmi tdoa.acmi           # four ground receivers, the emit
 ew-toolbox geo-aoa --acmi aoa.acmi             # three sites, each bearing drawn as a beam two sigma wide
 ew-toolbox scan-locate --acmi scan.acmi        # rotating radars sweep their beams past the receivers
 ew-toolbox hf-track --acmi track.acmi          # an aircraft through skywave coverage, look by look
+ew-toolbox ops-mission --acmi mission.acmi    # a strike package against an air defence network, on an invented coast
 ew-toolbox engage-demo --acmi engage.acmi      # an aircraft with a jammer against search-and-track radars
 ```
 

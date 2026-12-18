@@ -34,7 +34,7 @@ void main() {
 const TERRAIN_FRAG = /* glsl */`
 uniform sampler2D uH; uniform vec2 uTexel; uniform vec2 uSize; uniform float uStep;
 uniform vec3 uBone, uLow, uShadow, uShelf, uDeep, uAbyss, uCoast;
-uniform sampler2D uSar; uniform vec2 uSarBox; uniform float uSarFront, uSarMix;      // a radar image laid over the sheet, south of a moving front
+uniform sampler2D uSar; uniform vec2 uSarBox; uniform float uSarFront, uSarMix, uSarSolid; uniform vec3 uSarTint;   // a picture laid over the sheet, south of a moving front
 varying vec2 vUv;
 float land(vec2 uv) { return max(texture2D(uH, uv).r, 0.0); }
 float isobath(float d, float level, float w) { return 1.0 - smoothstep(0.0, 1.3 * w, abs(d - level)); }
@@ -62,8 +62,10 @@ void main() {
   float coast = (1.0 - smoothstep(0.0, 1.4 * wh, abs(h))) * step(abs(h), 0.03);
   col = mix(col, uCoast, 0.5 * coast);
   float echo = texture2D(uSar, vUv).r, swath = step(uSarBox.x, vUv.x) * step(vUv.x, uSarBox.y) * uSarMix;
-  col = mix(col, mix(vec3(0.006, 0.016, 0.040), vec3(0.80, 0.95, 1.0) * 1.08, echo * echo), 0.96 * swath * step(uSarFront, vUv.y));
-  col += vec3(0.74, 0.93, 1.0) * 1.5 * swath * (1.0 - smoothstep(0.0, 0.0035, abs(vUv.y - uSarFront)));
+  float shown = swath * step(uSarFront, vUv.y);
+  col = mix(col, mix(vec3(0.006, 0.016, 0.040), vec3(0.80, 0.95, 1.0) * 1.08, echo * echo), 0.96 * shown * uSarSolid);   // a radar image replaces the chart
+  col = mix(col, uSarTint, 0.46 * echo * shown * (1.0 - uSarSolid));                                                     // a footprint only tints it
+  col += vec3(0.74, 0.93, 1.0) * 1.5 * swath * uSarSolid * (1.0 - smoothstep(0.0, 0.0035, abs(vUv.y - uSarFront)));
   float line = 1.0 - smoothstep(0.55, 0.95, edge);
   line = max(line, (1.0 - smoothstep(0.0, 0.25, abs(edge - 6.0))) * 0.55);
   col = mix(col, uBone * 0.72, line);
@@ -140,7 +142,11 @@ export class World {
     const c = this.controls = new OrbitControls(this.camera, canvas);
     c.enableDamping = true; c.dampingFactor = 0.08; c.maxPolarAngle = 1.46; c.minDistance = 6; c.maxDistance = 1700;
     c.screenSpacePanning = false; c.zoomToCursor = true; c.rotateSpeed = 0.6;
-    canvas.addEventListener('pointerdown', () => { this.tween = null; });
+    canvas.addEventListener('pointerdown', (ev) => { this.tween = null; this.down = { x: ev.clientX, y: ev.clientY, at: performance.now() }; });
+    canvas.addEventListener('pointerup', (ev) => {                 // a click that was not a drag: let the scene say what was clicked
+      const d = this.down; this.down = null;
+      if (d && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6 && performance.now() - d.at < 500) { const r = canvas.getBoundingClientRect(); this.onPick?.(ev.clientX - r.left, ev.clientY - r.top); }
+    });
     canvas.addEventListener('wheel', () => { this.tween = null; }, { passive: true });
     const target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(r, target);
@@ -168,13 +174,13 @@ export class World {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
-  async loadSheet(geo) {
-    this.geo = geo;
-    const bitmap = await createImageBitmap(await (await fetch('data/terrain.png')).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  // Load a sheet of relief with its grid and names. Several can be loaded; use(name) shows one of them.
+  async loadSheet(geo, name = 'strait') {
+    const bitmap = await createImageBitmap(await (await fetch(`data/${geo.terrain ?? 'terrain.png'}`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const cv = document.createElement('canvas'); cv.width = bitmap.width; cv.height = bitmap.height;
     const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bitmap, 0, 0);
     const px = g.getImageData(0, 0, cv.width, cv.height).data, count = cv.width * cv.height;
-    const km = this.heights = new Float32Array(count), half = new Uint16Array(count);
+    const km = new Float32Array(count), half = new Uint16Array(count);
     for (let i = 0; i < count; i++) { km[i] = (((px[4 * i] << 8) | px[4 * i + 1]) - geo.offset_m) / 1000; half[i] = THREE.DataUtils.toHalfFloat(km[i]); }
     const tex = new THREE.DataTexture(half, cv.width, cv.height, THREE.RedFormat, THREE.HalfFloatType);
     tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
@@ -182,25 +188,32 @@ export class World {
     const plane = new THREE.PlaneGeometry(we, hn, Math.round(we), Math.round(hn));
     plane.rotateX(-Math.PI / 2); plane.translate((win.e0 + win.e1) / 2, 0, -(win.n0 + win.n1) / 2);
     const lin = (hex, k = 1) => ({ value: hdr(hex, k) });
+    const group = new THREE.Group(); group.visible = false; this.scene.add(group);
     const sheet = new THREE.Mesh(plane, new THREE.ShaderMaterial({
       vertexShader: TERRAIN_VERT, fragmentShader: TERRAIN_FRAG,
       uniforms: { uH: { value: tex }, uWin: { value: new THREE.Vector4(win.e0, win.n1, 1 / we, 1 / hn) }, uVex: { value: VEX },
         uTexel: { value: new THREE.Vector2(1 / win.w, 1 / win.h) }, uSize: { value: new THREE.Vector2(we, hn) }, uStep: { value: win.step },
         uBone: lin('#E6DFCD', 0.86), uLow: lin('#A9AD9F', 0.8), uShadow: lin('#1B3A6B'), uShelf: lin('#1A4C78'), uDeep: lin('#0C2548'),
         uAbyss: lin('#061229'), uCoast: lin('#F3EEDF'), uSar: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) },
-        uSarBox: { value: new THREE.Vector2(0, 0) }, uSarFront: { value: 2 }, uSarMix: { value: 0 } } }));
+        uSarBox: { value: new THREE.Vector2(0, 0) }, uSarFront: { value: 2 }, uSarMix: { value: 0 }, uSarSolid: { value: 1 }, uSarTint: lin(HEX.sodium, 0.9) } }));
     sheet.material.uniforms.uSar.value.needsUpdate = true;
-    sheet.frustumCulled = false; this.scene.add(sheet); this.sheet = sheet;
-    const table = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, -2.5, 0),
-      new THREE.ShaderMaterial({ vertexShader: DISC_VERT, fragmentShader: TABLE_FRAG }));
-    this.scene.add(table);
-    for (const set of [geo.meridians, geo.parallels]) for (const g of set) {
-      this.scene.add(this.line(g.pts.map(([e, n]) => at(e, n, 0.004)), { color: HEX.bone, width: 1, opacity: 0.1 }));
+    sheet.frustumCulled = false; group.add(sheet);
+    if (!this.table) {
+      this.table = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, -2.5, 0), new THREE.ShaderMaterial({ vertexShader: DISC_VERT, fragmentShader: TABLE_FRAG }));
+      this.scene.add(this.table);
     }
-    for (const m of geo.meridians) { const [e, n] = m.pts[0]; if (Math.abs(n - win.n0) < 3) this.tag(`${m.deg}°E`, 'deg', at(e, win.n0 - 9, 0), 'center'); }
-    for (const p of geo.parallels) { const [e, n] = p.pts[0]; if (Math.abs(e - win.e0) < 3) this.tag(`${p.deg}°N`, 'deg', at(win.e0 - 12, n, 0), 'center'); }
+    for (const set of [geo.meridians, geo.parallels]) for (const line of set) group.add(this.line(line.pts.map(([e, n]) => at(e, n, 0.004)), { color: HEX.bone, width: 1, opacity: 0.1 }));
+    for (const m of geo.meridians) { const [e, n] = m.pts[0]; if (Math.abs(n - win.n0) < 3) this.tag(m.label ?? `${m.deg}°E`, 'deg', at(e, win.n0 - 9, 0), 'center').group = group; }
+    for (const q of geo.parallels) { const [e, n] = q.pts[0]; if (Math.abs(e - win.e0) < 3) this.tag(q.label ?? `${q.deg}°N`, 'deg', at(win.e0 - 14, n, 0), 'center').group = group; }
     await document.fonts.load('italic 400 64px Newsreader');
-    for (const lab of geo.labels) if (lab.kind === 'sea') this.scene.add(this.waterName(lab));
+    for (const lab of geo.labels) if (lab.kind === 'sea') group.add(this.waterName(lab));
+    (this.sheets ??= {})[name] = { geo, heights: km, mesh: sheet, group };
+    if (!this.geo) this.use(name);
+  }
+
+  use(name) {
+    for (const [key, sh] of Object.entries(this.sheets)) sh.group.visible = key === name;
+    const sh = this.sheets[name]; this.geo = sh.geo; this.heights = sh.heights; this.sheet = sh.mesh; this.sheetName = name;
   }
 
   // An 8-bit grey picture as a texture on the sheet's own grid (row 0 at the north edge), and as a bitmap for the panel.
@@ -215,10 +228,12 @@ export class World {
     return { tex, canvas: cv };
   }
 
-  // Lay a radar image over the sheet between two eastings, shown south of the line at northing 'front'. Call with no image to remove it.
-  radar(tex, e0 = 0, e1 = 0, front = 0) {
+  // Lay a picture over the sheet between two eastings, shown south of the line at northing 'front'. A radar image replaces the
+  // chart there; with a tint colour the picture only tints it (a footprint). Call with no picture to remove it.
+  radar(tex, e0 = 0, e1 = 0, front = 0, tint = null) {
     const u = this.sheet.material.uniforms, w = this.geo.window;
     u.uSarMix.value = tex ? 1 : 0; if (!tex) return;
+    u.uSarSolid.value = tint ? 0 : 1; if (tint) u.uSarTint.value.copy(hdr(tint, 0.9));
     u.uSar.value = tex; u.uSarBox.value.set((e0 - w.e0) / (w.e1 - w.e0), (e1 - w.e0) / (w.e1 - w.e0)); u.uSarFront.value = (w.n1 - front) / (w.n1 - w.n0);
   }
 
@@ -300,9 +315,18 @@ export class World {
     return tag;
   }
 
+  // Where a point of the scene falls on the canvas, in CSS pixels; null when it is behind the camera.
+  screen(p) { _v.copy(p).project(this.camera); return _v.z < 1 ? [(_v.x * 0.5 + 0.5) * this.w, (-_v.y * 0.5 + 0.5) * this.h] : null; }
+
   // ------------------------------------------------------------------------------------------- camera
+  // A view was composed for a wide window. On a narrow one the camera backs away along its line of sight so the same width stays in frame.
+  fit(v) {
+    const target = new THREE.Vector3(...v.target), k = clamp(1.6 / (this.w / this.h), 1, 2.4);
+    return { pos: new THREE.Vector3(...v.pos).sub(target).multiplyScalar(k).add(target), target };
+  }
+
   view(v, seconds = 0) {
-    const to = { pos: new THREE.Vector3(...v.pos), target: new THREE.Vector3(...v.target) };
+    const to = this.fit(v);
     if (!seconds) { this.camera.position.copy(to.pos); this.controls.target.copy(to.target); this.tween = null; this.controls.update(); return; }
     this.tween = { from: { pos: this.camera.position.clone(), target: this.controls.target.clone() }, to, t: 0, seconds };
   }

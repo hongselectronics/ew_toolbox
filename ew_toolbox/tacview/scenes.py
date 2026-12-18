@@ -283,3 +283,82 @@ def record_engagement(eng, hist, step_s: float = 0.5,
                 last_mode[i] = mode
             rec.put(obj, *sites[i], heading=point, RadarElevation=elev, **extra)
     return rec
+
+
+def record_mission(sheet, units, result, lat: float = -20.0, lon: float = -125.0, step_s: float = 4.0,
+                   title: str = "A strike package against an air defence network") -> Recording:
+    """One run of :mod:`ew_toolbox.ops` (``sheet, units, result = play(...)``) as a recording.
+
+    The invented coast has no place on the Earth, so it is laid down in mid-ocean about ``lat``, ``lon``
+    with its shoreline drawn as outlines. Search radars turn their beams out to what they can see at that
+    moment, a battery's radar shows a lock line to an aircraft it holds, missiles fly, and the log is on
+    the timeline.
+    """
+    from ..geoloc.geodesy import LocalFrame
+
+    fr = LocalFrame(lat, lon, 0.0)
+    here = lambda p: _lla(fr.ground(p[0], p[1], float(p[2])))                                  # noqa: E731
+    rec = Recording(title, ref_lat=np.floor(lat), ref_lon=np.floor(lon), Category="Demonstration",
+                    Comments=f"{result['label']}. An invented coast laid down in mid-ocean; every unit and parameter is notional.")
+    for line in sheet.coastline(every=14, shortest_km=60.0):
+        pts = [here((e, n, 0.0)) for e, n in line]
+        rec.outline([p[0] for p in pts], [p[1] for p in pts], 0.0, Color="Green", Name="Invented coast")
+    dt, steps = float(result["dt"]), len(units[0].path)
+    series = lambda runs: np.isin(np.arange(steps), np.concatenate([np.arange(a, b) for a, b in runs] or [[-1]]))   # noqa: E731
+    on = {uid: series(runs) for uid, runs in result["radiating"].items()}
+    locks = {key: series(runs) for key, runs in result["lock"].items()}
+    ids = {u.id: rec.new_id() for u in units if u.role != "decoy" or result["flags"]["emcon"]}
+    shots = {m["id"]: rec.new_id() for m in result["missiles"]}
+    events, gone, held = sorted(result["events"], key=lambda e: e["t"]), set(), {}
+    for t in np.arange(0.0, (steps - 1) * dt + 1e-9, step_s):
+        rec.at(t)
+        k, first = int(round(t / dt)), t == 0.0
+        for u in units:
+            if u.id not in ids or u.id in gone:
+                continue
+            obj = ids[u.id]
+            if result["dead_at"].get(u.id, np.inf) <= t:
+                rec.event("Destroyed", "", obj)
+                rec.remove(obj)
+                gone.add(u.id)
+                continue
+            p, nxt = u.path[k], u.path[min(k + 1, steps - 1)]
+            blue = u.side == "blue"
+            if u.flies:
+                heading = float(np.degrees(np.arctan2(nxt[0] - p[0], nxt[1] - p[1])) % 360.0) if k + 1 < steps else None
+                props = dict(Type="Air+FixedWing", Name=u.name, Color=SENSOR if blue else EMITTER, Coalition="Package" if blue else "Defender") if first else {}
+            else:
+                heading, props = 0.0, (dict(Type="Ground+Static+Building", Name=u.name, Color=EMITTER, Coalition="Defender") if first else {})
+            if u.radar and u.id in on:
+                if u.radar.role == "search":
+                    reach = result["reach"][u.id]
+                    heading = float(360.0 * t / u.radar.scan_s % 360.0) if not u.flies else heading
+                    props.update(RadarMode=int(on[u.id][k]), RadarRange=1e3 * reach[min(k // 4, len(reach) - 1)], RadarElevation=0.5,
+                                 **(dict(RadarAzimuth=0.0, RadarHorizontalBeamwidth=u.radar.beamwidth_deg, RadarVerticalBeamwidth=8.0) if first else {}))
+                else:
+                    target = next((key.split("|")[1] for key, flags in locks.items() if key.startswith(u.id + "|") and flags[k]), None)
+                    if target != held.get(u.id, "") or first:
+                        props.update(LockedTargetMode=int(target is not None), LockedTarget=ids[target] if target else 0, Label="locked" if target else ("searching" if on[u.id][k] else "dark"))
+                        held[u.id] = target
+            if first or u.flies or props:
+                rec.put(obj, *here(p), heading=heading, **props)
+        for m in result["missiles"]:
+            obj = shots[m["id"]]
+            if m["t0"] <= t < m["t1"]:
+                x = (t - m["t0"]) / 4.0
+                j = min(int(x), len(m["track"]) - 2)
+                a, b = np.asarray(m["track"][j], float), np.asarray(m["track"][j + 1], float)
+                q = a + (b - a) * min(x - j, 1.0)
+                rec.put(obj, *here((q[0], q[1], q[2] * (1e3 if q[2] < 50 else 1.0))), **(dict(Type="Weapon+Missile", Name="Anti-radiation missile", Color=SENSOR) if obj not in rec._fields else {}))
+            elif t >= m["t1"] and obj in rec._fields:
+                if m["id"] in gone:
+                    rec.remove(obj)
+                else:                                                                           # one frame where it came down, then off the map
+                    rec.put(obj, *here((m["end"][0], m["end"][1], sheet.ground_m(m["end"][0], m["end"][1]))))
+                    gone.add(m["id"])
+        while events and events[0]["t"] <= t:
+            e = events.pop(0)
+            if e["kind"] not in ("link", "formation") and e["unit"] in ids and e["unit"] not in gone:
+                rec.message(e["text"], ids[e["unit"]])
+    return rec
+
