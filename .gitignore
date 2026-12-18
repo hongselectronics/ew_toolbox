@@ -10,3 +10,5 @@ benchmark_results/
 # rendered media from the CLI (keep docs/ assets)
 *.mp4
 *.wav
+# elevation tiles fetched for the demo chart (rebuild with: ew-toolbox web-data --fetch-terrain)
+strait_terrain.npz

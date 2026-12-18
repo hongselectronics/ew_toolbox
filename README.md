@@ -2,7 +2,26 @@
 
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
-Open-source electronic warfare analysis tools in Python. There are ten parts:
+Electronic warfare, worked out in Python and drawn on a real chart.
+
+[![Three scenes on a relief chart of the Taiwan Strait: curves of equal delay and Doppler crossing at a ship, arcs from beam timing crossing at another, and an aircraft jamming a radar that tracks it](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+
+**[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to
+install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
+72 seconds.
+
+The demo plays three scenes that this package computes from fixed seeds:
+
+| Scene | What it shows | Result |
+| --- | --- | --- |
+| Emitter hunt | Two aircraft locate a ship's emitter from time and Doppler differences | 95 % ellipse 178 m × 12 m after twelve looks |
+| Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
+| Jammer run | An aircraft with a noise jammer flies past four search-and-track radars | a learned policy is tracked a quarter as long as constant barrage noise |
+
+Only the map is real. Every ship, radar, receiver and aircraft on it is invented, with generic textbook
+parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
+
+Open-source electronic warfare analysis tools in Python. There are eleven parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -44,9 +63,12 @@ Open-source electronic warfare analysis tools in Python. There are ten parts:
 9. **Jamming policies**: an aircraft with a noise jammer against
    search-and-track radars, with a policy learned by Q-learning.
 10. **Tacview output**: scenes written as ACMI recordings or streamed live.
+11. **Live 3D demo**: a web page that plays three of the scenes on a relief
+    chart, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
 > synthetic, textbook-style emitter parameters. Nothing represents a real system.
+> The live demo draws notional scenes on a real map; the positions in it are invented.
 > The models are not for mission planning.
 
 ---
@@ -668,6 +690,9 @@ ew_toolbox/
     acmi.py         ACMI 2.2 recordings: writer and reader
     host.py         real-time telemetry host
     scenes.py       recordings of the toolbox's scenes
+  web/
+    chart.py        the demo's chart sheet: local frame, elevation tiles, baked relief, graticule
+    scenes.py       the demo's three scenes as JSON, with the curves each measurement draws
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles, a generic day
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
@@ -693,6 +718,7 @@ docs/
   satcom.md, satcom/        satellite link, jamming and jammer location
   engagement.md, engage/    jamming policies
   tacview.md, tacview/      Tacview output and three sample recordings
+  web_demo.md, demo/        the live 3D demo: the page, its data, and how to rebuild it
   streaming/, elint/        figures for the streaming and emitter-analysis sections
   benchmark/          benchmark CSVs and figures
 examples/
@@ -738,6 +764,7 @@ taken from them; each part is written from the open literature listed above.
 - [SignalStrike](https://github.com/Shuttdown700/SignalStrike): a range from a bearing and received power, and terrain along a bearing.
 - [SignalRange](https://github.com/thkruz/SignalRange): a satellite link's equipment chain, uplink interference through a transponder, and finding the interferer.
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
+- [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
 
 ## License
 

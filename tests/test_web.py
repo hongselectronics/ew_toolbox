@@ -1,0 +1,157 @@
+"""The live demo's data: the chart sheet, the relief it bakes, and the three scenes written for the web page."""
+
+import io
+import json
+
+import numpy as np
+import pytest
+
+from ew_toolbox.web import STRAIT, Chart, fetch_terrain, hunt, run, scan
+from ew_toolbox.web.chart import decode_terrarium, sample_mosaic, tile_xy, unpack_heights
+from ew_toolbox.web.scenes import contours, simplify
+
+
+def nearest_km(point, curves) -> float:
+    """Distance from a point to the nearest place on a set of polylines."""
+    p, best = np.asarray(point, float), np.inf
+    for c in curves:
+        a, b = np.asarray(c, float)[:-1], np.asarray(c, float)[1:]
+        ab = b - a
+        t = np.clip(np.sum((p - a) * ab, axis=1) / np.maximum(np.sum(ab * ab, axis=1), 1e-12), 0.0, 1.0)
+        best = min(best, float(np.hypot(*(a + t[:, None] * ab - p).T).min()))
+    return best
+
+
+def test_chart_frame_round_trip_and_graticule():
+    e, n = np.array([-298.0, 0.0, 310.0, 150.0]), np.array([286.0, 0.0, -270.0, 100.0])
+    lat, lon = STRAIT.en_to_latlon(e, n)
+    back_e, back_n = STRAIT.latlon_to_en(lat, lon)
+    assert np.abs(back_e - e).max() < 1e-5 and np.abs(back_n - n).max() < 1e-5          # a centimetre
+    assert float(lat[1]) == pytest.approx(24.0, abs=1e-9) and float(lon[1]) == pytest.approx(119.6, abs=1e-9)
+    south, north, west, east = STRAIT.bounds()
+    assert south < 22 and north > 26 and west < 117 and east > 122
+    info = STRAIT.describe()
+    par = next(p for p in info["parallels"] if p["deg"] == 24)
+    assert min(abs(q[1]) for q in par["pts"] if abs(q[0]) < 5) < 0.2                    # 24 N runs through the centre
+    assert [lab["text"] for lab in info["labels"]][0] == "Taiwan Strait" and info["window"]["w"] == 1224
+    json.dumps(info)
+
+
+def test_terrain_fetch_bake_and_read_back(tmp_path):
+    from PIL import Image
+
+    chart = Chart(10.0, 20.0, -20.0, 20.0, -16.0, 16.0, step=1.0)
+    zoom, asked = 9, []
+
+    def tile(url):                                   # a terrarium tile of a plane that rises to the east and north
+        z, x, y = (int(v) for v in url[:-4].rsplit("/", 3)[1:])
+        asked.append((z, x, y))
+        n = 2 ** z * 256
+        px, py = np.meshgrid(x * 256 + np.arange(256) + 0.5, y * 256 + np.arange(256) + 0.5)
+        lon = px / n * 360.0 - 180.0
+        lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * py / n))))
+        v = np.round(800.0 * (lon - 20.0) + 500.0 * (lat - 10.0) + 32768.0).astype(int)
+        rgb = np.dstack([v // 256, v % 256, np.zeros_like(v)]).astype(np.uint8)
+        buf = io.BytesIO()
+        Image.fromarray(rgb, "RGB").save(buf, "PNG")
+        return buf.getvalue()
+
+    npz = str(tmp_path / "mosaic.npz")
+    w, h = fetch_terrain(chart, npz, zoom=zoom, margin_deg=0.3, opener=tile)
+    assert w % 256 == 0 and h % 256 == 0 and all(z == zoom for z, _, _ in asked)
+    assert tile_xy(10.0, 20.0, zoom) in [(x, y) for _, x, y in asked]
+    assert float(decode_terrarium(np.array([128, 0, 0]))) == 0.0 and float(decode_terrarium(np.array([130, 16, 128]))) == 528.5
+    assert float(sample_mosaic(npz, np.array([10.0]), np.array([20.0]))[0]) == pytest.approx(0.0, abs=1.5)
+    meta = chart.bake(npz, str(tmp_path))
+    got = unpack_heights(str(tmp_path / "terrain.png"))
+    assert got.shape == (32, 40) and meta["window"]["w"] == 40 and meta["window"]["h"] == 32
+    e = chart.e0 + (np.arange(40) + 0.5) * chart.step
+    n = chart.n1 - (np.arange(32) + 0.5) * chart.step
+    lat, lon = chart.en_to_latlon(*np.meshgrid(e, n))
+    want = 800.0 * (lon - 20.0) + 500.0 * (lat - 10.0)
+    assert np.abs(got - want).max() < 2.0                                               # metres, after packing to whole metres
+    assert got[0, 0] > got[-1, 0] and got[0, -1] > got[0, 0]                            # row 0 is north, the last column east
+    with pytest.raises(ValueError):
+        sample_mosaic(npz, np.array([30.0]), np.array([20.0]))
+
+
+def test_curves_are_simplified_within_tolerance():
+    t = np.linspace(0, 2 * np.pi, 400)
+    line = np.column_stack([t * 10, np.sin(t) * 5])
+    thin = simplify(line, 0.05)
+    assert 8 < len(thin) < 80 and np.allclose(thin[0], line[0]) and np.allclose(thin[-1], line[-1])
+    e, n = np.linspace(-10, 10, 81), np.linspace(-10, 10, 81)
+    ee, nn = np.meshgrid(e, n)
+    ring = contours(e, n, np.hypot(ee, nn), 6.0, min_km=1.0)
+    assert len(ring) == 1 and np.allclose(np.hypot(*np.asarray(ring[0]).T), 6.0, atol=0.06)
+    half = contours(e, n, np.hypot(ee, nn), 6.0, ok=ee, min_km=1.0)                     # only where east is positive
+    assert half and all(np.asarray(c)[:, 0].min() > -0.3 for c in half)
+
+
+def test_hunt_scene_curves_pass_through_the_ship():
+    d = hunt(snapshots=5)
+    json.dumps(d)
+    ship, snaps = (d["ship"]["e"], d["ship"]["n"]), d["snaps"]
+    assert len(snaps) == 5 and d["duration"] == pytest.approx(48.0) and d["ship"]["lat"] == pytest.approx(24.181, abs=0.002)
+    for s in snaps:
+        assert nearest_km(ship, s["tdoa_curve"]) < 0.5 and nearest_km(ship, s["fdoa_curve"]) < 1.0
+        assert nearest_km(ship, s["tdoa_near"]) < 0.2 and nearest_km(ship, s["fdoa_near"]) < 0.6
+        assert len(s["ellipse"]) == 48 and s["axes_km"][0] >= s["axes_km"][1] > 0
+    assert snaps[-1]["axes_km"][0] < 0.6 * snaps[0]["axes_km"][0]                       # more looks, smaller ellipse
+    assert snaps[0]["axes_km"] == pytest.approx([1.485, 0.043], abs=0.002)              # the first look, as the toolbox prints it
+    assert np.hypot(snaps[-1]["fix"][0] - ship[0], snaps[-1]["fix"][1] - ship[1]) * 1e3 == pytest.approx(snaps[-1]["miss_m"], abs=1.0)
+
+
+def test_scan_scene_arcs_cross_at_each_ship():
+    d = scan()
+    json.dumps(d)
+    assert [s["name"] for s in d["ships"]] == ["A", "B", "C"] and len(d["receivers"]) == 3
+    assert d["farthest_km"] < d["horizon_km"]                                           # every ship is above the receivers' horizon
+    for s in d["ships"]:
+        mid = (s["mid_e"], s["mid_n"])
+        assert s["method"] == "scan only" and len(s["arcs"]) == 2
+        for arc in s["arcs"]:
+            assert arc["from"] == 0 and 0 < arc["angle_deg"] < 360 and nearest_km(mid, arc["curve"]) < 1.0
+        assert np.hypot(s["fix"][0] - mid[0], s["fix"][1] - mid[1]) * 1e3 == pytest.approx(s["error_m"], abs=25.0)
+        assert s["error_m"] < 500 and s["period_fit_s"] == pytest.approx(s["period_s"], rel=1e-3)
+        assert len(s["first_s"]) == 3 and s["receivers"][0] == 0
+
+
+def test_run_scene_is_consistent_with_itself():
+    d = run(episodes=30, flights=2)
+    json.dumps(d)
+    steps = len(d["e"])
+    assert steps == len(d["n"]) == len(d["action"]) == len(d["cost"]) and d["duration"] == pytest.approx((steps - 1) * d["dt"])
+    assert len(d["radars"]) == 4 and all(len(m) == steps for m in d["mode"]) and all(len(s) == steps for s in d["strobe"])
+    assert np.all(np.diff(d["cost"]) >= -1e-9) and d["cost"][-1] == pytest.approx(d["total_cost"], abs=0.06)
+    assert sum(sum(m) for m in d["mode"]) * d["dt"] == pytest.approx(d["tracked_s"])
+    for i, r in enumerate(d["radars"]):
+        assert r["burn_spot_km"] < r["burn_barrage_km"] < r["reach_km"] and len(r["snr_db"]) == steps
+        rng = np.sqrt((np.array(d["e"]) - r["e"]) ** 2 + (np.array(d["n"]) - r["n"]) ** 2 + d["alt_km"] ** 2)
+        assert np.allclose(rng, r["range_km"], atol=0.02)
+        assert all(0 <= p[0] <= d["duration"] and p[3] in (0, 1) for p in r["plots"])
+        hits_while_tracking = [p for p in r["plots"] if p[4]]
+        assert len(hits_while_tracking) == sum(d["mode"][i][:-1])                       # one look a step while it tracks
+    names = [p["policy"] for p in d["policies"]]
+    assert names == ["always silent", "always barrage", "always spot", "jam once tracked", "learned"]
+    assert {e["kind"] for e in d["events"]} <= {"track", "drop", "jam"}
+    spot = [k for k, a in enumerate(d["action"]) if a == 2]
+    assert all(0 <= d["target"][k] < 4 for k in spot)
+
+
+def test_web_data_command(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from ew_toolbox.cli import main
+
+    out = tmp_path / "data"
+    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out)])
+    main()
+    text = capsys.readouterr().out
+    assert "hunt.json" in text and "Saved the demo's data" in text
+    hunt_file = json.loads((out / "hunt.json").read_text())
+    assert hunt_file["snaps"][-1]["axes_km"] == pytest.approx([0.178, 0.012], abs=0.002)
+    learned = next(p for p in json.loads((out / "run.json").read_text())["policies"] if p["policy"] == "learned")
+    barrage = next(p for p in json.loads((out / "run.json").read_text())["policies"] if p["policy"] == "always barrage")
+    assert learned["cost"] < barrage["cost"]
+    assert not (out / "terrain.png").exists()                                           # no elevation file given, so no relief
