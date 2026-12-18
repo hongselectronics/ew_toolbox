@@ -119,6 +119,62 @@ def run_aoa(emitter_km=(15.0, 12.0), sigma_deg: float = 2.0, trials: int = 400, 
     return lines, figs, dict(scene=sc, z=z, fix=fix)
 
 
+def run_power(emitter_km=(15.0, 12.0), sigma_db: float = 6.0, exponent: float = 3.0, sigma_deg: float = 2.0,
+              eirp_w: float = 5.0, eirp_bounds_w=(1.0, 20.0), f_mhz: float = 150.0, trials: int = 400, seed: int = 1,
+              plots: bool = True):
+    """Received power as a measurement: one site with a bearing, then three sites with and without bearings."""
+    import matplotlib.pyplot as plt
+
+    from . import plots as gp
+    from .rss import range_band_km, range_sigma_fraction, watts_to_dbm
+    from .scenarios import aoa_scene, power_scene
+
+    rng = np.random.default_rng(seed)
+    kw = dict(sigma_db=sigma_db, exponent=exponent, f_hz=f_mhz * 1e6)
+    one = power_scene(emitter_km, sigma_deg=sigma_deg, eirp_w=eirp_w, sites_km=((0, 0),), **kw)
+    z1 = one.problem.measure(one.x_true, rng)
+    lo, hi = (float(watts_to_dbm(w)) for w in eirp_bounds_w)
+    band = range_band_km(z1[1], f_mhz * 1e6, lo, hi, exponent)
+    wide = range_band_km(z1[1], f_mhz * 1e6, lo, hi, exponent, sigma_db=sigma_db)
+    d_true = float(np.hypot(*emitter_km))
+    lines = [f"Received power as range: {f_mhz:g} MHz, path-loss exponent {exponent:g}, {sigma_db:g} dB shadowing, "
+             f"{sigma_deg:g} deg bearings, emitter {eirp_w:g} W at {emitter_km} km",
+             f"one power reading gives range to {range_sigma_fraction(sigma_db, exponent) * 100:.0f} % (1 sigma), at any range",
+             f"one site, {z1[1]:.1f} dBm on a bearing of {np.degrees(z1[0]) % 360:.1f} deg, transmitter between "
+             f"{eirp_bounds_w[0]:g} and {eirp_bounds_w[1]:g} W:",
+             f"  range {band[0]:.1f} to {band[2]:.1f} km, most likely {band[1]:.1f} km (truth {d_true:.1f} km); "
+             f"{wide[0]:.1f} to {wide[2]:.1f} km with 2 sigma of shadowing"]
+    x0 = one.frame.ground(*np.asarray(((0, 0), (25, 4), (8, 28)), float).mean(0))
+    entries = []
+    cases = (("bearings only", aoa_scene(emitter_km, sigma_deg)),
+             ("power differences only", power_scene(emitter_km, sigma_deg=None, **kw)),
+             ("bearings + power differences", power_scene(emitter_km, sigma_deg=sigma_deg, **kw)),
+             ("bearings + power, transmitter known", power_scene(emitter_km, sigma_deg=sigma_deg, eirp_w=eirp_w, **kw)))
+    lines.append("three sites:")
+    for name, sc in cases:
+        z = sc.problem.measure(sc.x_true, rng)
+        fix = locate(sc.problem, z, sc.frame, x0=x0)
+        entries.append((name, fix))
+        lines.append(_fix_line(f"  {name:36s}", sc, fix))
+    both = cases[2][1]
+    ok = errs = None
+    if trials:
+        ok, errs = monte_carlo_coverage(both.problem, both.x_true, both.frame, trials=trials, rng=rng)
+        lines.append(f"95% ellipse coverage over {trials} trials, bearings + power differences: {ok * 100:.1f}%")
+    figs = {}
+    if plots:
+        fig, ax = plt.subplots(1, 3, figsize=(19, 6), facecolor="white")
+        gp.plot_range_band((0.0, 0.0), z1[0], np.radians(sigma_deg), band, emitter_km, ax=ax[0], wide_band_km=wide)
+        gp.plot_fix_compare(both.x_true, entries, ax=ax[1], title="Three sites: what power adds to bearings")
+        if trials:
+            gp.plot_fix_zoom(both, entries[2][1], errs, ok, ax=ax[2], title="Bearings + power differences: Monte Carlo")
+        else:
+            gp.plot_fix_zoom(both, entries[2][1], ax=ax[2])
+        fig.tight_layout()
+        figs["power"] = fig
+    return lines, figs, dict(one=one, z1=z1, band=band, wide=wide, entries=entries, scene=both, coverage=ok)
+
+
 def run_crlb(trials: int = 100, seed: int = 3, plots: bool = True):
     import matplotlib.pyplot as plt
 
