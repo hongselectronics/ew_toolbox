@@ -1,8 +1,9 @@
-"""The demo's three scenes, computed by the toolbox and written as JSON for the web page.
+"""The demo's scenes, computed by the toolbox and written as JSON for the web page.
 
 ``hunt``   two aircraft locate a ship's emitter from time and Doppler differences, look by look
 ``scan``   three shore receivers locate ships from the timing of their rotating radar beams
 ``run``    an aircraft with a noise jammer flies past four search-and-track radars
+``sar``    a radar satellite images the sheet's relief, a jammer stripes the image, and one ship is brought into focus
 
 Each function runs the same code as the toolbox's own demos from a fixed seed and returns a
 dictionary: positions in local east/north kilometres on the chart, the fixes and their ellipses,
@@ -257,12 +258,134 @@ def run(chart: Chart = STRAIT, episodes: int = 300, seed: int = 1, flights: int 
                       "transmit": sc.costs.transmit}}
 
 
+def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float = -420.0, altitude_km: float = 600.0,
+        speed_kms: float = 7.5, swath_km=(220.0, 620.0), wavelength_m: float = 0.0555, bandwidth_hz: float = 50e6,
+        antenna_m: float = 10.0, ships_km=((60.0, 30.0), (80.0, 70.0), (50.0, 55.0), (5.0, 20.0)),
+        jammer_km=(20.0, 56.0), jammer_erp_w: float = 1e3) -> dict:
+    """A radar satellite passes west of the sheet, looking east, and images it.
+
+    ``heights_m`` is the sheet's relief (:meth:`Chart.heights`, row 0 at the north edge); without
+    it the sheet is open sea. The wide image is :func:`ew_toolbox.sar.relief_image` over the swath,
+    with the ships added as bright cells and a noise jammer's stripe at the level
+    :func:`ew_toolbox.sar.jamming_to_signal_db` gives. The close-up of the first ship is formed from
+    simulated echoes by backprojection, and kept at six aperture lengths. The two images are
+    returned under ``images`` as 8-bit arrays; everything else is plain numbers.
+    """
+    from .. import sar as model
+
+    w, h = chart.size
+    step, rng = chart.step, np.random.default_rng(seed)
+    z = np.zeros((h, w)) if heights_m is None else np.asarray(heights_m, float)
+    alt = altitude_km * 1e3
+    e0, e1 = track_e_km + swath_km[0], track_e_km + swath_km[1]
+    c0, c1 = int(round((e0 - chart.e0) / step)), int(round((e1 - chart.e0) / step))
+    c0, c1 = max(c0, 0), min(c1, w)
+    near = (chart.e0 + c0 * step - track_e_km) * 1e3
+    power, visible = model.relief_image(z[:, c0:c1], step * 1e3, alt, near, looks=8, seed=seed)
+    rows_n = chart.n1 - (np.arange(h) + 0.5) * step
+
+    def cell(e, n):
+        return int(np.clip(round((chart.n1 - n) / step - 0.5), 0, h - 1)), int(np.clip(round((e - chart.e0) / step - 0.5) - c0, 0, c1 - c0 - 1))
+
+    # The wide mode: 100 m cells, a 3 MHz pulse 50 microseconds long, 60 pulses added per cell.
+    mid_inc = np.arctan2(sum(swath_km) / 2, altitude_km)
+    sigma0_db = float(10 * np.log10(0.0133 * np.cos(mid_inc) / (np.sin(mid_inc) + 0.1 * np.cos(mid_inc)) ** 3))
+    wide = {"peak_power_w": 4000.0, "antenna_gain_db": 45.0, "cell_m": 100.0, "time_bandwidth": 150.0, "pulses": 60}
+    jam_range = float(np.hypot(jammer_km[0] - track_e_km, altitude_km)) * 1e3
+    js_db = model.jamming_to_signal_db(jammer_erp_w, jam_range, wide["peak_power_w"], wide["antenna_gain_db"], sigma0_db,
+                                       wide["cell_m"] ** 2, wide["time_bandwidth"], wide["pulses"])
+    lobe_km = wavelength_m * jam_range / antenna_m / 1e3                                  # the beam's first null along the track
+    stripe = 10 ** (js_db / 10.0) * np.sinc((rows_n - jammer_km[1]) / lobe_km) ** 2        # the antenna pattern, one way, as the beam goes by
+    clean = power.copy()
+    for e, n in ships_km:                                                                 # a ship is a few bright cells on a dark sea
+        r, c = cell(e, n)
+        clean[r, c] += 2.2
+        for dr_, dc_ in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            clean[np.clip(r + dr_, 0, h - 1), np.clip(c + dc_, 0, c1 - c0 - 1)] += 0.45
+    jammed = clean + stripe[:, None] * rng.gamma(8, 1.0 / 8, clean.shape)
+    to_byte = lambda p: np.clip((10 * np.log10(np.maximum(p, 1e-6)) + 22.0) / 30.0, 0.0, 1.0)   # -22 dB to +8 dB about flat land
+    wide_img = np.zeros((h, w), np.uint8)
+    wide_img[:, c0:c1] = np.round(255 * to_byte(jammed) ** 1.15)
+    hidden_km = float(np.sum(stripe > 1.0) * step)                                         # along-track length where jamming exceeds flat land
+    ship_rows = [cell(e, n)[0] for e, n in ships_km]
+
+    # The close-up: the first ship, from echoes. The whole footprint is the aperture, so the detail is half the antenna.
+    ship_e, ship_n = ships_km[0]
+    ground = (ship_e - track_e_km) * 1e3
+    slant, inc = float(np.hypot(ground, alt)), float(np.arctan2(ground, alt))
+    aperture = wavelength_m * slant / antenna_m                                            # the footprint at the ship
+    n_pulses = 224
+    along = np.linspace(-aperture / 2, aperture / 2, n_pulses)
+    positions = np.c_[along, np.zeros(n_pulses), np.full(n_pulses, alt)]
+    heading, length, beam = np.radians(32.0), 180.0, 26.0
+    t = np.r_[np.linspace(-0.5, 0.5, 24), np.linspace(-0.5, 0.5, 24), np.linspace(-0.32, 0.22, 7)]
+    side = np.r_[np.full(24, -0.5), np.full(24, 0.5), np.zeros(7)] * beam * np.r_[np.cos(np.linspace(-1.3, 1.3, 24)) ** 0.5, np.cos(np.linspace(-1.3, 1.3, 24)) ** 0.5, np.ones(7)]
+    hull_x = t * length * np.cos(heading) - side * np.sin(heading)                         # along the track (north)
+    hull_y = t * length * np.sin(heading) + side * np.cos(heading)                         # across it (east)
+    amp = np.r_[rng.uniform(0.5, 1.0, 48), rng.uniform(1.8, 3.0, 7)]
+    buoy = (-150.0, 110.0)                                                                 # a lone reflector to measure the detail on
+    pts = np.c_[np.r_[hull_x, buoy[0]], ground + np.r_[hull_y, buoy[1]], np.zeros(len(t) + 1)]
+    amps = np.r_[amp, 2.5] * np.exp(2j * np.pi * rng.uniform(size=len(t) + 1))
+    hist = model.echoes(pts, amps, positions, wavelength_m, bandwidth_hz, margin_m=260.0, noise=0.9, seed=seed)
+    px, half = 2.0, 200.0
+    g = np.arange(-half, half, px)
+    counts = [1, 14, 28, 56, 112, n_pulses]
+    shots = model.backproject(hist, g, ground + g, snapshots=counts)
+    final = np.abs(shots[-1])
+    br, bc = int(round((buoy[1] + half) / px)), int(round((buoy[0] + half) / px))
+    win = final[br - 12:br + 13, bc - 12:bc + 13]
+    pr, pc = np.unravel_index(win.argmax(), win.shape)
+    pr, pc = pr + br - 12, pc + bc - 12
+    measured = {"along_m": round(float(model.width_3db(final[pr, pc - 14:pc + 15], px)), 2),
+                "range_m": round(float(model.width_3db(final[pr - 14:pr + 15, pc], px)), 2)}
+    top = float(np.percentile(final, 99.9))
+    sprite = np.hstack([np.round(255 * np.clip(np.abs(s_) / (top * k / n_pulses) / (1.0 if k > 1 else 2.2), 0, 1) ** 0.62)[::-1] for s_, k in zip(shots, counts)]).astype(np.uint8)
+    frames = [{"pulses": k, "aperture_km": round(aperture * (k - 1) / (n_pulses - 1) / 1e3, 3) if k > 1 else 0.0,
+               "detail_m": round(model.cross_range_resolution(wavelength_m, slant, aperture * k / n_pulses), 1) if k > 1 else round(aperture, 0)}
+              for k in counts]
+    margin = 20.0
+    pass_s = (chart.n1 - chart.n0 + 2 * margin) / speed_kms
+    return {"id": "sar", "duration": round(pass_s + 72.0, 1), "pass_s": round(pass_s, 2),
+            "track": {"e": track_e_km, "n_start": chart.n0 - margin, "alt_km": altitude_km, "speed_kms": speed_kms},
+            "swath": {"e0": chart.e0 + c0 * step, "e1": chart.e0 + c1 * step, "near_km": swath_km[0], "far_km": swath_km[1]},
+            "radar": {"wavelength_cm": round(wavelength_m * 100, 2), "bandwidth_mhz": bandwidth_hz / 1e6, "antenna_m": antenna_m,
+                      "wide": wide, "sigma0_db": round(sigma0_db, 1), "looks": 8},
+            "ships": [{"name": "ABCD"[i], "e": e, "n": n} for i, (e, n) in enumerate(ships_km)],
+            "jammer": {"e": jammer_km[0], "n": jammer_km[1], "erp_w": jammer_erp_w, "range_km": round(jam_range / 1e3, 1), "js_db": round(js_db, 1),
+                       "lobe_km": round(lobe_km, 2), "hidden_km": round(hidden_km, 1),
+                       "ships_hidden": ["ABCD"[i] for i, r in enumerate(ship_rows) if stripe[r] > 2.0]},
+            "shadow_cells": int((~visible).sum()), "land_cells": int((z[:, c0:c1] > 0).sum()),
+            "chip": {"ship": "A", "e": ship_e, "n": ship_n, "range_km": round(slant / 1e3, 1), "incidence_deg": round(float(np.degrees(inc)), 1),
+                     "aperture_km": round(aperture / 1e3, 2), "dwell_s": round(aperture / (speed_kms * 1e3), 3), "pulses": n_pulses,
+                     "slant_res_m": round(model.range_resolution(bandwidth_hz), 2),
+                     "theory": {"along_m": round(0.886 * model.stripmap_limit(antenna_m), 2), "range_m": round(float(0.886 * model.range_resolution(bandwidth_hz) / np.sin(inc)), 2)},
+                     "measured": measured, "limit_m": model.stripmap_limit(antenna_m), "px_m": px, "size": len(g), "across_m": 2 * half,
+                     "frames": frames, "file": "sar_chip.png"},
+            "file": "sar.png", "images": {"sar.png": wide_img, "sar_chip.png": sprite}}
+
+
 def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None) -> dict:
-    """Run the three scenes and write ``hunt.json``, ``scan.json`` and ``run.json`` into ``out_dir``."""
+    """Run the scenes and write ``hunt.json``, ``scan.json``, ``run.json`` and ``sar.json`` (with its two images) into ``out_dir``.
+
+    The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
+    """
+    from .chart import unpack_heights
+
     os.makedirs(out_dir, exist_ok=True)
     sizes = {}
-    for build in (hunt, scan, run):
+    baked = os.path.join(out_dir, "terrain.png")
+    heights = unpack_heights(baked) if os.path.exists(baked) else None
+    if heights is not None and heights.shape != chart.size[::-1]:
+        heights = None
+    for build in (hunt, scan, run, lambda c: sar(c, heights)):
         data = build(chart)
+        for name, pixels in data.pop("images", {}).items():
+            from PIL import Image
+
+            Image.fromarray(pixels, "L").save(os.path.join(out_dir, name), optimize=True)
+            sizes[name] = os.path.getsize(os.path.join(out_dir, name))
+            if log:
+                log(f"  {name}  {sizes[name] / 1e3:.0f} kB")
         path = os.path.join(out_dir, f"{data['id']}.json")
         with open(path, "w") as f:
             json.dump(data, f, separators=(",", ":"))

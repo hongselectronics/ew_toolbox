@@ -1,6 +1,6 @@
-// Boot: load the chart and the three scenes, then run the clock, the timeline, the instrument panel and the film.
+// Boot: load the chart and the scenes, then run the clock, the timeline, the instrument panel and the film.
 import { World, lerp, smooth } from './world.js';
-import { Hunt, Scan, Run } from './scenes.js';
+import { Hunt, Scan, Sar, Run, readSeconds } from './scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const world = new World($('scene'), $('labels'));
@@ -10,18 +10,20 @@ const state = { scenes: {}, now: null, t: 0, playing: true, speed: 1, wall: 0, f
 const WIDE = { pos: [-250, 360, 520], target: [14, 0, -8] };
 const clockText = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// The film: one pass through the three scenes. Times are seconds within each scene; cameras glide from 'a' to 'b'.
+// The film: one pass through the scenes. Times are seconds within each scene; cameras glide from 'a' to 'b'. Each shot carries
+// one caption for its whole length (its own, or one of the scene's short film captions), and lasts long enough to read it.
 const FILM = [
-  { scene: 'run', from: 0, to: 0, seconds: 5.5, a: { pos: [-330, 430, 640], target: [10, 0, -10] }, b: { pos: [-262, 345, 520], target: [14, 0, -8] },
-    caption: ['Electronic warfare, worked out and drawn on a real chart.', 'Three scenes from ew_toolbox, an open-source Python package. The map is real. Every ship, radar, receiver and aircraft on it is invented.'] },
-  { scene: 'hunt', from: 0, to: 62, seconds: 9, a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
-  { scene: 'hunt', from: 62, to: 118, seconds: 8, a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
-  { scene: 'scan', from: 0, to: 6, seconds: 6, a: { pos: [-20, 160, 215], target: [92, 0, -34] }, b: { pos: [6, 134, 176], target: [92, 0, -36] } },
-  { scene: 'scan', from: 6, to: 20, seconds: 11, a: { pos: [6, 134, 176], target: [92, 0, -36] }, b: { pos: [66, 106, 112], target: [94, 0, -42] } },
-  { scene: 'run', from: 160, to: 380, seconds: 10, a: { pos: [-290, 120, 250], target: [-100, 0, 100] }, b: { pos: [-215, 92, 156], target: [-82, 0, 72] } },
-  { scene: 'run', from: 760, to: 990, seconds: 11, a: { pos: [-150, 110, 120], target: [0, 0, -20] }, b: { pos: [-74, 96, 84], target: [14, 0, -40] } },
-  { scene: 'run', from: 1560, to: 1698, seconds: 7, a: { pos: [-60, 250, 290], target: [40, 0, -70] }, b: { pos: [-200, 320, 440], target: [18, 0, -20] } },
-  { scene: 'run', from: 1698, to: 1698, seconds: 4.5, a: { pos: [-200, 320, 440], target: [18, 0, -20] }, b: { pos: [-250, 360, 520], target: [14, 0, -8] },
+  { scene: 'run', from: 0, to: 0, seconds: 10.5, a: { pos: [-330, 430, 640], target: [10, 0, -10] }, b: { pos: [-262, 345, 520], target: [14, 0, -8] },
+    caption: ['Electronic warfare, worked out and drawn on a real chart.', 'Four scenes from an open-source Python package. The map is real. Everything on it is invented.'] },
+  { scene: 'hunt', from: 0, to: 58, seconds: 8.5, cap: 'listen', a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
+  { scene: 'hunt', from: 58, to: 120, seconds: 12, cap: 'fix', a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
+  { scene: 'scan', from: 0, to: 7, seconds: 10.5, cap: 'sweep', a: { pos: [-20, 160, 215], target: [92, 0, -34] }, b: { pos: [6, 134, 176], target: [92, 0, -36] } },
+  { scene: 'scan', from: 7, to: 20, seconds: 10.5, cap: 'cross', a: { pos: [6, 134, 176], target: [92, 0, -36] }, b: { pos: [66, 106, 112], target: [94, 0, -42] } },
+  { scene: 'sar', from: 4, to: 80, seconds: 10.5, cap: 'pass', a: { pos: [-1010, 840, 1240], target: [-80, 240, 0] }, b: { pos: [-960, 800, 1180], target: [-80, 232, 0] } },
+  { scene: 'sar', from: 80, to: 134, seconds: 11.5, cap: 'focus', a: { pos: [-300, 330, 420], target: [20, 0, -30] }, b: { pos: [-40, 120, 110], target: [56, 0, -34] } },
+  { scene: 'run', from: 770, to: 990, seconds: 10, cap: 'deny', a: { pos: [-150, 110, 120], target: [0, 0, -20] }, b: { pos: [-74, 96, 84], target: [14, 0, -40] } },
+  { scene: 'run', from: 1500, to: 1698, seconds: 10.5, cap: 'score', a: { pos: [-60, 250, 290], target: [40, 0, -70] }, b: { pos: [-200, 320, 440], target: [18, 0, -20] } },
+  { scene: 'run', from: 1698, to: 1698, seconds: 9, a: { pos: [-200, 320, 440], target: [18, 0, -20] }, b: { pos: [-250, 360, 520], target: [14, 0, -8] },
     caption: ['ew_toolbox', 'Open source, in Python. Every number in this film was computed by the package from a fixed seed. github.com/hongselectronics/ew_toolbox'] },
 ];
 
@@ -47,7 +49,7 @@ function ui(force) {
   $('clock').textContent = `${clockText(t)} / ${clockText(s.duration)}`;
   $('track').setAttribute('aria-valuenow', Math.round(frac * 100));
   $('play').textContent = state.playing ? 'Pause' : (t >= s.duration ? 'Replay' : 'Play'); $('play').setAttribute('aria-label', $('play').textContent);
-  const cap = state.film?.shot.caption ?? s.caption(t), key = cap.join('|');
+  const shot = state.film?.shot, cap = shot ? (shot.caption ?? s.film[shot.cap]) : s.caption(t), key = cap.join('|');
   if (key !== state.caption) { state.caption = key; $('caption-title').textContent = cap[0]; $('caption-body').innerHTML = cap[1]; }
   if ($('panel-title').textContent !== s.title) $('panel-title').textContent = s.title;
   const note = s.note(t); if ($('scope-note').textContent !== note) $('scope-note').textContent = note;
@@ -124,10 +126,11 @@ function route() {
 }
 
 async function boot() {
-  const [geo, hunt, scan, run] = await Promise.all(['geo', 'hunt', 'scan', 'run'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
+  const [geo, hunt, scan, run, sar] = await Promise.all(['geo', 'hunt', 'scan', 'run', 'sar'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
   await world.loadSheet(geo);
+  const [image, chip] = await Promise.all([world.gray(`data/${sar.file}`), world.gray(`data/${sar.chip.file}`)]);
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
-  state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), run: new Run(world, run) };
+  state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip }), run: new Run(world, run) };
   $('credit').textContent = geo.attribution;
   wire(); world.view(WIDE); route();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !state.film) { state.playing = false; state.t = state.now.duration * 0.6; }
@@ -142,6 +145,7 @@ async function boot() {
 // Hooks for tests and for filming frame by frame: demo.manual = true before boot stops the clock; step(dt) advances it.
 const demo = window.demo = { world, state, go, startFilm, stopFilm, filmSeconds: FILM.reduce((sum, f) => sum + f.seconds, 0), manual: location.hash === '#still',
   seek(t) { state.t = t; state.uiAt = 0; }, pause() { state.playing = false; },
+  FILM, readSeconds,
   step(dt = 1 / 30, n = 1) { for (let i = 0; i < n; i++) advance(dt); world.renderer.getContext().finish(); }, smooth };
 demo.ready = boot().catch((err) => {
   $('loading').classList.remove('gone');
