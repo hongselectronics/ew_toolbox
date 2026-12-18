@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
-Open-source electronic warfare analysis tools in Python. There are six parts:
+Open-source electronic warfare analysis tools in Python. There are ten parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -37,6 +37,13 @@ Open-source electronic warfare analysis tools in Python. There are six parts:
    narrowband channel, demodulate FM and read its CTCSS tone.
 6. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
    and related formulas with CLI, GUI and plots.
+7. **Received power and terrain**: range from signal strength, alone or with
+   bearings, and line of sight over terrain with knife-edge loss.
+8. **Satellite links**: a link budget with ITU-R rain, a transponder under
+   uplink jamming, and the jammer located through two satellites.
+9. **Jamming policies**: an aircraft with a noise jammer against
+   search-and-track radars, with a policy learned by Q-learning.
+10. **Tacview output**: scenes written as ACMI recordings or streamed live.
 
 > Everything here is generic and educational: open-literature methods and
 > synthetic, textbook-style emitter parameters. Nothing represents a real system.
@@ -410,6 +417,81 @@ ew-toolbox geo-crlb                                    # cross-correlation TDOA 
 
 **Details:** [`docs/geolocation.md`](docs/geolocation.md).
 
+## Received power and terrain
+
+```bash
+ew-toolbox geo-power                 # range from received power: one site, then three
+ew-toolbox terrain-los               # line of sight over terrain, knife-edge loss, what a site can see
+```
+
+![One site with a bearing and a range band from power; three sites with and without power; Monte Carlo](docs/geoloc/power.png)
+
+A bearing says which way; received power says roughly how far. One power reading
+gives the range to 46 % (6 dB of shadowing, path-loss exponent 3), so one site
+with a bearing gets a fix that is long along the bearing. With three good
+bearings, power adds almost nothing.
+
+![What a site on high ground can see, and the profile along one blocked path with its Fresnel zone](docs/terrain/los.png)
+
+Terrain decides whether the signal arrives at all. The ray is drawn over a 4/3
+Earth, and the ridge that blocks it costs the knife-edge loss of ITU-R P.526.
+Heights come from SRTM `.hgt` tiles or from seeded synthetic hills.
+
+**Details:** [`docs/power_terrain.md`](docs/power_terrain.md).
+
+## Satellite links, jamming and finding the jammer
+
+```bash
+ew-toolbox satcom-link               # budget, rain (ITU-R P.618), a jammer on the uplink
+ew-toolbox satcom-locate             # the jammer's position from the TDOA and FDOA between two satellites
+```
+
+![Eb/N0 against jammer EIRP for barrage and spot noise; rain attenuation against percentage of the year](docs/satcom/link.png)
+
+A jammer on the uplink of a transparent transponder is relayed to the ground as
+noise, and it takes the carrier's share of the transponder's power. On this
+generic Ku-band link, spot noise at 55 dBW ends it; the carrier's own EIRP is
+59 dBW.
+
+![TDOA and FDOA lines crossing at the transmitter; the fix against its ellipse; what orbit errors do to it](docs/satcom/locate.png)
+
+The same transmitter reaches a neighbouring satellite through a sidelobe. The
+time and frequency differences between the two paths are two lines on the
+Earth that cross at it. Orbit errors matter more than measurement noise, and a
+reference transmitter at a known place takes most of them out.
+
+**Details:** [`docs/satcom.md`](docs/satcom.md).
+
+## Jamming policies, learned and fixed
+
+```bash
+ew-toolbox engage-demo               # train, compare, and fly the demo scenario
+```
+
+![The learned policy's flight with its timeline, the same flight under constant barrage, the policies compared, and the learning curve](docs/engage/engage.png)
+
+Noise keeps a radar from measuring range, and it tells the radar which way to
+look. In this model a policy learned by Q-learning from 300 flights costs 45 %
+of the best fixed policy, and its table reads as tactics: silent when no radar
+can see the aircraft, barrage against radars beyond burn-through, spot noise on
+the one that is close or tracking.
+
+**Details:** [`docs/engagement.md`](docs/engagement.md).
+
+## Tacview
+
+```bash
+ew-toolbox geo-fdoa --acmi tdoa_fdoa.acmi          # also: geo-tdoa, geo-aoa, scan-locate, hf-track, engage-demo
+ew-toolbox tacview-stream tdoa_fdoa.acmi           # live, to Tacview's Real-Time Telemetry
+```
+
+Scenes can be written as [Tacview](https://www.tacview.net) recordings (ACMI
+2.2) or streamed to it over TCP: aircraft and sites as objects, bearings and
+radar beams as beams, fixes with their ellipses, events on the timeline. Three
+samples are in [`docs/tacview/`](docs/tacview/).
+
+**Details:** [`docs/tacview.md`](docs/tacview.md).
+
 ## ESM chain: from interleaved pulses to positions
 
 ```bash
@@ -550,6 +632,7 @@ ew_toolbox/
   geoloc/
     geodesy.py      WGS-84: ECEF, LLA, local ENU frame
     observables.py  TDOA, TDOA+FDOA (moving platforms), AOA and scan-angle measurement models
+    rss.py          received power as range: log-distance path loss, power and power-difference measurements
     solver.py       surface Levenberg-Marquardt, error ellipses, Monte Carlo coverage, GDOP
     dsp.py          cross-correlation TDOA, Cramer-Rao bound, cross-ambiguity function
     crosscheck.py   optional comparison with the independent ewgeo library
@@ -568,6 +651,23 @@ ew_toolbox/
     scene.py        synthetic four-signal scene, raw IQ loaders
     timebase.py     double-double timestamps
     plots.py        search summary figure
+  terrain/
+    model.py        elevation grids, SRTM tiles, synthetic hills, profiles, line of sight, knife-edge loss, viewsheds
+    plots.py        path profile and viewshed figures
+  satcom/
+    geometry.py     geostationary satellites from the ground, and their daily drift
+    rain.py         rain attenuation: ITU-R P.838-3 and P.618-13
+    link.py         link equation, transparent transponder, uplink jammer
+    locate.py       a transmitter located from the TDOA and FDOA between two satellites
+    demos.py, plots.py   the worked scenes and their figures
+  engage/
+    model.py        radars, jammer, scoring, step-by-step engagement
+    agent.py        fixed policies, a rule of thumb, tabular Q-learning
+    demos.py, plots.py   the worked example and its figures
+  tacview/
+    acmi.py         ACMI 2.2 recordings: writer and reader
+    host.py         real-time telemetry host
+    scenes.py       recordings of the toolbox's scenes
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles, a generic day
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
@@ -589,6 +689,10 @@ docs/
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
   search.md, search/        search receiver guide and figure
+  power_terrain.md, terrain/   received power as range, terrain line of sight
+  satcom.md, satcom/        satellite link, jamming and jammer location
+  engagement.md, engage/    jamming policies
+  tacview.md, tacview/      Tacview output and three sample recordings
   streaming/, elint/        figures for the streaming and emitter-analysis sections
   benchmark/          benchmark CSVs and figures
 examples/
@@ -615,6 +719,25 @@ tests/
 - ITU-R Recommendation BS.705, *HF transmitting and receiving antennas characteristics and diagrams*.
 - G. J. Burke and A. J. Poggio, "Numerical Electromagnetics Code (NEC) - Method of Moments," Lawrence Livermore Laboratory, 1981.
 - J. D. Pelan, "Modular multi-signal tracking pulse descriptor word (PDW) generator with field programmable gate array (FPGA) implementation," M.S. thesis, Wright State University, 2016.
+- T. S. Rappaport, *Wireless Communications: Principles and Practice*, 2nd ed., Prentice Hall, 2002.
+- Recommendation ITU-R P.526, *Propagation by diffraction*; P.838-3, *Specific attenuation model for rain*; P.618-13, *Propagation data and prediction methods required for the design of Earth-space telecommunication systems*.
+- G. Maral and M. Bousquet, *Satellite Communications Systems*, 5th ed., Wiley, 2009.
+- A. A. M. Saleh, "Frequency-independent and frequency-dependent nonlinear models of TWT amplifiers," *IEEE Trans. Commun.*, 29(11), 1981.
+- D. P. Haworth, N. G. Smith, R. Bardelli and T. Clement, "Interference localization for EUTELSAT satellites: the first European transmitter location system," *Int. J. Satellite Communications*, 15(4), 1997.
+- D. O. North, "An analysis of the factors which determine signal/noise discrimination in pulsed-carrier systems," *Proc. IEEE*, 51(7), 1963.
+- W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
+- D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
+- R. S. Sutton and A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
+- Tacview technical documentation: "ACMI Telemetry File Format" and "Real-Time Telemetry Public Protocol", Raia Software.
+
+## Acknowledgements
+
+Some of the newer parts took their starting idea from other people's projects. No code was
+taken from them; each part is written from the open literature listed above.
+
+- [SignalStrike](https://github.com/Shuttdown700/SignalStrike): a range from a bearing and received power, and terrain along a bearing.
+- [SignalRange](https://github.com/thkruz/SignalRange): a satellite link's equipment chain, uplink interference through a transponder, and finding the interferer.
+- [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 
 ## License
 

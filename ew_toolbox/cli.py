@@ -52,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_iq_commands(sub)
     _add_hf_commands(sub)
     _add_geoloc_commands(sub)
+    _add_scene_commands(sub)
 
     sr = sub.add_parser("search-demo", help="Wideband search receiver: detect signals in wideband IQ, lease "
                                             "channels, FM-demodulate, find CTCSS tones")
@@ -109,6 +110,8 @@ def build_parser() -> argparse.ArgumentParser:
     sl.add_argument("--moving", action="store_true", help="Give the third radar a speed of 8 m/s")
     sl.add_argument("--out", default="scan_locate.png")
     sl.add_argument("--gif", default=None, help="Also write an animation of the method for the first radar")
+    sl.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi): the beams turn past the "
+                                                 "receivers")
     return parser
 
 
@@ -280,6 +283,7 @@ def _add_hf_commands(sub) -> None:
     tr.add_argument("--coast-km", type=float, default=None, help="Draw land out to this range and sea beyond "
                                                                  "(for orientation; clutter is not changed)")
     tr.add_argument("--out", default="hf_track.gif")
+    tr.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of the flight and the looks")
 
     dy = sub.add_parser("hf-day", help="Skywave radar coverage through a day: how the covered range and the "
                                        "frequency to use move from day to night (table + PNG, optional GIF)")
@@ -313,6 +317,7 @@ def _add_geoloc_commands(sub) -> None:
     gt.add_argument("--out", default="geo_tdoa.png")
     gt.add_argument("--gif", default=None, help="Also write an animation: a pulse reaches the receivers, each "
                                                 "time difference draws a hyperbola, and they cross at the fix")
+    gt.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of the scene")
 
     gf = sub.add_parser("geo-fdoa", help="TDOA+FDOA from two moving aircraft, snapshots, cross-ambiguity function")
     gf.add_argument("--emitter-km", type=_pair, default=(5.0, 20.0), help="Emitter east,north in km")
@@ -323,6 +328,8 @@ def _add_geoloc_commands(sub) -> None:
     gf.add_argument("--seed", type=int, default=3)
     gf.add_argument("--out", default="geo_fdoa.png")
     gf.add_argument("--caf-out", default="geo_caf.png")
+    gf.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi): the two aircraft fly and "
+                                                 "the fix tightens with every snapshot")
 
     ga = sub.add_parser("geo-aoa", help="AOA geolocation: lines of bearing from DF sites, Monte Carlo ellipse check")
     ga.add_argument("--emitter-km", type=_pair, default=(15.0, 12.0), help="Emitter east,north in km")
@@ -330,6 +337,20 @@ def _add_geoloc_commands(sub) -> None:
     ga.add_argument("--trials", type=int, default=400)
     ga.add_argument("--seed", type=int, default=3)
     ga.add_argument("--out", default="geo_aoa.png")
+    ga.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi), bearings drawn as beams")
+
+    gw = sub.add_parser("geo-power", help="Received power as range: one site with a bearing, then three sites "
+                                          "with and without bearings")
+    gw.add_argument("--emitter-km", type=_pair, default=(15.0, 12.0), help="Emitter east,north in km")
+    gw.add_argument("--sigma-db", type=float, default=6.0, help="Shadowing, dB (what the path-loss model leaves out)")
+    gw.add_argument("--exponent", type=float, default=3.0, help="Path-loss exponent: 2 in free space, 3 to 4 over ground")
+    gw.add_argument("--sigma-deg", type=float, default=2.0, help="Bearing error")
+    gw.add_argument("--eirp-w", type=float, default=5.0, help="The emitter's radiated power")
+    gw.add_argument("--eirp-bounds-w", type=_pair, default=(1.0, 20.0), help="Bounds assumed for it at one site: low,high")
+    gw.add_argument("--freq-mhz", type=float, default=150.0)
+    gw.add_argument("--trials", type=int, default=400)
+    gw.add_argument("--seed", type=int, default=1)
+    gw.add_argument("--out", default="geo_power.png")
 
     gc = sub.add_parser("geo-crlb", help="TDOA by cross-correlation vs SNR, against the Cramer-Rao bound")
     gc.add_argument("--trials", type=int, default=100)
@@ -338,6 +359,152 @@ def _add_geoloc_commands(sub) -> None:
 
     sub.add_parser("geo-crosscheck", help="Compare coordinates, TDOA/FDOA models and error ellipses with the "
                                           "independent ewgeo library (needs: pip install ewgeo, Python 3.12+)")
+
+
+def _add_scene_commands(sub) -> None:
+    tl = sub.add_parser("terrain-los", help="Line of sight over terrain: path profile, Fresnel clearance, knife-edge "
+                                            "loss, and a map of what the site can see")
+    tl.add_argument("--hgt", default=None, help="An SRTM .hgt tile (named like N35W107.hgt); omit for synthetic hills")
+    tl.add_argument("--seed", type=int, default=4, help="Seed of the synthetic hills")
+    tl.add_argument("--site", type=_pair, default=None, help="Site latitude,longitude (default: the highest ground "
+                                                             "near the middle of the terrain)")
+    tl.add_argument("--to", type=_pair, default=None, help="Other end latitude,longitude (default: a point that a "
+                                                           "ridge hides from the site)")
+    tl.add_argument("--h1-m", type=float, default=10.0, help="Site antenna height above ground")
+    tl.add_argument("--h2-m", type=float, default=2.0, help="Other antenna height above ground")
+    tl.add_argument("--freq-mhz", type=float, default=300.0)
+    tl.add_argument("--radius-km", type=float, default=40.0, help="Radius of the map of what the site can see")
+    tl.add_argument("--out", default="terrain_los.png")
+
+    sk = sub.add_parser("satcom-link", help="Satellite link through a transparent transponder: clear sky, rain "
+                                            "(ITU-R P.618), and a jammer on the uplink")
+    sk.add_argument("--dish-m", type=float, default=2.4)
+    sk.add_argument("--power-w", type=float, default=10.0)
+    sk.add_argument("--rate-mbps", type=float, default=2.0)
+    sk.add_argument("--noise-temp-k", type=float, default=150.0, help="Ground terminal's system noise temperature")
+    sk.add_argument("--need-db", type=float, default=4.5, help="Eb/N0 the modem needs")
+    sk.add_argument("--rain-mm-h", type=float, default=40.0, help="Rain rate exceeded for 0.01 %% of the year")
+    sk.add_argument("--availability", type=float, default=99.9, help="Percentage of the year the link must work in rain")
+    sk.add_argument("--jammer-dbw", type=float, default=70.0, help="Jammer EIRP for the table")
+    sk.add_argument("--out", default="satcom_link.png")
+
+    so = sub.add_parser("satcom-locate", help="Find an uplink transmitter from the TDOA and FDOA between two "
+                                              "satellites, and see what orbit errors do to the fix")
+    so.add_argument("--emitter-km", type=_pair, default=(120.0, 80.0), help="Transmitter east,north of the area's centre")
+    so.add_argument("--sigma-tdoa-us", type=float, default=0.5)
+    so.add_argument("--sigma-fdoa-mhz", type=float, default=10.0, help="FDOA error in millihertz")
+    so.add_argument("--hours", default="0", help="Comma-separated times of the measurements, hours")
+    so.add_argument("--trials", type=int, default=300)
+    so.add_argument("--seed", type=int, default=1)
+    so.add_argument("--out", default="satcom_locate.png")
+
+    en = sub.add_parser("engage-demo", help="An aircraft with a jammer against three search-and-track radars: "
+                                            "fixed jamming policies against one learned by Q-learning")
+    en.add_argument("--episodes", type=int, default=300, help="Training flights")
+    en.add_argument("--seed", type=int, default=1)
+    en.add_argument("--out", default="engage.png")
+    en.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of the learned policy's flight")
+
+    ts = sub.add_parser("tacview-stream", help="Play an .acmi recording to Tacview live (Tacview: Recording > "
+                                               "Real-Time Telemetry; needs Tacview Advanced or higher)")
+    ts.add_argument("file", help="An .acmi text recording, such as the ones --acmi writes")
+    ts.add_argument("--host", default="127.0.0.1", help="Address to listen on (0.0.0.0 for other computers; the "
+                                                        "host does not check a password)")
+    ts.add_argument("--port", type=int, default=42674)
+    ts.add_argument("--speed", type=float, default=1.0, help="Playback speed (10 = ten times faster than real time)")
+    ts.add_argument("--repeat", type=int, default=1, help="Serve this many connections, one after another")
+
+
+def _save_acmi(rec, path) -> None:
+    n = rec.save(path)
+    print(f"Saved {path} ({n} frames over {rec.duration_s:.0f} s). Open it in Tacview, or play it live: "
+          f"ew-toolbox tacview-stream {path}")
+
+
+def _run_scene_command(args) -> None:
+    if args.cmd == "tacview-stream":
+        from .tacview import serve
+
+        with open(args.file, encoding="utf-8-sig") as f:
+            text = f.read()
+        try:
+            sent = serve(text, args.host, args.port, args.speed, args.repeat)
+        except KeyboardInterrupt:
+            raise SystemExit("Stopped.") from None
+        print(f"Sent {sent} frames.")
+        return
+    if args.cmd == "terrain-los":
+        _run_terrain_los(args)
+        return
+    if args.cmd == "satcom-link":
+        from .satcom import demos
+
+        lines, figs, _ = demos.run_link(args.dish_m, args.power_w, args.rate_mbps, args.noise_temp_k, args.need_db,
+                                        r001_mm_h=args.rain_mm_h, availability_pct=args.availability,
+                                        jammer_dbw=args.jammer_dbw)
+        key = "link"
+    elif args.cmd == "satcom-locate":
+        from .satcom import demos
+
+        lines, figs, _ = demos.run_locate(args.emitter_km, args.sigma_tdoa_us, args.sigma_fdoa_mhz,
+                                          tuple(float(x) for x in args.hours.split(",")), args.trials, args.seed)
+        key = "locate"
+    else:
+        from .engage import demos
+
+        lines, figs, run = demos.run_engage(args.episodes, args.seed, log=lambda m: print(m, flush=True))
+        key = "engage"
+        if args.acmi:
+            from .tacview.scenes import record_engagement
+
+            print("\n".join(lines))
+            lines = []
+            _save_acmi(record_engagement(run["engagement"], run["flights"]["learned"]), args.acmi)
+    import matplotlib.pyplot as plt
+
+    if lines:
+        print("\n".join(lines))
+    figs[key].savefig(args.out, dpi=130, bbox_inches="tight")
+    plt.close(figs[key])
+    print(f"Saved {args.out}")
+
+
+def _run_terrain_los(args) -> None:
+    import matplotlib.pyplot as plt
+
+    from . import terrain as tr
+    from .satcom.link import fspl_db
+    from .terrain.plots import plot_profile, plot_viewshed
+
+    ter = tr.load_hgt(args.hgt) if args.hgt else tr.synthetic(seed=args.seed)
+    site = args.site or ter.summit()
+    vs = tr.viewshed(ter, site[0], site[1], args.h1_m, args.h2_m, args.freq_mhz, args.radius_km)
+    to = args.to
+    if to is None:                                  # a point 0.7 of the radius away that a ridge hides by 10 to 25 dB
+        j = int(0.7 * len(vs.r_km))
+        hidden = [k for k in range(len(vs.az_deg)) if not vs.visible[k, j] and 10.0 <= vs.loss_db[k, j] <= 25.0]
+        k = hidden[len(hidden) // 2] if hidden else 55
+        to = (float(vs.lat[k, j]), float(vs.lon[k, j]))
+    los = tr.line_of_sight(ter, site[0], site[1], args.h1_m, float(to[0]), float(to[1]), args.h2_m, args.freq_mhz)
+    d, brg = tr.distance_bearing(site[0], site[1], float(to[0]), float(to[1]))
+    free = float(fspl_db(d * 1e3, args.freq_mhz * 1e6))
+    print(f"Terrain: {ter.name}, heights {ter.z.min():.0f} to {ter.z.max():.0f} m")
+    print(f"path {d:.1f} km on a bearing of {brg:.0f} deg, antennas {args.h1_m:g} m and {args.h2_m:g} m above ground, "
+          f"{args.freq_mhz:g} MHz")
+    print(f"line of sight: {'yes' if los.visible else 'no'}; the ray passes {abs(los.clearance_m):.0f} m "
+          f"{'above' if los.clearance_m >= 0 else 'below'} the dominant ridge at {los.d_km[los.index]:.1f} km "
+          f"({los.fresnel_fraction:+.2f} of the first Fresnel zone's radius, {los.fresnel_m[los.index]:.0f} m)")
+    print(f"knife-edge loss {los.loss_db:.1f} dB (nu = {los.nu:.2f}) on top of {free:.1f} dB of free-space loss: "
+          f"{free + los.loss_db:.1f} dB")
+    print(f"over smooth ground these antennas would see each other out to {tr.radio_horizon_km(args.h1_m, args.h2_m):.1f} km")
+    print(f"from the site, {vs.visible_fraction * 100:.0f} % of the ground within {args.radius_km:g} km is in view")
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.6), facecolor="white", gridspec_kw=dict(width_ratios=[1, 1.25]))
+    plot_viewshed(ter, vs, ax=ax[0], path=(site, (float(to[0]), float(to[1]))))
+    plot_profile(los, ax=ax[1])
+    fig.tight_layout()
+    fig.savefig(args.out, dpi=130, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved {args.out}")
 
 
 def _add_iq_scenario_args(p) -> None:
@@ -592,6 +759,9 @@ def main() -> None:
     elif args.cmd.startswith("geo-"):
         _run_geoloc_command(args)
 
+    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream"):
+        _run_scene_command(args)
+
     elif args.cmd == "search-demo":
         from . import search as ws
         from .search.plots import plot_search
@@ -700,6 +870,10 @@ def main() -> None:
 
                 n = animate_scanloc(res, args.gif)
                 print(f"Saved {args.gif} ({n} frames)")
+            if args.acmi:
+                from .tacview.scenes import record_scan
+
+                _save_acmi(record_scan(sc, res.fixes), args.acmi)
 
 
 def _run_monobit_demo(args) -> None:
@@ -903,6 +1077,10 @@ def _run_hf_track(args, iono) -> None:
     else:
         n = animate_track(scan, track, args.out, label, seed=args.seed)
     print(f"Saved {args.out} ({n} frames)")
+    if args.acmi:
+        from .tacview.scenes import record_track
+
+        _save_acmi(record_track(track, site_lat=args.lat, alt_m=args.alt_km * 1e3), args.acmi)
 
 
 def _run_hf_day(args) -> None:
@@ -1130,6 +1308,7 @@ def _run_geoloc_command(args) -> None:
         if not all(c.ok for c in checks):
             raise SystemExit(1)
         return
+    acmi = None
     if args.cmd == "geo-tdoa":
         lines, figs, run = demos.run_tdoa(args.emitter_km, args.sigma_ns, args.trials, args.seed)
         outs = {"tdoa": args.out}
@@ -1138,22 +1317,47 @@ def _run_geoloc_command(args) -> None:
 
             n = animate_tdoa(run["scene"], run["z"], run["fix"], args.gif)
             lines.append(f"Saved {args.gif} ({n} frames)")
+        if args.acmi:
+            from .tacview.scenes import record_geolocation
+
+            acmi = record_geolocation(run["scene"], [(0.0, run["fix"], "")], "TDOA fix from four ground receivers")
     elif args.cmd == "geo-fdoa":
         snaps = tuple(int(x) for x in args.snapshots.split(","))
         lines, figs, _ = demos.run_fdoa(args.emitter_km, snaps, args.spacing_s, args.sigma_tdoa_ns,
                                         args.sigma_fdoa_hz, seed=args.seed)
         outs = {"fdoa": args.out, "caf": args.caf_out}
+        if args.acmi:
+            from .tacview.scenes import fdoa_progress, record_geolocation
+
+            full, fixes = fdoa_progress(args.emitter_km, max(snaps), args.spacing_s, args.sigma_tdoa_ns,
+                                        args.sigma_fdoa_hz, args.seed)
+            acmi = record_geolocation(full, fixes, "TDOA+FDOA fix from two aircraft")
     elif args.cmd == "geo-aoa":
-        lines, figs, _ = demos.run_aoa(args.emitter_km, args.sigma_deg, args.trials, args.seed)
+        lines, figs, run = demos.run_aoa(args.emitter_km, args.sigma_deg, args.trials, args.seed)
         outs = {"aoa": args.out}
+        if args.acmi:
+            from .tacview.scenes import record_geolocation
+
+            acmi = record_geolocation(run["scene"], [(0.0, run["fix"], "")], "Fix from three lines of bearing",
+                                      bearings_rad=run["z"])
+    elif args.cmd == "geo-power":
+        lines, figs, _ = demos.run_power(args.emitter_km, args.sigma_db, args.exponent, args.sigma_deg, args.eirp_w,
+                                         args.eirp_bounds_w, args.freq_mhz, args.trials, args.seed)
+        outs = {"power": args.out}
     else:
         lines, figs, _ = demos.run_crlb(args.trials, args.seed)
         outs = {"crlb": args.out}
     print("\n".join(lines))
+    import matplotlib.pyplot as plt
+
     for key, path in outs.items():
         if key in figs:
             figs[key].savefig(path, dpi=130, bbox_inches="tight")
             print(f"Saved {path}")
+    for fig in figs.values():
+        plt.close(fig)
+    if acmi is not None:
+        _save_acmi(acmi, args.acmi)
 
 
 def _iq_wave(args):

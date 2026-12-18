@@ -7,7 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from .geodesy import LocalFrame
-from .observables import AOA, TDOA, TDOAFDOA, LinearTrack
+from .observables import AOA, TDOA, TDOAFDOA, LinearTrack, Stacked
+from .rss import DRSS, RSS, watts_to_dbm
 
 DEFAULT_FRAME = (35.0, -106.5, 1600.0)
 
@@ -52,6 +53,27 @@ def aoa_scene(emitter_km=(15.0, 12.0), sigma_deg: float = 2.0,
     S = fr.ground(sk[:, 0], sk[:, 1], fr.h + mast_m)
     return Scene(fr, AOA(S, np.radians(sigma_deg)), fr.ground(*emitter_km), fr.h, sk,
                  f"{len(sk)} DF sites, {sigma_deg:g} deg bearing error")
+
+
+def power_scene(emitter_km=(15.0, 12.0), sigma_db: float = 6.0, exponent: float = 3.0, sigma_deg: float | None = 2.0,
+                f_hz: float = 150e6, eirp_w: float | None = None, sites_km=((0, 0), (25, 4), (8, 28)),
+                mast_m: float = 5.0) -> Scene:
+    """Sites that measure received power, and bearings too unless ``sigma_deg`` is None.
+
+    With ``eirp_w`` the transmitter's power is known and each site's power is a measurement
+    (:class:`~ew_toolbox.geoloc.rss.RSS`); without it only the differences between sites are used
+    (:class:`~ew_toolbox.geoloc.rss.DRSS`, which needs at least two sites).
+    """
+    fr = LocalFrame(*DEFAULT_FRAME)
+    sk = np.atleast_2d(np.asarray(sites_km, float))
+    S = fr.ground(sk[:, 0], sk[:, 1], fr.h + mast_m)
+    power = (RSS(S, f_hz, float(watts_to_dbm(eirp_w)), sigma_db, exponent) if eirp_w is not None
+             else DRSS(S, f_hz, sigma_db, exponent))
+    what = f"{sigma_db:g} dB shadowing, exponent {exponent:g}" + ("" if eirp_w is None else f", {eirp_w:g} W known")
+    if sigma_deg is None:
+        return Scene(fr, power, fr.ground(*emitter_km), fr.h, sk, f"{len(sk)} site(s), power only, {what}")
+    return Scene(fr, Stacked([AOA(S, np.radians(sigma_deg)), power]), fr.ground(*emitter_km), fr.h, sk,
+                 f"{len(sk)} site(s), {sigma_deg:g} deg bearings and power, {what}")
 
 
 def simulate_caf_recordings(scene: Scene, fs_hz: float = 200e3, duration_s: float = 0.5,

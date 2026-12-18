@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Tacview output** (`ew_toolbox/tacview/`). ACMI 2.2 recordings written with the standard
+  library, a reader for checking them, and a real-time telemetry host. `--acmi` on `geo-tdoa`,
+  `geo-fdoa`, `geo-aoa`, `scan-locate`, `hf-track` and `engage-demo`; `tacview-stream` plays a
+  recording to Tacview live.
+- **Received power as range** (`geoloc/rss.py`, `geo-power`). Log-distance path loss, power and
+  power-difference measurements for the existing solver, and the range band from one reading.
+- **Terrain** (`ew_toolbox/terrain/`, `terrain-los`). Elevation grids, SRTM `.hgt` tiles,
+  synthetic hills, path profiles, line of sight over a 4/3 Earth, the knife-edge loss of
+  ITU-R P.526, and viewsheds.
+- **Satellite links** (`ew_toolbox/satcom/`, `satcom-link`, `satcom-locate`). Geostationary
+  geometry, the link equation, rain by ITU-R P.838-3 and P.618-13 (checked against the ITU's
+  validation examples), a transparent transponder with a jammer on its uplink, and a transmitter
+  located from the TDOA and FDOA between two satellites, with orbit errors and a reference
+  transmitter.
+- **Jamming policies** (`ew_toolbox/engage/`, `engage-demo`). An aircraft with a noise jammer
+  against search-and-track radars, fixed policies, and one learned by tabular Q-learning.
+
 ## 0.3.0 (2026-12-17)
 
 The first tagged release. Version 0.2.0 was the pulse deinterleaving testbed

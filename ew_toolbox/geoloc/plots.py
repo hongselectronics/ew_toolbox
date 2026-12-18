@@ -268,6 +268,62 @@ def plot_aoa(scene: Scene, z, fix: Fix, length_km: float = 40.0, ax=None):
     return ax
 
 
+def plot_range_band(site_en_km, bearing_rad: float, sigma_rad: float, band_km, emitter_en_km, ax=None,
+                    wide_band_km=None, title: str | None = None):
+    """One site: its bearing with a +/-2 sigma wedge, and the stretch of it that the received power allows.
+
+    ``band_km`` is (nearest, most likely, farthest) for the bounds on the transmitter's power;
+    ``wide_band_km`` the same with shadowing allowed for, drawn lighter.
+    """
+    from matplotlib.patches import Wedge
+
+    ax = ax or plt.subplots(figsize=(6.5, 6))[1]
+    se, sn = site_en_km
+    centre = 90.0 - np.degrees(bearing_rad)
+    half = 2 * np.degrees(sigma_rad)
+    for band, alpha, lab in ((wide_band_km, 0.18, "with 2 sigma of shadowing"), (band_km, 0.5, "power bounds alone")):
+        if band is not None:
+            ax.add_patch(Wedge((se, sn), band[2], centre - half, centre + half, width=band[2] - band[0], color=COLS[0],
+                               alpha=alpha, lw=0, label=f"{lab}: {band[0]:.0f} to {band[2]:.0f} km"))
+    reach = (wide_band_km or band_km)[2] * 1.08
+    for off, ls, lw in ((0, "-", 1.4), (-2 * sigma_rad, ":", 0.8), (2 * sigma_rad, ":", 0.8)):
+        a = bearing_rad + off
+        ax.plot([se, se + reach * np.sin(a)], [sn, sn + reach * np.cos(a)], c=COLS[0], ls=ls, lw=lw,
+                label="bearing (dotted \u00b12\u03c3)" if off == 0 else None)
+    ax.plot(se + band_km[1] * np.sin(bearing_rad), sn + band_km[1] * np.cos(bearing_rad), **FIXM,
+            label=f"most likely range, {band_km[1]:.0f} km")
+    ax.plot(se, sn, **SENS, label="site")
+    ax.plot(*emitter_en_km, **TRUTH, label="emitter (truth)")
+    pts = np.array([[se, sn], [se + reach * np.sin(bearing_rad), sn + reach * np.cos(bearing_rad)]])
+    lo, hi = pts.min() - 0.1 * reach, pts.max() + 0.1 * reach
+    ax.set(xlim=(lo, hi), ylim=(lo, hi), xlabel="east (km)", ylabel="north (km)")
+    ax.set_title(title or "One site: a bearing, and a range band from received power", fontsize=10, loc="left")
+    ax.legend(fontsize=7.5, loc="lower right")
+    _style(ax)
+    return ax
+
+
+def plot_fix_compare(truth_ecef, entries, ax=None, title: str = "95 % ellipses about the truth"):
+    """Several fixes of one emitter, each as its 95 % ellipse, in km east and north of the truth.
+
+    ``entries`` is a list of (label, Fix).
+    """
+    ax = ax or plt.subplots(figsize=(6, 6))[1]
+    for k, (label, fix) in enumerate(entries):
+        off = -fix.offset_en(truth_ecef) / 1e3
+        el = np.asarray(fix.ellipse()) / 1e3
+        maj, mnr, _ = fix.summary()
+        ax.plot(off[0] + el[0], off[1] + el[1], color=COLS[k % 5], lw=1.8,
+                label=f"{label}: {2 * maj / 1e3:.1f} x {2 * mnr / 1e3:.1f} km")
+        ax.plot(*off, marker="x", ms=7, mew=1.6, color=COLS[k % 5], ls="none")
+    ax.plot(0, 0, **TRUTH, label="emitter (truth)")
+    ax.set(xlabel="east of the emitter (km)", ylabel="north of the emitter (km)")
+    ax.set_title(title, fontsize=10, loc="left")
+    ax.legend(fontsize=7.5, loc="upper right")
+    _style(ax)
+    return ax
+
+
 def plot_tdoa_crlb(res: dict, ax=None):
     """RMS TDOA error of cross-correlation vs SNR, against the Cramer-Rao bound."""
     ax = ax or plt.subplots(figsize=(7, 4.5))[1]
