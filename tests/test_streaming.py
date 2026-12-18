@@ -168,3 +168,27 @@ def test_estimate_pri():
     pri, spread = estimate_pri(np.cumsum(1e-3 * (1 + rng.uniform(-0.1, 0.1, 2000))))
     assert pri == pytest.approx(1e-3, rel=0.01) and spread == pytest.approx(0.09, abs=0.02)
     assert np.isnan(estimate_pri(toa[:5])[0])
+
+
+def test_animation_shows_what_the_deinterleaver_holds(scene, tmp_path):
+    from PIL import Image
+
+    from ew_toolbox.deinterleave.plots import animate_stream
+
+    sc, pdws = scene
+    out = tmp_path / "stream.gif"
+    frames = animate_stream(pdws, out, frame_s=0.25, emitter_names=[e.name for e in sc.emitters], fps=4, dpi=50)
+    assert frames == 8 + 6                                          # 2 s in quarter-second steps, then a hold
+    with Image.open(out) as im:
+        assert im.size[0] == 500 and abs(im.size[1] - 230) <= 1      # Matplotlib versions round 4.6 in x 50 dpi either way
+        first = np.asarray(im.convert("RGB")).astype(int)
+        im.seek(im.n_frames - 1)
+        last = np.asarray(im.convert("RGB")).astype(int)
+    assert (np.abs(last - first).max(axis=2) > 40).mean() > 0.01     # the picture fills in
+    # without bearings or truth it still draws, by frequency alone
+    bare = sm_pdws_without_aoa(pdws)
+    assert animate_stream(bare, tmp_path / "bare.gif", frame_s=0.5, fps=2, dpi=40) == 4 + 3
+
+
+def sm_pdws_without_aoa(pdws):
+    return PDWs(pdws.toa, pdws.freq, pdws.pw, pdws.amp)

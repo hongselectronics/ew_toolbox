@@ -153,6 +153,97 @@ def plot_stream(pdws: PDWs, result, title: str = "Streaming deinterleaver", name
     return fig
 
 
+def animate_stream(pdws: PDWs, out_path, config=None, frame_s: float = 0.025, emitter_names=None,
+                   fps: int = 10, dpi: int = 80) -> int:
+    """Animated GIF of the streaming deinterleaver at work: pulses arrive in time order and are fed to
+    :class:`ew_toolbox.deinterleave.streaming.StreamingDeinterleaver` one by one, and every ``frame_s`` seconds of
+    the recording the picture shows what it holds at that moment. Pulses are grey until their cluster is declared
+    and then take its colour; clusters that merge take one colour. With truth labels in ``pdws`` and
+    ``emitter_names`` (one per true emitter), each cluster is tagged with the emitter most of its pulses come
+    from. Returns the number of frames written.
+    """
+    from ..gif import animate_figure
+    from .streaming import StreamConfig, StreamingDeinterleaver
+
+    cfg = config or StreamConfig()
+    if not pdws.has_aoa and cfg.aoa_mode != "none":
+        cfg = StreamConfig(**{**cfg.__dict__, "aoa_mode": "none"})
+    order = np.argsort(pdws.toa, kind="stable")
+    toa, freq, pw, aoa = (np.asarray(a)[order] for a in (pdws.toa, pdws.freq, pdws.pw, pdws.aoa))
+    t0, t1 = float(toa[0]), float(toa[-1])
+    edges = np.arange(t0 + frame_s, t1 + frame_s, frame_s)
+    sd = StreamingDeinterleaver(cfg)
+    snaps, fed = [], 0
+    for edge in edges:                               # what the deinterleaver holds at the end of each frame
+        while fed < toa.size and toa[fed] <= edge:
+            sd.push(float(toa[fed]), float(freq[fed]), float(pw[fed]), float(aoa[fed]))
+            fed += 1
+        snaps.append((fed, {c.id: (np.asarray(c.idx, dtype=int), c.declared_at) for c in sd.clusters()}))
+    ids = sorted({cid for _, held in snaps for cid in held})
+    colour = {cid: _CLUSTER_COLORS[k % len(_CLUSTER_COLORS)] for k, cid in enumerate(ids)}
+
+    fig, ax = plt.subplots(1, 2, figsize=(10.0, 4.6), facecolor="white",
+                           gridspec_kw=dict(left=0.07, right=0.985, top=0.8, bottom=0.12, wspace=0.2))
+    grey = [a.plot([], [], ".", color="0.78", ms=1.5)[0] for a in ax]
+    dots = {cid: [ax[0].plot([], [], ".", color=colour[cid], ms=2.2)[0],
+                  ax[1].plot([], [], ".", color=colour[cid], ms=2.2)[0]] for cid in ids}
+    flags = {cid: ax[0].plot([], [], marker="v", color=colour[cid], mec="k", mew=0.6, ms=7, ls="none")[0]
+             for cid in ids}
+    ink = "#191919"
+    tags = {cid: ax[1].text(0, 0, "", fontsize=7.5, color=ink, ha="left", va="center") for cid in ids}
+    now = ax[0].axvline(t0, color=ink, lw=0.9)
+    truth = np.asarray(pdws.label)[order] if emitter_names is not None and (pdws.label >= 0).any() else None
+
+    def tag(cid: int, idx: np.ndarray) -> str:
+        if truth is None:
+            return f"#{cid}"
+        values, counts = np.unique(truth[idx], return_counts=True)
+        k = int(values[np.argmax(counts)])
+        return emitter_names[k] if 0 <= k < len(emitter_names) else "false alarms"
+
+    ax[0].set(xlabel="time (s)", ylabel="bearing (deg)", xlim=(t0, t1), ylim=(0, 360))
+    ax[0].set_title("Bearing against time (▼ = emitter declared)", fontsize=9.5, loc="left", color=ink)
+    ax[1].set(xlabel="bearing (deg)", ylabel="frequency (GHz)", xlim=(0, 360),
+              ylim=(freq.min() / 1e9 - 0.05 * np.ptp(freq) / 1e9, freq.max() / 1e9 + 0.05 * np.ptp(freq) / 1e9))
+    ax[1].set_title("Frequency against bearing", fontsize=9.5, loc="left", color=ink)
+    for a in ax:
+        a.grid(alpha=0.3)
+        a.tick_params(labelsize=8)
+    fig.text(0.012, 0.955, "Streaming deinterleaver: pulses sorted into emitters as they arrive", fontsize=11,
+             color=ink, weight="bold", va="center")
+    status = fig.text(0.012, 0.895, "", fontsize=9.5, color=ink, va="center")
+    hold = int(round(1.5 * fps))
+
+    def update(i: int) -> None:
+        k = min(i, len(snaps) - 1)
+        fed, held = snaps[k]
+        taken = np.zeros(fed, dtype=bool)
+        for cid in ids:
+            idx, declared = held.get(cid, (np.zeros(0, dtype=int), None))
+            taken[idx] = True
+            dots[cid][0].set_data(toa[idx], aoa[idx])
+            dots[cid][1].set_data(aoa[idx], freq[idx] / 1e9)
+            if idx.size:
+                flags[cid].set_data([declared], [aoa[idx[0]]])
+                last = idx[-min(idx.size, 20):]
+                tags[cid].set_position((float(np.degrees(np.angle(np.exp(1j * np.radians(aoa[last])).mean())) % 360) + 6,
+                                        float(np.median(freq[idx])) / 1e9))
+                tags[cid].set_text(tag(cid, idx))
+            else:
+                flags[cid].set_data([], [])
+                tags[cid].set_text("")
+        loose = np.nonzero(~taken)[0]
+        grey[0].set_data(toa[loose], aoa[loose])
+        grey[1].set_data(aoa[loose], freq[loose] / 1e9)
+        now.set_xdata([edges[k], edges[k]])
+        status.set_text(f"{edges[k] - t0:.2f} s: {fed:,} pulses in, {len(held)} emitter{'s' if len(held) != 1 else ''} "
+                        f"declared, {loose.size:,} pulses not assigned to one")
+
+    frames = animate_figure(fig, update, len(snaps) + hold, out_path, fps, dpi)
+    plt.close(fig)
+    return frames
+
+
 def plot_bearing_trackers(toa, aoa_meas, aoa_true, burst_s: float = 0.03, every_s: float = 0.5, config=None):
     """One moving emitter, three bearing estimators: every pulse (left) and short bursts (right)."""
     from .streaming import track_bearing, wrap_deg

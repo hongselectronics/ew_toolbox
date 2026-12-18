@@ -8,7 +8,8 @@ numbers you can plot and test:
   sigma0 = -17 dB near grazing for vertical polarization (Barrick, 1972,
   confirmed against NRL measurements at 10 MHz). Barrick also shows that
   the propagation loss over the imperfect sea separates out as the Norton
-  attenuation factor, once each way: received clutter ~ F^4 * sigma0 * A.
+  attenuation factor F of the field, once each way: received clutter power
+  ~ F^4 * sigma0 * A, which is 2 * (20 log10 F) in dB.
 * **Bragg Doppler.** f_B = sqrt(g f / (pi c)); Barrick's measured examples
   (Crombie et al.) are +/-0.174 Hz at 2.90 MHz and +/-0.296 Hz at 8.37 MHz.
 * **Ship cross section.** Skolnik's empirical HF rule,
@@ -28,17 +29,26 @@ numbers you can plot and test:
   interference. Targets beyond the Doppler extent set by the sweep
   repetition alias back into it (Khan & Power, 1995).
 
-Limits: the Norton factor here is the flat-earth form from ``surface.py``,
-so Earth-curvature loss beyond ~100 km is only partly absorbed by the
-calibration; the second-order continuum is a shaped approximation, not
-Barrick's second-order integral; noise is a single external-noise level that
-does not change with frequency or time of day.
+* **Path loss.** The surface-wave attenuation over the sea is the residue
+  series for a smooth spherical Earth of 4/3 radius (``surface.py``), applied
+  once each way.
+
+Limits: the sea is smooth, so the extra path loss of a rough sea is left out
+(Barrick, 1971; it grows with frequency, range and sea state, and at 10 MHz
+is put at more than 17 dB two-way at 370 km in sea state 4 and above by
+Fabrizio, 2013, sec. 5.2.3); the path is all sea; the second-order continuum
+is a shaped approximation, not Barrick's second-order integral; the external
+noise follows frequency and local time for one site and season only.
 
 References
 ----------
 Barrick, D. E., "First-order theory and analysis of MF/HF/VHF scatter from
 the sea," IEEE Trans. Antennas Propag., AP-20(1), 2-10, 1972.
 doi:10.1109/TAP.1972.1140123
+
+Barrick, D. E., "Theory of HF and VHF propagation across the rough sea, 2,
+Application to HF and VHF propagation above the sea," Radio Science, 6(5),
+527-533, 1971.
 
 Barrick, D. E., "Remote sensing of sea state by radar," Ocean 72, IEEE Int.
 Conf. on Engineering in the Ocean Environment, 1972.
@@ -73,10 +83,15 @@ REF_F_MHZ, REF_HOUR = 3.6, 12.0   # calibration detection: assumed daytime, 3.6 
 # radar equation pieces
 # ---------------------------------------------------------------------------
 
-def norton_factor_db(range_km, f_mhz: float, eps_r: float = SEA["eps_r"], sigma: float = SEA["sigma"]):
-    """One-way Norton attenuation factor (field, dB) relative to a perfectly conducting plane (<= 0)."""
+def norton_factor_db(range_km, f_mhz: float, eps_r: float = SEA["eps_r"], sigma: float = SEA["sigma"],
+                     curved: bool = True):
+    """One-way surface-wave attenuation, 20 log10 |W| (dB, <= 0), relative to a perfectly conducting plane.
+
+    Over the spherical Earth by default (``surface.ground_wave_attenuation``); ``curved=False`` gives
+    Norton's plane-Earth fit. The echo power of a radar carries it twice, once each way.
+    """
     r = np.maximum(np.asarray(range_km, dtype=float), 1e-3)
-    return ground_wave_field_dbuv(r, f_mhz, eps_r, sigma) - (109.5 - 20.0 * np.log10(r))
+    return ground_wave_field_dbuv(r, f_mhz, eps_r, sigma, curved=curved) - (109.5 - 20.0 * np.log10(r))
 
 
 def aircraft_rcs_m2(f_mhz: float, wingspan_m: float = 35.0, median: bool = True) -> float:
@@ -109,13 +124,14 @@ def _geom_db(f_mhz, rcs_m2, range_km, cit_s, eps_r, sigma):
     lam = C / (f_mhz * 1e6)
     r_m = np.asarray(range_km, dtype=float) * 1e3
     return (10 * np.log10(lam ** 2 * np.asarray(rcs_m2, dtype=float) * cit_s / r_m ** 4)
-            + 4.0 * norton_factor_db(range_km, f_mhz, eps_r, sigma))
+            + 2.0 * norton_factor_db(range_km, f_mhz, eps_r, sigma))
 
 
 def calibrate_system_db(snr_db: float = 28.0, f_mhz: float = 3.6,
                         rcs_m2: float | None = None, range_km: float = 150 * NMI_KM, cit_s: float = 164.0,
                         eps_r: float = SEA["eps_r"], sigma: float = SEA["sigma"]) -> float:
-    """System constant K (dB) such that SNR = K + 10log(lambda^2 sigma T / R^4) + 4 F_dB.
+    """System constant K (dB) such that SNR = K + 10log(lambda^2 sigma T / R^4) + 2 F_dB,
+    where F_dB = 20 log10 |W| is the one-way surface-wave attenuation (``norton_factor_db``).
 
     K lumps P_avg G_t G_r / ((4 pi)^3 k T0 F_a) and losses. The defaults are the
     Ponsford/Sevgi/Chan (2001) 4,200 grt vessel at 150 nmi, 28 dB SNR.
@@ -397,7 +413,7 @@ def plot_swr_environment(radar: HFSWR | None = None, iono=None, targets: list[SW
     fig.suptitle(f"HF surface-wave radar signal environment, {radar.f_mhz:g} MHz "
                  f"({radar.range_cell_km:.0f} km cells, {radar.beamwidth_deg:g}° beam)",
                  x=0.05, ha="left", fontsize=13, color=INK, weight="bold")
-    fig.text(0.05, 0.875, "Sea clutter from Barrick's σ0 = −17 dB with two-way Norton loss; system constant "
+    fig.text(0.05, 0.875, "Sea clutter from Barrick's σ0 = −17 dB with the two-way loss over a spherical sea; system constant "
              "calibrated to an operational HFSWR detection (4,200 grt at 150 nmi, 28 dB SNR).\n"
              "Also simulated: second-order sea echo, the radar's own echo from the ionosphere overhead, "
              "meteor trails, co-channel interference, Doppler aliasing and range-cell migration.",
@@ -422,7 +438,7 @@ def plot_swr_frequency_tradeoff(freqs_mhz=(3.5, 4.5, 6.0, 8.0, 12.0), displaceme
         rad = HFSWR(f_mhz=f)
         axes[0].plot(r, rad.target_snr_db(ship_rcs_m2(f, displacement_kt), r), color=c, lw=1.6, label=f"{f:g} MHz")
     axes[0].axhline(13, color=INK2, lw=0.6, ls="--")
-    axes[0].text(r[-1], 14, "13 dB detection threshold", ha="right", va="bottom", fontsize=7.5, color=INK2)
+    axes[0].text(r[0], 14, "13 dB detection threshold", ha="left", va="bottom", fontsize=7.5, color=INK2)
     axes[0].set_ylim(-30, 100)
     axes[0].set_xlabel("range (km)")
     axes[0].set_ylabel("ship SNR, 164 s CIT (dB)")

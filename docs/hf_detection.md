@@ -12,8 +12,9 @@ ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect_day.png --gif 
 ew-toolbox hf-detect --foF2 5 --hmF2 350 --ymF2 110 --foE 0.6 --hour 0 --out hf_detect_night.png
 ```
 
-`--gif` adds an animation to either command, and `hf-track` follows an
-aircraft through the coverage (see [Following an aircraft](#following-an-aircraft)).
+`--gif` adds an animation to either command, `hf-track` follows an aircraft
+through the coverage (see [Following an aircraft](#following-an-aircraft)),
+and `hf-day` runs the scan through a day (see [Through a day](#through-a-day)).
 
 ![Signal-to-noise ratio against range as the radar steps up in frequency](hf/skywave_sweep.gif)
 
@@ -341,6 +342,71 @@ skip zone:
   range is the most a frequency management system could do for one target. A
   real radar lights range bands a few hundred kilometres deep and the aircraft
   crosses them.
+
+## Through a day
+
+`hf-day` repeats the scan at each local time of a day, with the ionosphere,
+the absorption and the external noise of that time, and lets the radar pick
+the best frequency for each range. The ionosphere is `ionosphere.diurnal`, a
+teaching model and not a forecast:
+
+- **E layer.** It follows the sun as a Chapman layer does: foE = 0.9 [(180 +
+  1.44 R) cos χ]^0.25 MHz for sunspot number R and solar zenith angle χ, and
+  0.5 MHz at night.
+- **F2 layer.** The electron density is that of a layer produced in
+  proportion to cos χ and lost at a fixed rate, dN/dt = q − N/τ with τ = 4 h.
+  It peaks a couple of hours after noon, decays through the night and is
+  lowest just before sunrise. foF2², which is proportional to N, runs between
+  the two values given: here 5 MHz and 9 MHz.
+- **Height.** The F2 peak is at 300 km while the sun is up and 350 km at
+  night.
+
+```
+$ ew-toolbox hf-day --out hf_day.png --gif hf_day.gif
+15 m wingspan aircraft; lpda-array on wet ground, 200 kW; latitude 40, day 172, sunspot number 100
+foF2 from 5 MHz before sunrise to 9 MHz after noon; the E layer follows the sun
+ hour  sun deg  foF2   foE  Fa 10 MHz     covered km  MHz 1000 km  MHz 2000 km  MHz 3000 km
+  0.0      -27   5.7   0.5       44.5       875-5875          8.2         12.6         15.8
+  2.0      -21   5.3   0.5       43.2       950-4550          7.6         11.8         14.6
+  4.0       -5   5.1   0.5       41.4       825-4675          7.2         11.2         14.0
+  6.0       15   5.2   2.7       39.6       650-4050          8.0         12.6         15.6
+  8.0       37   6.3   3.4       36.3       825-3525          9.6         15.0         18.6
+ 10.0       60   7.5   3.7       33.7       650-3775         11.4         18.0         22.4
+ 12.0       73   8.4   3.8       34.1       650-3875         12.8         20.4         25.4
+ 14.0       60   8.9   3.7       34.5       575-3375         13.6         21.8         27.0
+ 16.0       37   8.9   3.4       36.2       525-3475         13.6         21.6         27.0
+ 18.0       15   8.3   2.7       39.5       525-6000         12.8         20.4         25.2
+ 20.0       -5   7.3   0.5       42.3       625-6000         10.4         16.2         20.2
+ 22.0      -21   6.4   0.5       44.2       775-5975          9.0         14.0         17.4
+widest at 18.5 h (5450 km covered), narrowest at 08.0 h (2525 km); frequencies in use 6.2 to 28.0 MHz
+```
+
+![Three panels over one day: the critical frequencies of the E and F2 layers, the signal-to-noise ratio at the best frequency against range, and the frequency that gives it](hf/skywave_day.png)
+
+![The same day played hour by hour: signal-to-noise ratio and frequency to use against range at the time shown, beside the two maps of the whole day](hf/skywave_day.gif)
+
+- **The frequency follows the ionosphere.** For 2000 km the radar uses
+  11 MHz at 04:00 and 22 MHz at 14:00, with foF2 at 5.1 and 8.9 MHz. A radar
+  that cannot retune over at least that much loses the range for part of the
+  day.
+- **By day one hop sets the limit.** From 08:00 to 16:00 coverage ends
+  between 3350 and 3875 km. Two-hop paths cross the absorbing D region four
+  times each way and stay under 5 dB at noon.
+- **At dusk and in the evening the reach is longer.** With the sun down the
+  absorption nearly vanishes while the F2 layer is still dense, so two-hop
+  paths come in: from 18:00 to 23:30 coverage runs to within 100 km of the
+  6000 km edge of the range bins. As the layer thins after midnight it pulls
+  back, to 4600 km by 01:00. External noise is 8 to 11 dB higher than at noon
+  (at 10 MHz), which costs the near edge: coverage starts at 525 km at 16:00
+  and 950 km at 02:00.
+- **The morning is the narrowest.** At 08:00 the sun is already 37 degrees up
+  and absorbing, while foF2 has only recovered to 6.3 MHz.
+
+The scan here uses a 0.2 MHz step, which leaves a ripple of about 2 dB rms on
+the two-hop part of the curves, because each frequency peaks just past its
+own skip distance. A finer `--fstep` smooths it and takes longer in
+proportion. The command runs the hours on several threads (`--workers`) and
+takes a few minutes.
 
 ## Example: stacking a curtain
 

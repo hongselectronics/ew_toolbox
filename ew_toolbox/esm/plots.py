@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from ..geoloc.geodesy import C
+from ..geoloc.plots import zero_contour as _zero_contour
 from .chain import ChainResult, ellipse_vs_dwell, ellipse_vs_pulses, toa_differences
 
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
@@ -347,29 +348,15 @@ def plot_scanloc(res, emitter: int | None = None):
     return fig
 
 
-def _zero_contour(ax, x, y, z) -> list[np.ndarray]:
-    """Vertices of the z = 0 contour as a list of polylines (works across Matplotlib versions)."""
-    cs = ax.contour(x, y, z, levels=[0.0])
-    if hasattr(cs, "collections"):                              # Matplotlib < 3.10
-        paths = [p for c in cs.collections for p in c.get_paths()]
-        for c in cs.collections:
-            c.remove()
-    else:
-        paths = list(cs.get_paths())
-        cs.remove()
-    return [v for p in paths for v in p.to_polygons(closed_only=False) if len(v) > 1]
-
-
 def animate_scanloc(res, out_path, emitter: int | None = None, fps: int = 12, dpi: int = 80) -> int:
     """Animated GIF of scan-timing geolocation for one emitter: the beam sweeps past two receivers, the time
     between the two passages becomes an angle, the angle becomes an arc on the map, the pulses' time difference
     adds a hyperbola, and the two cross at the fix. ``res`` is a :class:`ew_toolbox.esm.scanloc.ScanResult`.
     Returns the number of frames written.
     """
-    from matplotlib.animation import FuncAnimation, PillowWriter
-
     from ..geoloc.observables import TDOA, ScanAngle
     from ..geoloc.solver import wrap_angle
+    from ..gif import animate_figure
 
     sc = res.scene
     fixes = sorted(res.fixes, key=lambda f: f.truth)
@@ -472,7 +459,7 @@ def animate_scanloc(res, out_path, emitter: int | None = None, fps: int = 12, dp
         caption.set_text(text)
         return [beam]
 
-    FuncAnimation(fig, update, frames=total, blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    animate_figure(fig, update, total, out_path, fps, dpi)
     plt.close(fig)
     return total
 

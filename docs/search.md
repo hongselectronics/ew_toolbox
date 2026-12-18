@@ -14,10 +14,13 @@ per lease      channelize, FM-demodulate, look for a tone    -> what it was
 
 ![Search receiver](search/search.png)
 
+![The six seconds replayed: the spectrum fills in, a box opens on each signal as it is picked up, and the spectrum of the moment is drawn with its noise floor and threshold](search/search.gif)
+
 ## Quick start
 
 ```bash
 ew-toolbox search-demo                                  # built-in scene, prints the table below
+ew-toolbox search-demo --gif search.gif                 # ... and the animation above
 ew-toolbox search-demo --channels 4                     # a bigger channel pool: nothing is denied
 ew-toolbox search-demo --write-iq scene.cf32            # also save the scene as raw IQ
 ew-toolbox search-demo --in scene.cf32 --fs 1e6 --lockout=-222:-218

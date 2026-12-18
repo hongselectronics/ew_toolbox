@@ -63,6 +63,13 @@ There are four receivers about 20 km apart, with GPS-disciplined clocks and a
 TOA error of σ = 30 ns (9 m) each. All TDOAs are taken against receiver 0,
 so they share its error and are correlated: C = σ²(I + 11ᵀ).
 
+![One pulse spreads from the emitter and reaches the four receivers at different times; each time difference draws a hyperbola, and the three cross at the fix](geoloc/tdoa.gif)
+
+The animation (`ew-toolbox geo-tdoa --gif tdoa.gif`) shows the idea: the same
+pulse reaches rx1 8.1 µs before rx0 and rx3 27.7 µs after it, each difference
+puts the emitter on a hyperbola, and the hyperbolas cross at the fix, here
+15 m from the true position.
+
 ![TDOA](geoloc/tdoa.png)
 
 - **Left:** the isochrons cross at the emitter.

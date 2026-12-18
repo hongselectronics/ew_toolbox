@@ -255,7 +255,7 @@ afterwards  -> check each cluster for a second emitter (by PRI, or Gaussian mixt
 ```
 
 ```bash
-ew-toolbox stream-deinterleave --compare --plot stream.png --trackers-plot trackers.png
+ew-toolbox stream-deinterleave --compare --plot stream.png --trackers-plot trackers.png --gif stream.gif
 ew-toolbox stream-deinterleave --in pdws.csv --split pri     # your own PDWs; an aoa_deg column is optional
 ```
 
@@ -324,6 +324,14 @@ second (`demo_scenario`):
 | E5, E6 | close in everything: 3° and 8 MHz apart |
 
 ![Streaming result](streaming/stream.png)
+
+![The same scene replayed: pulses arrive in time order, stay grey until their cluster is declared and then take its colour](streaming/stream.gif)
+
+The animation (`--gif stream.gif`) replays the scene through the streaming
+stage alone and shows what the deinterleaver holds every 25 ms. Each emitter
+is declared within 30 ms of its first pulse, E3 is followed through north, E4
+appears at 0.8 s and ages off after 1.4 s, and E5 and E6 share one cluster:
+it is the PRI check afterwards that splits them.
 
 | Method | ARI | Clusters | ARI after GMM/BIC | ARI after PRI split |
 |---|---|---|---|---|

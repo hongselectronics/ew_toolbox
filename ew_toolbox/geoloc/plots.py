@@ -51,6 +51,112 @@ def plot_tdoa(scene: Scene, z, fix: Fix, extent_km=(-30, 40), ax=None):
     return ax
 
 
+def zero_contour(ax, x, y, z) -> list[np.ndarray]:
+    """Vertices of the z = 0 contour as a list of polylines (works across Matplotlib versions)."""
+    cs = ax.contour(x, y, z, levels=[0.0])
+    if hasattr(cs, "collections"):                              # Matplotlib < 3.10
+        paths = [p for c in cs.collections for p in c.get_paths()]
+        for c in cs.collections:
+            c.remove()
+    else:
+        paths = list(cs.get_paths())
+        cs.remove()
+    return [v for p in paths for v in p.to_polygons(closed_only=False) if len(v) > 1]
+
+
+def animate_tdoa(scene: Scene, z, fix: Fix, out_path, margin_km: float = 12.0, fps: int = 12, dpi: int = 80) -> int:
+    """Animated GIF of a TDOA fix: one pulse spreads from the emitter and reaches each receiver at a different
+    time; each time difference against receiver 0 puts the emitter on a hyperbola; the hyperbolas cross at the
+    fix. ``z`` are the measured time differences and ``fix`` the solver's result, as from
+    :func:`ew_toolbox.geoloc.demos.run_tdoa`. Returns the number of frames written.
+    """
+    from ..gif import animate_figure
+    from .geodesy import C
+
+    rx = np.asarray(scene.sensors_en_km, dtype=float)
+    te, tn = scene.frame.en_km(scene.x_true)
+    fe, fn = scene.frame.en_km(fix.ecef)
+    arrive = np.linalg.norm(scene.problem.S - scene.x_true, axis=1) / C          # the pulse's true travel times
+    order = np.argsort(arrive)
+    pts = np.vstack([rx, [[te, tn]]])
+    centre = 0.5 * (pts.max(0) + pts.min(0))
+    half = 0.5 * np.ptp(pts, axis=0).max() + margin_km
+    ge, gn = np.linspace(centre[0] - half, centre[0] + half, 351), np.linspace(centre[1] - half, centre[1] + half, 351)
+    grid = scene.frame.ground(*np.meshgrid(ge, gn), scene.h_m)
+    model = scene.problem.model(grid)
+    n_pairs = model.shape[-1]
+
+    fig, ax = plt.subplots(figsize=(6.6, 6.4), facecolor="white")
+    curves = [[ax.plot(v[:, 0], v[:, 1], color=COLS[i % 5], lw=1.6, alpha=0.0)[0]
+               for v in zero_contour(ax, ge, gn, model[..., i] - z[i])] for i in range(n_pairs)]
+    ax.plot(rx[:, 0], rx[:, 1], "s", color=INK, ms=7, zorder=5)
+    for k, (e, n) in enumerate(rx):
+        ax.text(e, n - 0.06 * half, f"rx{k}", ha="center", va="top", fontsize=8, color=INK)
+    ax.plot([te], [tn], "o", color=TRUTH["color"], ms=6, zorder=5)
+    ax.text(te + 0.04 * half, tn + 0.05 * half, "emitter\n(position unknown)", ha="left", va="bottom", fontsize=8,
+            color=TRUTH["color"])
+    turn = np.linspace(0.0, 2 * np.pi, 181)
+    front, = ax.plot([], [], color=TRUTH["color"], lw=1.6, alpha=0.75)
+    flash = [ax.plot([e], [n], "o", ms=22, mfc="none", mec=TRUTH["color"], mew=2.0, alpha=0.0)[0] for e, n in rx]
+    clock = [ax.text(e + 0.06 * half, n + 0.02 * half, "", ha="left", va="bottom", fontsize=8, color=INK2)
+             for e, n in rx]
+    mark, = ax.plot([fe], [fn], "x", color=INK, ms=11, mew=2.2, alpha=0.0, zorder=6)
+    caption = ax.text(0.02, 0.98, "", transform=ax.transAxes, ha="left", va="top", fontsize=9.5, color=INK,
+                      bbox=dict(facecolor="white", edgecolor="none", alpha=0.9, pad=3.0))
+    ax.set_xlim(ge[0], ge[-1])
+    ax.set_ylim(gn[0], gn[-1])
+    ax.set_xlabel("east (km)")
+    ax.set_ylabel("north (km)")
+    ax.set_title(f"Locating an emitter from when one pulse reaches {len(rx)} receivers", fontsize=9.5, loc="left",
+                 color=INK)
+    _style(ax)
+    fig.tight_layout()
+
+    n_sweep, n_fade, n_hold = 48, 12, 30
+    sweep_t = np.linspace(0.0, 1.12 * arrive.max(), n_sweep)
+    total = n_sweep + n_pairs * n_fade + n_fade + n_hold
+    major, minor, _ = fix.summary(0.95)
+    error = float(np.hypot(*fix.offset_en(scene.x_true)))
+
+    def update(i: int) -> None:
+        t = sweep_t[min(i, n_sweep - 1)]
+        radius = C * t / 1e3
+        front.set_data(te + radius * np.sin(turn), tn + radius * np.cos(turn))
+        front.set_alpha(0.75 if i < n_sweep else 0.0)
+        heard = 0
+        for k in range(len(rx)):
+            since = t - arrive[k]
+            flash[k].set_alpha(float(np.clip(1.0 - since / (0.12 * arrive.max()), 0.0, 1.0))
+                               if since >= 0 and i < n_sweep else 0.0)
+            if since >= 0:
+                heard += 1
+                late = 1e6 * (arrive[k] - arrive[0])
+                clock[k].set_text("0 (reference)" if k == 0 else f"{late:+.1f} us")
+            else:
+                clock[k].set_text("")
+        text = ("One pulse leaves the emitter" if heard == 0 else
+                f"rx{order[0]} hears it first; the others follow\nmicroseconds later (shown against rx0)")
+        j = i - n_sweep
+        for p, lines in enumerate(curves):
+            shown = float(np.clip((j - p * n_fade + 1) / n_fade, 0.0, 1.0)) if j >= 0 else 0.0
+            for line in lines:
+                line.set_alpha(shown)
+            if j >= p * n_fade:
+                dt = 1e6 * z[p]
+                text = (f"rx{p + 1} heard it {abs(dt):.1f} us {'after' if dt > 0 else 'before'} rx0: the emitter is on\n"
+                        f"the hyperbola where the two ranges differ by {abs(dt) * 1e-6 * C / 1e3:.2f} km")
+        j -= n_pairs * n_fade
+        mark.set_alpha(float(np.clip((j + 1) / n_fade, 0.0, 1.0)) if j >= 0 else 0.0)
+        if j >= 0:
+            text = (f"Fix where they cross: {error:.0f} m from the true position\n"
+                    f"(95 % ellipse semi-axes {major:.0f} and {minor:.0f} m)")
+        caption.set_text(text)
+
+    animate_figure(fig, update, total, out_path, fps, dpi)
+    plt.close(fig)
+    return total
+
+
 def plot_fix_zoom(scene: Scene, fix: Fix, errs=None, coverage=None, ax=None, title="Fix, truth and 95% ellipse"):
     """Zoom on one fix: its 95 % ellipse, the truth, and optionally a Monte Carlo cloud of (truth − fix)."""
     ax = ax or plt.subplots(figsize=(6, 6))[1]

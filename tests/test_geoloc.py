@@ -124,3 +124,24 @@ def test_cross_ambiguity_recovers_tdoa_and_fdoa():
     th, nh = caf_peak(L, D, P, fs)
     assert abs(th - tau) < 0.2 / fs
     assert abs(nh - nu) < 0.05
+
+
+def test_tdoa_animation(tmp_path):
+    from PIL import Image
+
+    from ew_toolbox.geoloc import demos
+    from ew_toolbox.geoloc.plots import animate_tdoa
+
+    _, _, run = demos.run_tdoa(trials=0, plots=False)
+    out = tmp_path / "tdoa.gif"
+    frames = animate_tdoa(run["scene"], run["z"], run["fix"], out, dpi=40)
+    assert frames == 48 + 3 * 12 + 12 + 30                          # the pulse, three hyperbolas, the fix, a hold
+    with Image.open(out) as im:
+        assert abs(im.size[0] - 264) <= 1 and abs(im.size[1] - 256) <= 1
+        assert 40 < im.n_frames <= frames                           # identical frames of the hold are merged
+        im.seek(im.n_frames - 1)
+        last = np.asarray(im.convert("RGB")).astype(int)
+    # the three hyperbolas are drawn in three colours by the end
+    for colour in ((31, 119, 180), (214, 39, 40), (44, 160, 44)):
+        assert (np.abs(last - np.array(colour)).max(axis=2) < 60).sum() > 30
+

@@ -70,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--write-iq", help="Also save the built-in scene as a cf32 file (to replay with --in)")
     sr.add_argument("--seed", type=int, default=7)
     sr.add_argument("--out", default="search.png")
+    sr.add_argument("--gif", default=None, help="Also write an animation of the signals being found as they come up")
 
     ss = sub.add_parser("search-sensitivity", help="Measure the search receiver's detection probability and "
                                                    "false-alarm rate (several minutes)")
@@ -221,7 +222,9 @@ def _add_hf_commands(sub) -> None:
 
     gw = sub.add_parser("hf-groundwave", help="Surface-wave field vs distance, sea vs land (table + PNG)")
     gw.add_argument("--freqs", default="3,5,13,25", help="MHz, comma separated")
-    gw.add_argument("--distances-km", default="10,50,100,200")
+    gw.add_argument("--distances-km", default="10,50,100,200,400")
+    gw.add_argument("--flat-earth", action="store_true", help="Plane-Earth Norton fit, as before the spherical "
+                                                             "Earth was added (good to about 80/f^(1/3) km)")
     gw.add_argument("--out", default="hf_groundwave.png")
 
     sw = sub.add_parser("hf-swr", help="HF surface-wave radar: calibrated sea clutter, range-Doppler environment, "
@@ -278,6 +281,20 @@ def _add_hf_commands(sub) -> None:
                                                                  "(for orientation; clutter is not changed)")
     tr.add_argument("--out", default="hf_track.gif")
 
+    dy = sub.add_parser("hf-day", help="Skywave radar coverage through a day: how the covered range and the "
+                                       "frequency to use move from day to night (table + PNG, optional GIF)")
+    _add_skywave_args(dy)
+    dy.set_defaults(foF2=9.0, fstep=0.2, fmin=5.0)
+    dy.add_argument("--foF2-night", type=float, default=5.0, help="Lowest foF2 of the day, before sunrise, MHz "
+                                                                  "(--foF2 is the highest, after noon)")
+    dy.add_argument("--hmF2-night", type=float, default=350.0, help="F2 peak height at night, km (--hmF2 by day)")
+    dy.add_argument("--ymF2-night", type=float, default=110.0, help="F2 semi-thickness at night, km (--ymF2 by day)")
+    dy.add_argument("--loss-hours", type=float, default=4.0, help="Time constant of the F2 layer's decay")
+    dy.add_argument("--hour-step", type=float, default=0.5, help="Step in local time, h")
+    dy.add_argument("--workers", type=int, default=0, help="Threads for the scan (0: one per core, up to 8)")
+    dy.add_argument("--out", default="hf_day.png")
+    dy.add_argument("--gif", default=None, help="Also write an animation of the day")
+
 
 def _pair(txt):
     v = [float(x) for x in txt.split(",")]
@@ -294,6 +311,8 @@ def _add_geoloc_commands(sub) -> None:
     gt.add_argument("--trials", type=int, default=400, help="Monte Carlo trials (0 to skip)")
     gt.add_argument("--seed", type=int, default=3)
     gt.add_argument("--out", default="geo_tdoa.png")
+    gt.add_argument("--gif", default=None, help="Also write an animation: a pulse reaches the receivers, each "
+                                                "time difference draws a hyperbola, and they cross at the fix")
 
     gf = sub.add_parser("geo-fdoa", help="TDOA+FDOA from two moving aircraft, snapshots, cross-ambiguity function")
     gf.add_argument("--emitter-km", type=_pair, default=(5.0, 20.0), help="Emitter east,north in km")
@@ -430,6 +449,7 @@ def _add_deinterleave_commands(sub) -> None:
     st.add_argument("--out", help="Write the PDWs with predicted labels to this CSV")
     st.add_argument("--plot", help="Write the bearing/frequency plot coloured by intercept")
     st.add_argument("--trackers-plot", help="Built-in scene only: write the bearing-tracker comparison figure")
+    st.add_argument("--gif", help="Write an animation of the pulses being sorted as they arrive")
 
     er = sub.add_parser("elint-report", help="Emitter report: PRI type, scan and parameters per emitter "
                                              "(demo scene unless --in is given)")
@@ -498,6 +518,7 @@ def main() -> None:
 
     elif args.cmd == "plot-rgpo":
         import numpy as np
+
         from .plots import plot_range_gate_pull_off
 
         t = np.linspace(0, args.duration_s, 400)
@@ -609,6 +630,11 @@ def main() -> None:
                   "receiver's own DC spike; add --lockout=-2:2 to ignore it.")
         plot_search(res, truth, lockouts, threshold_db=args.threshold_db).savefig(args.out, dpi=130)
         print(f"Saved {args.out}")
+        if args.gif:
+            from .search.plots import animate_search
+
+            n = animate_search(res, args.gif, truth, args.threshold_db, frame_s=span / 80.0)
+            print(f"Saved {args.gif} ({n} frames)")
 
     elif args.cmd == "search-sensitivity":
         from . import search as ws
@@ -879,6 +905,46 @@ def _run_hf_track(args, iono) -> None:
     print(f"Saved {args.out} ({n} frames)")
 
 
+def _run_hf_day(args) -> None:
+    import os
+
+    import numpy as np
+
+    from .hf.antennas import kit
+    from .hf.hfswr import aircraft_rcs_m2
+    from .hf.skywave import SkywaveRadar, animate_day, day_lines, plot_day, scan_day
+
+    if args.profile:
+        raise SystemExit("hf-day builds its own ionosphere for each hour, so --profile cannot be used with it")
+    if args.rcs_m2 is not None:
+        rcs, what = args.rcs_m2, f"{args.rcs_m2:g} m^2 target"
+    else:
+        def rcs(f):
+            return aircraft_rcs_m2(f, args.wingspan_m)
+        what = f"{args.wingspan_m:g} m wingspan aircraft"
+    radar = SkywaveRadar(kit(args.tx, args.design_mhz), kit(args.rx, args.design_mhz), args.tx_ground, args.rx_ground,
+                         p_avg_w=args.power_kw * 1e3, cit_s=args.cit_s, bandwidth_hz=args.bandwidth_khz * 1e3,
+                         loss_db=args.loss_db)
+    freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
+    hours = np.arange(0.0, 24.0 - 1e-9, args.hour_step)
+    workers = args.workers if args.workers > 0 else min(8, os.cpu_count() or 1)
+    label = f"{args.tx} by the sea" if args.tx_ground == "sea" else f"{args.tx} on {args.tx_ground} ground"
+    print(f"{what}; {label}, {args.power_kw:g} kW; latitude {args.lat:g}, day {args.day}, sunspot number {args.ssn:g}")
+    print(f"foF2 from {args.foF2_night:g} MHz before sunrise to {args.foF2:g} MHz after noon; the E layer follows the sun")
+    print(f"Scanning {freqs.size} frequencies at {hours.size} times of day on {workers} thread"
+          f"{'s' if workers > 1 else ''} (a few minutes at the default steps)...", flush=True)
+    day = scan_day(radar, rcs, freqs, hours, args.lat, args.day, args.ssn, args.noise_env, args.need_db,
+                   workers=workers, foF2_day=args.foF2, foF2_night=args.foF2_night, hmF2_day=args.hmF2,
+                   hmF2_night=args.hmF2_night, ymF2_day=args.ymF2, ymF2_night=args.ymF2_night,
+                   loss_hours=args.loss_hours)
+    print("\n".join(day_lines(day)))
+    plot_day(day, label).savefig(args.out, dpi=130)
+    print(f"Saved {args.out}")
+    if args.gif:
+        n = animate_day(day, args.gif, label)
+        print(f"Saved {args.gif} ({n} frames)")
+
+
 def _ionosphere_from_args(args):
     from .hf.ionosphere import Ionosphere, ProfileTable
 
@@ -914,12 +980,24 @@ def _run_hf_command(args) -> None:
 
         freqs = [float(x) for x in args.freqs.split(",")]
         d = np.array([float(x) for x in args.distances_km.split(",")])
-        print("Field strength, dBuV/m, 1 kW short monopole, flat-earth Norton (good to ~50-100 km):")
+        curved = not args.flat_earth
+        print("Field strength, dBuV/m, 1 kW short monopole, "
+              + ("spherical Earth of 4/3 radius (residue series):" if curved
+                 else "plane Earth, Norton's fit (good to about 80/f^(1/3) km):"))
         print(f"{'MHz':>5} {'ground':>11} " + " ".join(f"{x:>8.0f}km" for x in d))
         for f in freqs:
             for name, g in (("sea", SEA), ("wet ground", WET_GROUND), ("dry ground", DRY_GROUND)):
-                print(f"{f:5g} {name:>11} " + " ".join(f"{v:10.1f}" for v in ground_wave_field_dbuv(d, f, **g)))
-        P.plot_ground_wave(freqs).savefig(args.out, dpi=140)
+                print(f"{f:5g} {name:>11} "
+                      + " ".join(f"{v:10.1f}" for v in ground_wave_field_dbuv(d, f, **g, curved=curved)))
+        if curved:
+            from .hf.surface import ground_wave_attenuation, sommerfeld_attenuation
+
+            print("Loss added by the Earth's curvature over the sea, dB one way (spherical against plane Earth):")
+            for f in freqs:
+                extra = 20 * np.log10(np.abs(sommerfeld_attenuation(d, f, **SEA))
+                                      / np.abs(ground_wave_attenuation(d, f, **SEA)))
+                print(f"{f:5g} {'sea':>11} " + " ".join(f"{v:10.1f}" for v in extra))
+        P.plot_ground_wave(freqs, curved=curved).savefig(args.out, dpi=140)
         print(f"Saved {args.out}")
         return
 
@@ -928,6 +1006,9 @@ def _run_hf_command(args) -> None:
 
     if args.cmd == "hf-antenna":
         _run_hf_antenna(args)
+        return
+    if args.cmd == "hf-day":
+        _run_hf_day(args)
         return
     iono = _ionosphere_from_args(args)
     if args.cmd == "hf-detect":
@@ -1050,8 +1131,13 @@ def _run_geoloc_command(args) -> None:
             raise SystemExit(1)
         return
     if args.cmd == "geo-tdoa":
-        lines, figs, _ = demos.run_tdoa(args.emitter_km, args.sigma_ns, args.trials, args.seed)
+        lines, figs, run = demos.run_tdoa(args.emitter_km, args.sigma_ns, args.trials, args.seed)
         outs = {"tdoa": args.out}
+        if args.gif:
+            from .geoloc.plots import animate_tdoa
+
+            n = animate_tdoa(run["scene"], run["z"], run["fix"], args.gif)
+            lines.append(f"Saved {args.gif} ({n} frames)")
     elif args.cmd == "geo-fdoa":
         snaps = tuple(int(x) for x in args.snapshots.split(","))
         lines, figs, _ = demos.run_fdoa(args.emitter_km, snaps, args.spacing_s, args.sigma_tdoa_ns,
@@ -1299,6 +1385,11 @@ def _run_deinterleave_command(args) -> None:
             fig, _ = plot_bearing_trackers(*sm.moving_emitter_track(seed=args.seed))
             fig.savefig(args.trackers_plot, dpi=130)
             print(f"Saved {args.trackers_plot}")
+        if args.gif:
+            from .deinterleave.plots import animate_stream
+
+            n = animate_stream(pdws, args.gif, cfg, emitter_names=[e.name for e in sc.emitters] if sc else None)
+            print(f"Saved {args.gif} ({n} frames)")
 
     elif args.cmd == "elint-report":
         from .deinterleave import analysis as an
