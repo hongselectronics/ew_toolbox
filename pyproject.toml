@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ew-toolbox"
-version = "0.2.0"
+version = "0.3.0"
 description = "Electronic warfare calculators and an open radar pulse deinterleaving benchmark"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -14,7 +14,7 @@ authors = [{ name = "Jeremy Hong" }]
 keywords = ["electronic warfare", "ELINT", "ESM", "radar", "deinterleaving", "PRI", "signal processing"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "ruff>=0.6"]
 video = ["imageio-ffmpeg>=0.4"]
 crosscheck = ["ewgeo>=1.2; python_version >= '3.12'"]
 
@@ -26,3 +26,10 @@ include = ["ew_toolbox*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 125
+
+[tool.ruff.lint]
+# Syntax errors, unused or undefined names, and import order. Line length is not enforced.
+select = ["E9", "F", "I"]

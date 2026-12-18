@@ -11,10 +11,10 @@ from ew_toolbox.hf import (
     muf_vs_range,
     oblique_ionogram,
     skip_distances,
+    target_hits,
     trace_fan,
     vertical_ionogram,
 )
-from ew_toolbox.hf import target_hits
 from ew_toolbox.hf.surface import DRY_GROUND, SEA, current_from_shift, norton_attenuation
 
 IONO = Ionosphere.simple()

@@ -100,6 +100,95 @@ def plot_search(res: SearchResult, truth=None, lockouts=None, slice_s: float | N
     return fig
 
 
+def animate_search(res: SearchResult, out_path, truth=None, threshold_db: float = 6.0, frame_s: float = 0.075,
+                   fps: int = 10, dpi: int = 80) -> int:
+    """Animated GIF of the search receiver working through a recording: the averaged spectrum fills in from left
+    to right, a box opens on each signal when the tracker picks it up and closes when it drops, and under it the
+    spectrum of the moment is drawn with the noise floor estimated from it and the detection threshold.
+    Boxes are coloured as in :func:`plot_search`. Returns the number of frames written.
+    """
+    from ..gif import animate_figure
+
+    d = res.detection
+    nfr, nb = d.p_db.shape
+    step, tstep = max(1, nb // 1024), max(1, nfr // 1500)
+    img = d.p_db[: nfr // tstep * tstep: tstep, : nb // step * step]
+    img = img.reshape(img.shape[0], -1, step).max(2).T
+    f_khz = d.freqs[: nb // step * step].reshape(-1, step).mean(1) / 1e3
+    t0, t1 = float(d.times[0]), float(d.times[-1])
+    lo, hi = float(np.percentile(img, 5)), float(np.percentile(img, 99.9))
+
+    fig = plt.figure(figsize=(10.0, 6.6), facecolor="white")
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.35, 1], left=0.075, right=0.985, top=0.825, bottom=0.085, hspace=0.3)
+    top, low = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
+    top.imshow(img, aspect="auto", origin="lower", cmap="viridis", interpolation="nearest",
+               extent=[t0, t1, d.freqs[0] / 1e3, d.freqs[-1] / 1e3], vmin=lo, vmax=hi)
+    veil = Rectangle((t0, d.freqs[0] / 1e3), t1 - t0, (d.freqs[-1] - d.freqs[0]) / 1e3, color="white", lw=0, zorder=2)
+    top.add_patch(veil)
+    cursor = top.axvline(t0, color=INK, lw=0.9, zorder=3)
+    kept = {id(e) for e in res.events}
+    boxes = []
+    for e in d.events:
+        col = "#9e9e9e" if id(e) not in kept else ("#ff9f1c" if e.priority == 0 else "#ff3b30")
+        pad = max(e.bw, 6e3)
+        box = Rectangle((e.t1, (e.fc - pad / 2) / 1e3), 0.0, pad / 1e3, fill=False, lw=1.6, ec=col, zorder=4,
+                        visible=False)
+        top.add_patch(box)
+        boxes.append((e, box))
+    names = [(s, top.text(max(s.t1, t0) + 0.02, s.fc_hz / 1e3 + 18, s.name, color="#7fd3ff", fontsize=9, weight="bold",
+                          zorder=4, visible=False)) for s in truth or []]
+    for col, lab in (("#ff3b30", "detected"), ("#ff9f1c", "detected, deprioritized"), ("#9e9e9e", "discarded by lockout")):
+        top.plot([], [], color=col, lw=1.6, label=lab)
+    top.legend(fontsize=7.5, loc="upper left", ncol=3, framealpha=0.85)
+    top.set(xlabel="time (s)", ylabel="offset (kHz)", xlim=(t0, t1))
+    top.set_title(f"Averaged spectrum over time (RBW {d.rbw_hz:.0f} Hz)", fontsize=9.5, loc="left", color=INK)
+    top.tick_params(labelsize=8)
+
+    def thin(row):                                   # the peak of each group of bins, so carriers stay visible
+        return row[: nb // step * step].reshape(-1, step).max(1)
+
+    psd, = low.plot(f_khz, thin(d.p_db[0]), color="#1f77b4", lw=0.6, label="averaged spectrum now")
+    floor, = low.plot(f_khz, thin(d.floor_db[0]), color=INK, lw=1.4, label="noise floor estimated from it")
+    limit, = low.plot(f_khz, thin(d.floor_db[0]) + threshold_db, color="#d62728", lw=1.2, ls="--",
+                      label=f"threshold (+{threshold_db:g} dB)")
+    low.set(xlabel="offset (kHz)", ylabel="PSD (dB)", xlim=(f_khz[0], f_khz[-1]), ylim=(lo - 6, hi + 8))
+    low.legend(fontsize=7.5, loc="upper left", ncol=3)
+    low.grid(alpha=0.3)
+    low.tick_params(labelsize=8)
+    fig.text(0.012, 0.955, "Wideband search receiver: finding signals as they come up", fontsize=11, color=INK,
+             weight="bold", va="center")
+    status = fig.text(0.012, 0.905, "", fontsize=9.5, color=INK, va="center")
+    start = float(d.times[min(int(np.ceil(5 / 0.2)), nfr - 1)])          # the average needs a moment to settle
+    marks = np.arange(t0 + frame_s, t1 + frame_s / 2, frame_s)
+    hold = int(round(1.5 * fps))
+
+    def update(i: int) -> None:
+        now = float(marks[min(i, marks.size - 1)])
+        k = min(int(np.searchsorted(d.times, now)), nfr - 1)
+        veil.set_x(now)
+        veil.set_width(max(t1 - now, 0.0))
+        cursor.set_xdata([now, now])
+        up = done = 0
+        for e, box in boxes:
+            box.set_width(float(np.clip(now - e.t1, 0.0, e.t2 - e.t1)))
+            box.set_visible(now > e.t1)
+            up += e.t1 <= now < e.t2
+            done += now >= e.t2
+        for s, label in names:
+            label.set_visible(now >= s.t1)
+        psd.set_ydata(thin(d.p_db[k]))
+        floor.set_ydata(thin(d.floor_db[k]))
+        limit.set_ydata(thin(d.floor_db[k]) + threshold_db)
+        if now < start:
+            status.set_text(f"{now:.2f} s: the running average is settling")
+        else:
+            status.set_text(f"{now:.2f} s: {up} signal{'s' if up != 1 else ''} up, {done} already gone")
+
+    frames = animate_figure(fig, update, marks.size + hold, out_path, fps, dpi)
+    plt.close(fig)
+    return frames
+
+
 def plot_sensitivity(snr_db, curves: dict, thresholds_db, measured_pfa, alpha: float = 0.2, bins_tested: int = 0):
     """Detection probability against carrier level, and false alarms against threshold (measured and gamma law)."""
     from .spectrum import pfa_ema, pfa_gamma

@@ -60,20 +60,12 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .antennas import C_M_PER_US, Antenna, Ground, as_ground, azimuth_beamwidth_deg
-from .ionosphere import EARTH_RADIUS_KM, Ionosphere
+from .ionosphere import EARTH_RADIUS_KM, Ionosphere, diurnal, solar_zenith_deg
 from .noise import external_noise_fa_db
 
 KT0_DBW_HZ = -203.977                              # 10 log10(k * 290 K)
 DEFAULT_FAN = np.arange(0.25, 50.0, 0.05)          # elevation angles of the ray fan, degrees
 DEFAULT_EDGES_KM = np.arange(400.0, 6025.0, 25.0)  # ground-range bins
-
-
-def solar_zenith_deg(lat_deg: float, day_of_year: int, hour: float) -> float:
-    """Sun's zenith angle at local solar time ``hour``."""
-    dec = np.radians(23.44) * np.sin(2 * np.pi * (284 + day_of_year) / 365.0)
-    lat = np.radians(lat_deg)
-    c = np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(2 * np.pi * (hour - 12.0) / 24.0)
-    return float(np.degrees(np.arccos(np.clip(c, -1.0, 1.0))))
 
 
 def absorption_index(chi_deg: float, ssn: float) -> float:
@@ -696,9 +688,9 @@ def animate_detection(cases, scans, out_path, need_db: float = 15.0, main: int =
     ``cases`` and ``scans`` are the input and output of :func:`compare`.
     """
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
     from matplotlib.patches import Rectangle
 
+    from ..gif import animate_figure
     from .plots import DENSITY_CMAP, INK, INK2, SERIES, _style
     freqs = scans[0].freqs_mhz
     rng = scans[0].range_km
@@ -747,7 +739,7 @@ def animate_detection(cases, scans, out_path, need_db: float = 15.0, main: int =
         title.set_text(f"{freqs[k]:.1f} MHz: skip zone to {edge:,.0f} km")
         return lines
 
-    FuncAnimation(fig, update, frames=len(ks), blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    animate_figure(fig, update, len(ks), out_path, fps, dpi)
     plt.close(fig)
     return len(ks)
 
@@ -759,8 +751,8 @@ def animate_patterns(antennas: dict, f_mhz: float, out_path, steps: int = 14, ho
     horizontally polarized ones hardly change. ``antennas`` maps a label to an antenna. Returns the frame count.
     """
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
 
+    from ..gif import animate_figure
     from .antennas import GROUNDS
     from .plots import INK, INK2, SERIES, _style
     anchors = [GROUNDS["dry"], GROUNDS["wet"], GROUNDS["sea"]]
@@ -805,7 +797,7 @@ def animate_patterns(antennas: dict, f_mhz: float, out_path, steps: int = 14, ho
         ground.set_text(f"{g.name}\npermittivity {g.eps_r:.0f}, conductivity {g.sigma:.2g} S/m")
         return lines
 
-    FuncAnimation(fig, update, frames=len(seq), blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    animate_figure(fig, update, len(seq), out_path, fps, dpi)
     plt.close(fig)
     return len(seq)
 
@@ -913,9 +905,9 @@ def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int 
     25 km by ``speed_cell_ms``. Range and Doppler ambiguities and window sidelobes are not drawn.
     """
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
     from matplotlib.patches import Rectangle
 
+    from ..gif import animate_figure
     from .plots import DENSITY_CMAP, INK, INK2, SERIES, _style
     need = track.need_db
     rng_km = scan.range_km
@@ -1006,7 +998,7 @@ def animate_track(scan: Scan, track: Track, out_path, label: str = "", fps: int 
         ring.set_data([d] if track.detected[i] else [], [track.closing_ms[i]] if track.detected[i] else [])
         return [curve]
 
-    FuncAnimation(fig, update, frames=track.time_s.size, blit=False).save(out_path, writer=PillowWriter(fps=fps), dpi=dpi)
+    animate_figure(fig, update, track.time_s.size, out_path, fps, dpi)
     plt.close(fig)
     return int(track.time_s.size)
 
@@ -1055,41 +1047,6 @@ def rays_to(iono, f_mhz: float, range_km: float, alt_km: float = 10.0, max_hops:
     return np.array([]), 0
 
 
-def _save_gif(render, frames: int, out_path, fps: int) -> None:
-    """Write ``render(i)`` (an RGB uint8 picture) for each frame as a GIF with one palette for the whole film,
-    storing after the first frame only the pixels that change. About a third smaller than a palette per frame
-    when most of the picture stands still."""
-    from PIL import Image
-
-    sample = np.concatenate([render(int(k)) for k in np.unique(np.linspace(0, frames - 1, 6).round())], axis=1)
-    cut = Image.fromarray(sample).quantize(255, method=2, dither=0).getpalette()            # octree, no dither
-    pal = np.array((list(cut) + [0] * 765)[:765], dtype=np.int32).reshape(255, 3)
-    key = (sample[..., 0].astype(np.uint32) << 16) | (sample[..., 1].astype(np.uint32) << 8) | sample[..., 2]
-    values, counts = np.unique(key, return_counts=True)
-    free = np.ones(255, dtype=bool)
-    for v in values[np.argsort(counts)[::-1][:32]]:                 # the commonest colours (white, ink) stay exact
-        colour = np.array([(v >> 16) & 255, (v >> 8) & 255, v & 255], dtype=np.int32)
-        j = int(np.argmin(np.where(free, ((pal - colour) ** 2).sum(axis=1), np.iinfo(np.int32).max)))
-        pal[j], free[j] = colour, False
-    table = pal.astype(np.uint8).tobytes() + pal[254].astype(np.uint8).tobytes()    # entry 255 marks "unchanged"
-    nearest = np.full(1 << 24, 255, dtype=np.uint8)                   # palette entry of each colour met so far
-    shots, last = [], None
-    for i in range(frames):
-        rgb = render(i)
-        key = (rgb[..., 0].astype(np.uint32) << 16) | (rgb[..., 1].astype(np.uint32) << 8) | rgb[..., 2]
-        fresh = np.unique(key[nearest[key] == 255])
-        for part in np.array_split(fresh, max(1, fresh.size // 20000)):
-            colours = np.stack([(part >> 16) & 255, (part >> 8) & 255, part & 255], axis=1).astype(np.int32)
-            nearest[part] = np.argmin(((colours[:, None, :] - pal[None, :, :]) ** 2).sum(axis=2), axis=1)
-        index = nearest[key]
-        shot = Image.fromarray(index if last is None else np.where(index == last, 255, index).astype(np.uint8))
-        shot.putpalette(table)
-        shots.append(shot)
-        last = index
-    shots[0].save(out_path, format="GIF", save_all=True, append_images=shots[1:], duration=int(1000 / fps), loop=0,
-                  transparency=255, disposal=1, optimize=False)
-
-
 def animate_track_fan(scan: Scan, track: Track, iono, out_path, label: str = "", alt_km: float = 10.0,
                       coast_km: float | None = None, vex: float = 3.0, fps: int = 8, dpi: int = 80, seed: int = 1,
                       speed_cell_ms: float = 4.0, width_in: float = 10.0) -> int:
@@ -1101,12 +1058,11 @@ def animate_track_fan(scan: Scan, track: Track, iono, out_path, label: str = "",
     aircraft come from :func:`rays_to`, and all are drawn with :func:`ray_paths`. ``coast_km`` draws land out to
     that range and sea beyond it, for orientation only: the clutter estimate does not tell land from sea.
     """
-    import io
-
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     from matplotlib.transforms import Affine2D
 
+    from ..gif import animate_figure
     from .plots import (
         AIRCRAFT,
         DENSITY_CMAP,
@@ -1228,7 +1184,7 @@ def animate_track_fan(scan: Scan, track: Track, iono, out_path, label: str = "",
     bar.set_label("dB over noise", fontsize=8)
     bar.ax.tick_params(labelsize=7.5)
 
-    def render(i: int) -> np.ndarray:
+    def update(i: int) -> None:
         d, seen = float(track.range_km[i]), bool(track.detected[i])
         for line in rays + beams:
             line.set_data([], [])
@@ -1261,10 +1217,242 @@ def animate_track_fan(scan: Scan, track: Track, iono, out_path, label: str = "",
         misses.set_data(minutes[lost], np.maximum(track.snr_db[lost], need - 24.5))
         trail.set_data(track.range_km[got], track.closing_ms[got])
         ring.set_data([d] if seen else [], [track.closing_ms[i]] if seen else [])
-        raw = io.BytesIO()
-        fig.savefig(raw, format="rgba", dpi=dpi)
-        return np.frombuffer(raw.getvalue(), dtype=np.uint8).reshape(h_px, w_px, 4)[..., :3]
 
-    _save_gif(render, looks, out_path, fps)
+    animate_figure(fig, update, looks, out_path, fps, dpi)
     plt.close(fig)
     return int(looks)
+
+
+# ---------------------------------------------------------------------------
+# Coverage through a day
+# ---------------------------------------------------------------------------
+
+@dataclass
+class DayScan:
+    """Signal-to-noise ratio at the best frequency, by local time and range."""
+
+    hours: np.ndarray
+    range_km: np.ndarray
+    snr_db: np.ndarray              # hours x ranges, nan where no ray lands
+    best_mhz: np.ndarray            # hours x ranges, the frequency that gives it
+    freqs_mhz: np.ndarray           # the frequencies tried
+    spans: list                     # the range covered at each hour
+    chi_deg: np.ndarray             # sun's zenith angle
+    foF2_mhz: np.ndarray            # highest plasma frequency of the ionosphere
+    foE_mhz: np.ndarray             # nan if the ionosphere has no layer called E
+    fa_10mhz_db: np.ndarray         # external noise factor at 10 MHz
+    need_db: float = 15.0
+
+
+def scan_day(radar: SkywaveRadar, rcs_m2, freqs_mhz, hours=None, lat_deg: float = 40.0, day_of_year: int = 172,
+             ssn: float = 100.0, noise_env: str = "quiet rural", need_db: float = 15.0, iono_at=None,
+             progress=None, workers: int = 1, **day) -> DayScan:
+    """Scan the frequencies at each local time of a day, with the ionosphere, the sun's zenith angle (absorption)
+    and the external noise of that time. ``iono_at(hour)`` supplies the ionosphere; by default it is
+    :func:`ew_toolbox.hf.ionosphere.diurnal` with ``**day`` passed on (``foF2_day``, ``foF2_night`` and so on).
+    ``progress(done, total)`` is called after each hour. ``workers`` above 1 runs the hours on that many threads;
+    the result is the same.
+    """
+    hours = np.arange(0.0, 24.0, 0.5) if hours is None else np.asarray(hours, dtype=float)
+    freqs = np.asarray(freqs_mhz, dtype=float)
+    if iono_at is None:
+        def iono_at(hour):
+            return diurnal(hour, lat_deg, day_of_year, ssn, **day)
+    done = [0]
+
+    def one(hour: float):
+        iono = iono_at(hour)
+        cond = Conditions.at(iono, hour, lat_deg, day_of_year, ssn=ssn, noise_env=noise_env)
+        scan = radar.scan(cond, freqs, rcs_m2)
+        top, best = scan.best()
+        layers = {layer.name: layer.fo_mhz for layer in getattr(iono, "layers", [])}
+        fa = float(external_noise_fa_db(10.0, hour, noise_env, getattr(iono, "fmax_mhz", 7.0)))
+        done[0] += 1
+        if progress is not None:
+            progress(done[0], hours.size)
+        return (np.where(np.isfinite(top), top, np.nan), best, scan.span(need_db), cond.chi_deg, iono.fmax_mhz,
+                layers.get("E", np.nan), fa, scan.range_km)
+
+    if workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=int(workers)) as pool:
+            rows = list(pool.map(one, [float(h) for h in hours]))
+    else:
+        rows = [one(float(h)) for h in hours]
+    return DayScan(hours, rows[0][7], np.array([r[0] for r in rows]), np.array([r[1] for r in rows]), freqs,
+                   [r[2] for r in rows], np.array([r[3] for r in rows]), np.array([r[4] for r in rows]),
+                   np.array([r[5] for r in rows]), np.array([r[6] for r in rows]), need_db)
+
+
+def day_lines(day: DayScan, every_h: float = 2.0, at_km=(1000.0, 2000.0, 3000.0)) -> list[str]:
+    """The day as a table: the sun, the ionosphere, the noise, the range covered and the frequency to use."""
+    head = (f"{'hour':>5} {'sun deg':>8} {'foF2':>5} {'foE':>5} {'Fa 10 MHz':>10} {'covered km':>14} "
+            + " ".join(f"{'MHz ' + format(r, '.0f') + ' km':>12}" for r in at_km))
+    out = [head]
+    cols = [int(np.argmin(np.abs(day.range_km - r))) for r in at_km]
+    for i, hour in enumerate(day.hours):
+        if abs(hour / every_h - round(hour / every_h)) > 1e-6:
+            continue
+        span = day.spans[i]
+        covered = f"{span.near_km:.0f}-{span.far_km:.0f}" if span else "none"
+        use = " ".join(f"{day.best_mhz[i, j]:12.1f}" if day.snr_db[i, j] >= day.need_db else f"{'-':>12}" for j in cols)
+        out.append(f"{hour:5.1f} {90.0 - day.chi_deg[i]:8.0f} {day.foF2_mhz[i]:5.1f} {day.foE_mhz[i]:5.1f} "
+                   f"{day.fa_10mhz_db[i]:10.1f} {covered:>14} {use}")
+    widest, narrowest = (f(range(day.hours.size), key=lambda i: day.spans[i].covered_km) for f in (max, min))
+    out.append(f"widest at {day.hours[widest]:04.1f} h ({day.spans[widest].covered_km:.0f} km covered), narrowest at "
+               f"{day.hours[narrowest]:04.1f} h ({day.spans[narrowest].covered_km:.0f} km); frequencies in use "
+               f"{np.nanmin(np.where(day.snr_db >= day.need_db, day.best_mhz, np.nan)):.1f} to "
+               f"{np.nanmax(np.where(day.snr_db >= day.need_db, day.best_mhz, np.nan)):.1f} MHz")
+    return out
+
+
+def _day_grids(day: DayScan):
+    """The day's two maps closed up to 24 h for drawing: hours, extent, signal-to-noise ratio, frequency in use."""
+    step = float(np.median(np.diff(day.hours))) if day.hours.size > 1 else 1.0
+    wrap = day.hours.size > 1 and abs(day.hours[0] + 24.0 - day.hours[-1] - step) < 1e-6
+    hours = np.append(day.hours, day.hours[0] + 24.0) if wrap else day.hours
+    snr = np.vstack([day.snr_db, day.snr_db[:1]]) if wrap else day.snr_db
+    use = np.where(day.snr_db >= day.need_db, day.best_mhz, np.nan)
+    use = np.vstack([use, use[:1]]) if wrap else use
+    dr = np.gradient(day.range_km)
+    extent = (hours[0] - step / 2, hours[-1] + step / 2, day.range_km[0] - dr[0] / 2, day.range_km[-1] + dr[-1] / 2)
+    return hours, extent, snr, use
+
+
+def _draw_day_maps(day: DayScan, ax_snr, ax_use, fig, far_km: float, bar_labels: bool = True):
+    """Signal-to-noise ratio and frequency in use against local time and range, on two axes."""
+    from .plots import DENSITY_CMAP, INK, INK2, RAY_CMAP, _style
+
+    hours, extent, snr, use = _day_grids(day)
+    need = day.need_db
+    im = ax_snr.imshow(snr.T, origin="lower", aspect="auto", cmap=DENSITY_CMAP, vmin=need - 12, vmax=need + 30,
+                       extent=extent, interpolation="nearest")
+    ax_snr.contour(hours, day.range_km, np.nan_to_num(snr.T, nan=-99.0), levels=[need], colors=[INK], linewidths=0.9)
+    bar = fig.colorbar(im, ax=ax_snr, pad=0.015, fraction=0.05)
+    bar.set_label(f"signal-to-noise ratio (dB); line: {need:g} dB" if bar_labels else "", fontsize=7.5)
+    bar.ax.tick_params(labelsize=7)
+    im = ax_use.imshow(use.T, origin="lower", aspect="auto", cmap=RAY_CMAP, vmin=day.freqs_mhz[0],
+                       vmax=day.freqs_mhz[-1], extent=extent, interpolation="nearest")
+    bar = fig.colorbar(im, ax=ax_use, pad=0.015, fraction=0.05)
+    bar.set_label(f"frequency to use where {need:g} dB is reached (MHz)" if bar_labels else "", fontsize=7.5)
+    bar.ax.tick_params(labelsize=7)
+    for ax in (ax_snr, ax_use):
+        ax.set_xlim(hours[0], min(hours[-1], hours[0] + 24.0))
+        ax.set_ylim(extent[2], far_km)
+        ax.set_xticks(np.arange(np.ceil(hours[0] / 3) * 3, hours[-1] + 0.01, 3))
+        ax.set_ylabel("ground range (km)", fontsize=8.5)
+        ax.tick_params(colors=INK2, labelsize=8)
+        _style(ax)
+        ax.grid(False)
+    ax_use.set_xlabel("local time (h)", fontsize=8.5)
+
+
+def _far_edge_km(day: DayScan) -> float:
+    reach = [s.far_km for s in day.spans if s]
+    return float(min(day.range_km[-1], (max(reach) if reach else day.range_km[-1]) + 600.0))
+
+
+def plot_day(day: DayScan, label: str = "", width_in: float = 9.0):
+    """Three stacked panels over one day: the ionosphere's critical frequencies, the signal-to-noise ratio at the
+    best frequency against range, and the frequency that gives it wherever the needed ratio is reached."""
+    import matplotlib.pyplot as plt
+
+    from .plots import INK, INK2, SERIES, _style
+
+    fig, (a, b, c) = plt.subplots(3, 1, figsize=(width_in, width_in * 0.9), facecolor="white", sharex=True,
+                                  gridspec_kw=dict(height_ratios=[0.55, 1, 1], hspace=0.16, left=0.09, right=0.98,
+                                                   top=0.9, bottom=0.07))
+    _draw_day_maps(day, b, c, fig, _far_edge_km(day))
+    hours = _day_grids(day)[0]
+    close = hours.size > day.hours.size
+    for values, name, col in ((day.foF2_mhz, "foF2", SERIES[0]), (day.foE_mhz, "foE", SERIES[2])):
+        y = np.append(values, values[0]) if close else values
+        if np.isfinite(y).any():
+            a.plot(hours, y, color=col, lw=1.8)
+            k = int(np.nanargmax(y))
+            a.annotate(name, (hours[k], y[k]), (0, 5), textcoords="offset points", ha="center", fontsize=8, color=INK)
+    night = np.append(day.chi_deg, day.chi_deg[0]) > 90.0 if close else day.chi_deg > 90.0
+    edge = np.diff(np.concatenate([[0], night.astype(int), [0]]))
+    for i0, i1 in zip(np.nonzero(edge == 1)[0], np.nonzero(edge == -1)[0]):
+        a.axvspan(hours[i0], hours[i1 - 1], color="#eeeeee", lw=0, zorder=0)
+    if night.any():
+        k = int(np.nonzero(night)[0][0])
+        a.text(hours[k] + 0.15, 1.0, "sun below the horizon", fontsize=7.5, color=INK2, va="bottom")
+    a.set_ylim(0, None)
+    a.set_ylabel("critical frequency (MHz)", fontsize=8.5)
+    a.tick_params(colors=INK2, labelsize=8)
+    _style(a)
+    bar = fig.colorbar(b.images[0], ax=a, pad=0.015, fraction=0.05)          # keeps the three panels the same width
+    bar.ax.set_visible(False)
+    fig.suptitle("Skywave radar coverage through a day" + (f": {label}" if label else ""), x=0.09, ha="left",
+                 fontsize=12, color=INK, weight="bold")
+    fig.text(0.09, 0.925, "The radar picks the best frequency for each range at each hour, from "
+             f"{day.freqs_mhz[0]:g} to {day.freqs_mhz[-1]:g} MHz.", fontsize=8.5, color=INK2)
+    return fig
+
+
+def animate_day(day: DayScan, out_path, label: str = "", fps: int = 6, dpi: int = 80, width_in: float = 10.0) -> int:
+    """The day played hour by hour: on the left the signal-to-noise ratio at the best frequency against range, and
+    the frequency that gives it, at the time shown; on the right the same two quantities over the whole day, with
+    a line marking the time. Returns the frame count."""
+    import matplotlib.pyplot as plt
+
+    from ..gif import animate_figure
+    from .plots import INK, INK2, SERIES, _style
+
+    need, rng = day.need_db, day.range_km
+    far = _far_edge_km(day)
+    w_px, h_px = int(round(width_in * dpi / 2)) * 2, int(round(width_in * 0.66 * dpi / 2)) * 2
+    fig = plt.figure(figsize=((w_px + 0.5) / dpi, (h_px + 0.5) / dpi), dpi=dpi, facecolor="white")
+    grid = fig.add_gridspec(2, 2, width_ratios=[1, 1.25], left=0.075, right=0.985, top=0.83, bottom=0.09, hspace=0.36,
+                            wspace=0.2)
+    a, b, c, d = (fig.add_subplot(grid[i, j]) for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)))
+    _draw_day_maps(day, b, d, fig, far, bar_labels=False)
+    fig.text(0.012, 0.958, "Skywave radar coverage through a day" + (f": {label}" if label else ""), fontsize=11,
+             color=INK, weight="bold", va="center")
+    status = fig.text(0.012, 0.908, "", fontsize=9.5, color=INK, va="center")
+    cursors = [ax.axvline(day.hours[0], color=INK, lw=1.2) for ax in (b, d)]
+    top = float(np.ceil((np.nanmax(day.snr_db) + 4) / 5.0) * 5.0)
+    curve, = a.plot(rng, np.full(rng.size, np.nan), color=SERIES[6], lw=1.8)
+    a.axhline(need, color=INK2, lw=0.6, ls="--")
+    a.text(far, need + 0.8, f"{need:g} dB needed", ha="right", va="bottom", fontsize=7.5, color=INK2, zorder=5,
+           bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+    a.set_xlim(rng[0], far)
+    a.set_ylim(need - 25, top)
+    a.set_ylabel("signal-to-noise ratio (dB)", fontsize=8.5)
+    a.set_title("Signal-to-noise ratio at the best frequency, now", fontsize=9, loc="left", color=INK)
+    b.set_title(f"The same through the day (dB; line: {need:g} dB)", fontsize=9, loc="left", color=INK)
+    c.set_title("Frequency to use, now", fontsize=9, loc="left", color=INK)
+    d.set_title(f"The same through the day (MHz, where {need:g} dB is reached)", fontsize=9, loc="left", color=INK)
+    use, = c.plot(rng, np.full(rng.size, np.nan), color=SERIES[1], lw=1.8)
+    c.set_xlim(rng[0], far)
+    c.set_ylim(day.freqs_mhz[0] - 1, day.freqs_mhz[-1] + 1)
+    c.set_xlabel("ground range (km)", fontsize=8.5)
+    c.set_ylabel("frequency to use (MHz)", fontsize=8.5)
+    for ax in (a, c):
+        ax.tick_params(colors=INK2, labelsize=8)
+        _style(ax)
+    shade = [None]
+
+    def update(i: int) -> None:
+        snr = day.snr_db[i]
+        curve.set_ydata(snr)
+        line = np.where(snr >= need, day.best_mhz[i], np.nan)
+        line[1:][np.abs(np.diff(line)) > 2.5] = np.nan               # break the line where the best mode changes
+        use.set_ydata(line)
+        if shade[0] is not None:
+            shade[0].remove()
+        shade[0] = a.fill_between(rng, need, np.where(snr >= need, snr, need), color=SERIES[6], alpha=0.18, lw=0)
+        for cursor in cursors:
+            cursor.set_xdata([day.hours[i], day.hours[i]])
+        span, sun = day.spans[i], 90.0 - day.chi_deg[i]
+        clock = f"{int(day.hours[i]) % 24:02d}:{int(round(60 * (day.hours[i] % 1))):02d}"
+        where = f"covered {span.near_km:,.0f} to {span.far_km:,.0f} km" if span else f"nothing reaches {need:g} dB"
+        status.set_text(f"{clock} local, sun {abs(sun):.0f}° {'above' if sun >= 0 else 'below'} the horizon, "
+                        f"foF2 {day.foF2_mhz[i]:.1f} MHz: {where}")
+
+    frames = animate_figure(fig, update, day.hours.size, out_path, fps, dpi)
+    plt.close(fig)
+    return frames
+

@@ -16,10 +16,12 @@ Open-source electronic warfare analysis tools in Python. There are six parts:
    - curved-Earth ionospheric ray tracing
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
-   - ground-wave and sea-echo (Bragg) models
+   - ground wave over a spherical Earth (residue series) and sea-echo
+     (Bragg) models
    - an HF surface-wave radar model calibrated to published measurements
    - skywave radar detection range by antenna and site ground, with antenna
-     patterns over real ground checked against NEC-2
+     patterns over real ground checked against NEC-2, an aircraft followed
+     look by look, and coverage through a day
    - figure and animation generators
 3. **Emitter geolocation**: TDOA, FDOA and AOA on a WGS-84 Earth.
    - one surface solver for all three, with error ellipses checked by
@@ -249,6 +251,7 @@ ew-toolbox hf-swr --freq 4.5 --hour 12
 ew-toolbox hf-antenna --out hf_antenna.png --gif antenna_ground.gif
 ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect.png --gif skywave_sweep.gif
 ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --coast-km 600 --out hf_track.gif
+ew-toolbox hf-day --out hf_day.png --gif hf_day.gif
 ```
 
 **What it covers:**
@@ -264,10 +267,11 @@ ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --coast-km 600 --out hf_track.g
   clutter at 0 Hz and sea clutter at the Bragg lines, in aircraft mode
   (short integration) and ship mode (long integration)
 - synthetic ionograms
-- surface-wave attenuation over sea vs land
+- ground-wave attenuation over sea vs land, on a spherical Earth
 - HF surface-wave radar Bragg sea echo
 - an HF surface-wave radar (HFSWR) model built on published numbers:
-  - sea clutter from Barrick's σ0 = −17 dB with two-way Norton loss
+  - sea clutter from Barrick's σ0 = −17 dB with the two-way ground-wave loss
+    over a spherical Earth (residue series)
   - a system constant calibrated to an operational detection (Ponsford,
     Sevgi & Chan, 2001)
   - external noise vs frequency and time of day
@@ -297,6 +301,14 @@ the echo is detected). It is detected on 64 of 73 looks, from 3325 km in to
 775 km; its echo fades from look to look. On the lower right, clutter from the
 surface sits at zero closing speed and the aircraft stands clear of it.
 
+![Skywave radar coverage through a day: signal-to-noise ratio and frequency to use against range, hour by hour](docs/hf/skywave_day.gif)
+
+The same radar through a generic midsummer day, picking the best frequency
+for each range at each hour. For 2000 km it uses 11 MHz before sunrise and
+22 MHz in the afternoon. By day one hop sets the limit near 3500 km; from
+dusk to midnight, with the absorption gone and the F2 layer still dense,
+two-hop paths carry coverage out to 6000 km.
+
 ![Antenna gain against elevation as the ground changes from dry soil to sea water](docs/hf/antenna_ground.gif)
 
 The same antennas over ground from dry soil to sea water. The vertical ones
@@ -319,6 +331,11 @@ fill in at low angles as the ground improves; the horizontal ones stay put.
   0.1 %.
 - The HFSWR model reproduces the measured Bragg lines quoted by Barrick and
   the calibration detection (tests in `tests/test_hfswr.py`).
+- The ground wave over a spherical Earth reproduces the two ground-level
+  cases in NTIA's published LF/MF model test data to the 0.1 dB they are
+  printed to (5000 km at 1 MHz and 3000 km at 0.45 MHz), and tends to
+  Sommerfeld's plane-Earth function at short range (tests in
+  `tests/test_groundwave.py`).
 - Antenna gains agree with NEC-2 within 0.3 dB (monopole and dipole over sea,
   wet and dry ground) and with the curtain examples in ITU-R BS.705 within
   0.25 dB. The ray-tube power density matches the closed forms for a flat and
@@ -335,9 +352,11 @@ fill in at low angles as the ground improves; the horizontal ones stay put.
 ## Streaming deinterleaving and emitter analysis
 
 ```bash
-ew-toolbox stream-deinterleave --compare --plot stream.png   # online clustering with bearing tracking
+ew-toolbox stream-deinterleave --compare --plot stream.png --gif stream.gif   # online clustering with bearing tracking
 ew-toolbox elint-report --plot signatures.png                # PRI type and scan for every emitter
 ```
+
+![Streaming deinterleaver on a six-emitter scene: pulses arrive in time order and take their emitter's colour once it is declared](docs/streaming/stream.gif)
 
 ![Streaming deinterleaver on a six-emitter scene](docs/streaming/stream.png)
 
@@ -361,10 +380,12 @@ scan period and beamwidth.
 
 ## Emitter geolocation (TDOA, FDOA, AOA)
 
+![One pulse reaches four receivers at different times; each time difference draws a hyperbola, and they cross at the emitter](docs/geoloc/tdoa.gif)
+
 ![TDOA isochrons, GDOP map, TDOA+FDOA snapshots and AOA bearings](docs/geoloc/overview.png)
 
 ```bash
-ew-toolbox geo-tdoa --emitter-km 9,9 --sigma-ns 30     # 4 ground receivers, GDOP map, Monte Carlo check
+ew-toolbox geo-tdoa --emitter-km 9,9 --sigma-ns 30 --gif tdoa.gif   # 4 ground receivers, GDOP map, Monte Carlo check
 ew-toolbox geo-fdoa --snapshots 1,3,10                 # two moving aircraft, plus the cross-ambiguity function
 ew-toolbox geo-aoa --sigma-deg 2                       # lines of bearing from DF sites
 ew-toolbox geo-crlb                                    # cross-correlation TDOA vs the Cramér-Rao bound
@@ -444,8 +465,10 @@ at the radar, which puts the radar on a circular arc through both.
 ## Wideband search receiver
 
 ```bash
-ew-toolbox search-demo
+ew-toolbox search-demo --gif search.gif
 ```
+
+![Search receiver replayed: the spectrum fills in and a box opens on each signal as it is picked up](docs/search/search.gif)
 
 ![Search receiver](docs/search/search.png)
 
@@ -504,6 +527,7 @@ python -m ew_toolbox.gui    # Tkinter GUI for the calculators
 ```text
 ew_toolbox/
   calculators.py, cli.py, gui.py, plots.py   EW calculators, CLI, GUI
+  gif.py          small animated GIFs from Matplotlib figures (one palette, changed pixels only)
   deinterleave/
     pdw.py          PDW container + CSV I/O
     scenario.py     generic emitter / receiver models, seeded generator, JSON I/O
@@ -545,13 +569,13 @@ ew_toolbox/
     timebase.py     double-double timestamps
     plots.py        search summary figure
   hf/
-    ionosphere.py   quasi-parabolic layers, tabulated profiles
+    ionosphere.py   quasi-parabolic layers, tabulated profiles, a generic day
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
-    surface.py      ground wave (Norton), HFSWR Bragg sea echo
+    surface.py      ground wave over a spherical Earth (residue series), Bragg sea echo
     hfswr.py        HFSWR radar equation, calibrated sea clutter, range-Doppler environment
     noise.py        external HF noise: atmospheric, galactic, man-made
     antennas.py     HF antennas over real ground: monopoles, dipoles, arrays, curtains
-    skywave.py      skywave radar equation: ray tubes, absorption, detection range, target tracks
+    skywave.py      skywave radar equation: ray tubes, absorption, detection range, target tracks, a day's coverage
     rangedoppler.py OTH range-Doppler maps with land/sea clutter
     video.py        sounding video with chirp-sounder audio
     plots.py        ray fans, sweep GIF, ionograms, coverage, dashboard

@@ -242,6 +242,24 @@ def test_figure_and_report(result, scene):
     matplotlib.pyplot.close(fig)
 
 
+def test_animation_of_the_search(result, scene, tmp_path):
+    from PIL import Image
+
+    from ew_toolbox.search.plots import animate_search
+
+    out = tmp_path / "search.gif"
+    frames = animate_search(result, out, scene[2], frame_s=0.5, fps=4, dpi=50)
+    assert frames == 12 + 6                                         # six seconds in half-second steps, then a hold
+    with Image.open(out) as im:
+        assert im.size[0] == 500 and abs(im.size[1] - 330) <= 1      # Matplotlib versions round the height either way
+        early = np.asarray(im.convert("RGB")).astype(int)
+        im.seek(im.n_frames - 1)
+        late = np.asarray(im.convert("RGB")).astype(int)
+    # at the start most of the spectrum panel is still blank; by the end it has filled in
+    panel = (slice(60, 140), slice(60, 480))
+    assert (early[panel].min(axis=2) > 250).mean() > 0.8 and (late[panel].min(axis=2) > 250).mean() < 0.2
+
+
 def test_double_double_timestamps_do_not_drift():
     t0, fs, steps = 1_765_650_000.0, 1e9, 100_000
     naive, hi, lo = t0, t0, 0.0

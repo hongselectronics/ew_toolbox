@@ -18,15 +18,28 @@ as IRI or from a nearby ionosonde for a specific case.
 
 No magnetic field and no collisions: the refractive index is
 n^2 = 1 - fp^2 / f^2 (the "no-field" approximation, which ignores O/X splitting).
+
+``diurnal`` builds such an ionosphere for any local time of a day from
+textbook relations, to show how coverage moves between day and night. It is
+a teaching model, not a forecast.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
 EARTH_RADIUS_KM = 6371.0
+
+
+def solar_zenith_deg(lat_deg: float, day_of_year: int, hour: float) -> float:
+    """Sun's zenith angle at local solar time ``hour``."""
+    dec = np.radians(23.44) * np.sin(2 * np.pi * (284 + day_of_year) / 365.0)
+    lat = np.radians(lat_deg)
+    c = np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(2 * np.pi * (hour - 12.0) / 24.0)
+    return float(np.degrees(np.arccos(np.clip(c, -1.0, 1.0))))
 
 
 @dataclass
@@ -210,3 +223,48 @@ class ProfileTable:
 
     def fp2_at(self, h_km):
         return np.interp(h_km, self.h_km, self.fp2, left=0.0, right=0.0)
+
+
+# ---------------------------------------------------------------------------
+# A generic day
+# ---------------------------------------------------------------------------
+
+@lru_cache(maxsize=64)
+def _f2_day_shape(lat_deg: float, day_of_year: int, loss_hours: float) -> tuple[np.ndarray, np.ndarray]:
+    """Electron density of a layer made in proportion to cos(chi) and lost at a fixed rate, through one day:
+    the repeating solution of dN/dt = q(t) - N / tau, scaled to run from 0 (its lowest) to 1 (its highest)."""
+    t = np.arange(0.0, 24.0, 1.0 / 12.0)
+    q = np.array([max(np.cos(np.radians(solar_zenith_deg(lat_deg, day_of_year, h))), 0.0) for h in t])
+    lag = (t[:, None] - t[None, :]) % 24.0                      # hours since each moment of production
+    n = (q[None, :] * np.exp(-lag / loss_hours)).sum(axis=1)
+    return t, (n - n.min()) / max(n.max() - n.min(), 1e-12)
+
+
+def e_layer_critical_mhz(chi_deg: float, ssn: float = 100.0, night_mhz: float = 0.5) -> float:
+    """foE of a Chapman layer: 0.9 [(180 + 1.44 R) cos(chi)]^0.25 MHz, with a floor for the night."""
+    return float(max(0.9 * ((180.0 + 1.44 * ssn) * max(np.cos(np.radians(chi_deg)), 0.0)) ** 0.25, night_mhz))
+
+
+def diurnal(hour: float, lat_deg: float = 40.0, day_of_year: int = 172, ssn: float = 100.0,
+            foF2_day: float = 9.0, foF2_night: float = 5.0, hmF2_day: float = 300.0, hmF2_night: float = 350.0,
+            ymF2_day: float = 100.0, ymF2_night: float = 110.0, loss_hours: float = 4.0) -> Ionosphere:
+    """A generic ionosphere for one local time of a day: a teaching model, not a forecast.
+
+    * **E layer.** It follows the sun as a Chapman layer does: foE = 0.9 [(180 + 1.44 R) cos(chi)]^0.25 MHz for
+      sunspot number R and solar zenith angle chi, and 0.5 MHz at night.
+    * **F2 layer.** The electron density is that of a layer produced in proportion to cos(chi) and lost at a
+      fixed rate, dN/dt = q - N / tau with tau = ``loss_hours``. It peaks a couple of hours after noon, decays
+      through the night and is lowest just before sunrise. foF2^2, which is proportional to N, runs between
+      ``foF2_night`` (the lowest of the day) and ``foF2_day`` (the highest). The real F2 layer has seasonal and
+      latitude anomalies that this leaves out.
+    * **Height.** The F2 peak height and semi-thickness take their day values while the sun is up and their
+      night values otherwise, changing smoothly as chi passes 80 to 100 degrees.
+    """
+    chi = solar_zenith_deg(lat_deg, day_of_year, hour % 24.0)
+    t, shape = _f2_day_shape(float(lat_deg), int(day_of_year), float(loss_hours))
+    n = float(np.interp(hour % 24.0, t, shape, period=24.0))
+    fo_f2 = float(np.sqrt(foF2_night ** 2 + (foF2_day ** 2 - foF2_night ** 2) * n))
+    up = float(np.clip((100.0 - chi) / 20.0, 0.0, 1.0))
+    up = up * up * (3 - 2 * up)
+    return Ionosphere.simple(foF2=fo_f2, hmF2=hmF2_night + (hmF2_day - hmF2_night) * up,
+                             ymF2=ymF2_night + (ymF2_day - ymF2_night) * up, foE=e_layer_critical_mhz(chi, ssn))

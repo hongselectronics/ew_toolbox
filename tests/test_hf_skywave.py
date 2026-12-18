@@ -459,3 +459,70 @@ def test_commands(tmp_path, monkeypatch, capsys):
     cli.main()
     with Image.open(out) as im:
         assert im.n_frames == 4 and im.size[1] < fan_size[1]       # the ray picture is the taller of the two views
+    out, gif = tmp_path / "day.png", tmp_path / "day.gif"
+    monkeypatch.setattr("sys.argv", ["ew-toolbox", "hf-day", "--fstep", "3", "--hour-step", "8", "--rx", "rx-short",
+                                     "--workers", "2", "--out", str(out), "--gif", str(gif)])
+    cli.main()
+    text = capsys.readouterr().out
+    assert "foF2 from 5 MHz before sunrise to 9 MHz after noon" in text and "widest at" in text and "(3 frames)" in text
+    assert out.stat().st_size > 20_000 and gif.stat().st_size > 10_000
+    monkeypatch.setattr("sys.argv", ["ew-toolbox", "hf-day", "--profile", "x.csv"])
+    with pytest.raises(SystemExit, match="--profile"):
+        cli.main()
+
+
+def test_a_generic_day():
+    from ew_toolbox.hf.ionosphere import diurnal, e_layer_critical_mhz
+
+    layers = lambda hour, **kw: {layer.name: layer for layer in diurnal(hour, **kw).layers}
+    f2 = np.array([layers(h)["F2"].fo_mhz for h in np.arange(0.0, 24.0, 0.25)])
+    assert f2.min() == pytest.approx(5.0, abs=0.01) and f2.max() == pytest.approx(9.0, abs=0.01)
+    hours = np.arange(0.0, 24.0, 0.25)
+    assert 13.0 <= hours[np.argmax(f2)] <= 16.0 and 3.5 <= hours[np.argmin(f2)] <= 5.5     # after noon; before sunrise
+    assert layers(24.0)["F2"].fo_mhz == pytest.approx(layers(0.0)["F2"].fo_mhz)
+    # a slower loss carries more of the day into the night
+    assert layers(0.0, loss_hours=8.0)["F2"].fo_mhz > layers(0.0, loss_hours=2.0)["F2"].fo_mhz
+    # the E layer follows the sun: 0.9 [(180 + 1.44 R) cos chi]^0.25 MHz, and a floor at night
+    assert e_layer_critical_mhz(0.0, 0.0) == pytest.approx(0.9 * 180 ** 0.25)
+    assert layers(12.0)["E"].fo_mhz == pytest.approx(0.9 * (324 * np.cos(np.radians(40.0 - 23.44))) ** 0.25, abs=0.01)
+    assert layers(0.0)["E"].fo_mhz == 0.5 and layers(12.0, ssn=0.0)["E"].fo_mhz < layers(12.0, ssn=150.0)["E"].fo_mhz
+    # the F2 layer sits higher and is thicker at night
+    assert (layers(12.0)["F2"].hm_km, layers(12.0)["F2"].ym_km) == (300.0, 100.0)
+    assert (layers(0.0)["F2"].hm_km, layers(0.0)["F2"].ym_km) == (350.0, 110.0)
+    assert layers(12.0, foF2_day=12.0, foF2_night=4.0, hmF2_day=280.0)["F2"].hm_km == 280.0
+
+
+def test_coverage_through_a_day(tmp_path):
+    from PIL import Image
+
+    from ew_toolbox.hf.skywave import animate_day, day_lines, plot_day, scan_day
+
+    radar = SkywaveRadar(kit("lpda-array"), kit("rx-short"), "wet", "wet")
+    hours = np.arange(0.0, 24.0, 3.0)
+    freqs = np.arange(6.0, 28.1, 2.0)
+    seen = []
+    day = scan_day(radar, 300.0, freqs, hours, progress=lambda done, total: seen.append((done, total)))
+    assert seen[-1] == (8, 8) and day.snr_db.shape == day.best_mhz.shape == (8, day.range_km.size)
+    again = scan_day(radar, 300.0, freqs, hours, workers=3)
+    assert np.array_equal(day.snr_db, again.snr_db, equal_nan=True) and np.array_equal(day.best_mhz, again.best_mhz,
+                                                                                       equal_nan=True)
+    noon, night = int(np.argmin(np.abs(hours - 12.0))), 0
+    at = lambda km: int(np.argmin(np.abs(day.range_km - km)))
+    # by day the ionosphere carries higher frequencies, and the radar uses them
+    assert day.foF2_mhz[noon] > day.foF2_mhz[night] + 2 and day.foE_mhz[noon] > 3 and day.foE_mhz[night] == 0.5
+    assert day.best_mhz[noon, at(2000)] > day.best_mhz[night, at(2000)] + 4
+    assert day.chi_deg[noon] < 20 and day.chi_deg[night] > 100
+    assert day.fa_10mhz_db[night] > day.fa_10mhz_db[noon] + 5            # and the night is noisier
+    # with no absorption at night, two hops reach beyond the day's one-hop limit
+    assert day.spans[night].far_km > day.spans[noon].far_km + 500
+    # one scan at the conditions of that hour gives the same row
+    from ew_toolbox.hf.ionosphere import diurnal
+    one = radar.scan(Conditions.at(diurnal(12.0), 12.0, 40.0, 172, ssn=100.0), freqs, 300.0).best()[0]
+    assert day.snr_db[noon] == pytest.approx(np.where(np.isfinite(one), one, np.nan), nan_ok=True)
+    text = day_lines(day, every_h=6.0)
+    assert len(text) == 6 and text[0].split()[:4] == ["hour", "sun", "deg", "foF2"] and "widest at" in text[-1]
+    plot_day(day, "test").savefig(tmp_path / "day.png", dpi=60)
+    assert animate_day(day, tmp_path / "day.gif", "test", dpi=50) == 8
+    with Image.open(tmp_path / "day.gif") as im:
+        assert im.n_frames == 8 and im.size[0] == 500
+    assert (tmp_path / "day.png").stat().st_size > 20_000

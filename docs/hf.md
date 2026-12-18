@@ -280,15 +280,66 @@ ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect_day.png
 
 ### Ground wave
 
-The model is flat-earth Sommerfeld–Norton attenuation, using Norton's
-numerical distance and the Wait/Bremmer rational fit for vertical
-polarization. Sea water (about 5 S/m) keeps the attenuation small. Over dry
-land the field is 50–60 dB weaker at 100 km (3–25 MHz), which is why HF
-surface-wave radars sit on the coast and look out to sea.
+`surface.py` gives the attenuation of a vertically polarized ground wave
+between two points on the ground, relative to the field over a perfectly
+conducting plane. Close in it is Sommerfeld's plane-Earth function. Beyond a
+few km it is the residue series for a smooth spherical Earth (van der Pol and
+Bremmer, in Fock's and Wait's form), with the Earth's radius taken as 4/3 of
+the true one to allow for refraction in the lower atmosphere:
 
-The flat-earth form is good to roughly 50–100 km. Beyond that, Earth
-curvature adds diffraction loss (ITU-R P.368 / GRWAVE), so the plot stops
-at 150 km.
+    W = exp(-i pi/4) sqrt(pi x) * sum_s exp(-i x t_s) / (t_s - q^2)
+
+Here x is the distance and q the ground's surface impedance, both scaled by
+(k a / 2)^(1/3), and the t_s are the roots of an equation in Airy functions
+that the module solves for each frequency and ground. Far out only the first
+term is left, and the field falls by a fixed number of dB per km.
+
+```
+$ ew-toolbox hf-groundwave --out hf_groundwave.png
+Field strength, dBuV/m, 1 kW short monopole, spherical Earth of 4/3 radius (residue series):
+  MHz      ground       10km       50km      100km      200km      400km
+    3         sea       89.4       74.7       67.5       58.2       43.9
+    3  wet ground       78.8       47.8       33.4       15.5      -12.6
+    3  dry ground       58.4       29.2       15.0       -3.1      -32.2
+    5         sea       89.3       74.2       66.4       55.9       39.0
+    5  wet ground       68.9       38.2       23.3        3.6      -29.5
+    5  dry ground       53.4       24.0        9.2      -10.8      -44.6
+   13         sea       88.6       70.8       59.8       43.1       14.3
+   13  wet ground       53.2       22.9        6.3      -18.4      -63.6
+   13  dry ground       44.8       14.5       -2.1      -27.1      -72.6
+   25         sea       86.6       61.9       44.8       19.4      -26.6
+   25  wet ground       45.6       14.5       -3.9      -33.6      -89.4
+   25  dry ground       39.0        7.8      -10.7      -40.5      -96.7
+Loss added by the Earth's curvature over the sea, dB one way (spherical against plane Earth):
+    3         sea        0.0        0.6        1.6        4.5       12.0
+    5         sea        0.1        0.7        2.0        5.4       14.2
+   13         sea        0.1        1.0        2.6        7.1       21.5
+   25         sea        0.1        1.2        4.0       15.8       49.2
+```
+
+- **Sea against land.** Sea water (about 5 S/m) keeps the attenuation small.
+  Over dry land the field is 52 to 62 dB weaker at 100 km (3 to 25 MHz), which
+  is why HF surface-wave radars sit on the coast and look out to sea.
+- **What the curvature costs.** Under a dB inside 50 km at low HF, 4 to 7 dB
+  at 200 km up to 13 MHz, and 12 dB or more at 400 km. A radar pays it twice.
+  The classical limit for plane-Earth theory is 80 / f_MHz^(1/3) km (47 km at
+  5 MHz); the two forms are already 0.6 to 1.2 dB apart there.
+  `--flat-earth` prints the plane-Earth values, from Norton's fit.
+
+**Checks** (`tests/test_groundwave.py`).
+- NTIA's published test data for its LF/MF propagation model has two
+  vertically polarized cases at ground level: 5000 km at 1 MHz (536.5 dB
+  basic transmission loss) and 3000 km at 0.45 MHz (264.3 dB). The model
+  gives 536.5 and 264.3 dB.
+- At short range the series tends to the plane-Earth function: 0.07 to
+  0.15 dB apart at x = 0.1 for sea, wet and dry ground at 3, 10 and 30 MHz.
+- The Airy functions, their zeros, and the complex error function agree with
+  SciPy to 2e-9 or better where SciPy is installed. The repo itself needs
+  only NumPy.
+- The worked example in Fabrizio (2013, sec. 5.1.2) takes about 230 dB for
+  the two-way path term `L_b^2 lambda^2 / 4 pi` at 5 MHz and 200 km over a
+  smooth sea, read from curves. The model gives 225.5 dB with a 4/3 Earth and
+  229.0 dB with the true radius; the plane-Earth form gives 214.9 dB.
 
 ![Ground wave](hf/ground_wave.png)
 
@@ -319,10 +370,11 @@ checked it against calibrated NRL measurements at 10 MHz. He also showed that
 the loss over the sea separates out as the Norton attenuation factor, once
 each way. So the echo from a range cell of area A is
 
-    CNR = K + 10 log10(λ² σ0 A T / R⁴) + 4 F_dB(R)
+    CNR = K + 10 log10(λ² σ0 A T / R⁴) + 2 F_dB(R)
 
-where T is the coherent integration time (CIT), and A is range × beamwidth ×
-range-cell depth.
+where T is the coherent integration time (CIT), A is range × beamwidth ×
+range-cell depth, and F_dB = 20 log10 |W| is the one-way attenuation of the
+ground wave over the spherical sea (above), counted once each way.
 
 **Targets.** Targets use the same equation with their own cross section.
 - Ships: Skolnik's empirical HF rule, σ ≈ 52 √f_MHz · D_kt^1.5 m².
@@ -350,10 +402,13 @@ SNRs are scaled by the noise relative to the calibration point.
 ![External HF noise](hf/hfswr_noise.png)
 
 **The frequency trade-off.** Sea-path loss grows quickly with frequency,
-while external noise falls. By day, the lowest frequencies reach farthest.
-At night, atmospheric noise at low HF rises by 20 dB or more, and detection
-ranges shrink. This is why operational HFSWRs sit at about 3–6 MHz and
-quote longer ranges by day.
+while external noise falls. By day, the lowest frequencies reach farthest:
+the calibrated radar holds a 4.2 kt ship to 380 km at 3.6 MHz (the 200 nmi
+economic-zone limit is 370 km) and to 207 km at 12 MHz. At night,
+atmospheric noise at low HF rises by 20 dB or more and detection ranges
+shrink, to 229 km at 3.6 MHz and 185 km at 12 MHz at 23:00, so the choice
+of frequency matters much less. This is why operational HFSWRs sit at about
+3–6 MHz and quote longer ranges by day.
 
 ![Detection range vs frequency](hf/hfswr_frequency.png)
 
@@ -386,12 +441,12 @@ It prints a link table (sea CNR and target SNRs vs range) and writes the
 three figures.
 
 **Limits.**
-- The Norton factor is flat-earth. Earth-curvature loss beyond ~100 km is
-  only partly absorbed by the calibration, which was made at 278 km. For
-  scale: at 5 MHz and 200 km over the sea the flat-earth form gives 214 dB
-  for the two-way path term `L_b^2 lambda^2 / 4 pi`, where the worked example
-  in Fabrizio (2013, sec. 5.1.2), read from smooth-sea curves that include
-  the curvature, uses about 230 dB.
+- The sea is smooth and the path is all sea. A rough sea adds path loss that
+  grows with frequency, range and sea state (Barrick, 1971): at 10 MHz it is
+  put at more than 17 dB two-way at 370 km in sea state 4 and above
+  (Fabrizio, 2013, sec. 5.2.3). Both ends are on the surface, with no height
+  gain, and the atmosphere is a 4/3 Earth radius rather than the exponential
+  profile of ITU-R P.368 (GRWAVE).
 - The atmospheric-noise table is one site and season.
 - Clutter and target fluctuations are simple exponential (Rayleigh-power)
   draws.
@@ -403,7 +458,7 @@ three figures.
 - **Spherically layered ionosphere.** There are no horizontal gradients, so
   everything is one-hop and in-plane.
 - **The layer model is a teaching and coverage model, not a forecast.**
-- **The ground-wave model is flat-earth only**; this also applies to `hfswr.py`.
+- **The ground-wave model is a smooth, homogeneous sphere**: no sea-state loss, no mixed land and sea paths, no height gain; this also applies to `hfswr.py`.
 - **The HFSWR model is calibrated, not measured.** It is set by one published detection and one site's noise curves.
 - **The sea-echo spectrum is a cartoon of the physics, not an inversion.**
 
@@ -413,6 +468,13 @@ three figures.
 - K. Davies, *Ionospheric Radio*, Peter Peregrinus / IEE, 1990.
 - T. A. Croft and H. Hoogasian, "Exact ray calculations in a quasi-parabolic ionosphere with no magnetic field," *Radio Science*, 3(1), 1968.
 - E. C. Jordan and K. G. Balmain, *Electromagnetic Waves and Radiating Systems*, 2nd ed., Prentice-Hall, 1968, ch. 16.
+- J. R. Wait, "Electromagnetic surface waves," in *Advances in Radio Research*, vol. 1, Academic Press, 1964.
+- D. A. Hill and J. R. Wait, "Ground wave attenuation function for a spherical earth with arbitrary surface impedance," *Radio Science*, 15(3), 637–643, 1980.
+- G. A. Fabrizio, *High Frequency Over-the-Horizon Radar*, McGraw-Hill, 2013, ch. 5 (surface-wave propagation and the HFSWR equation).
+- D. E. Barrick, "Theory of HF and VHF propagation across the rough sea, 2, Application to HF and VHF propagation above the sea," *Radio Science*, 6(5), 527–533, 1971.
+- J. A. C. Weideman, "Computation of the complex error function," *SIAM J. Numer. Anal.*, 31(5), 1497–1518, 1994.
+- NTIA/ITS, LF/MF propagation model test data, <https://github.com/NTIA/LFMF-test-data>.
+- ITU-R Recommendation P.368, *Ground-wave propagation curves for frequencies between 10 kHz and 30 MHz*.
 - D. D. Crombie, "Doppler spectrum of sea echo at 13.56 Mc./s.," *Nature*, 175, 1955.
 - D. E. Barrick, "First-order theory and analysis of MF/HF/VHF scatter from the sea," *IEEE Trans. Antennas Propag.*, 20(1), 1972.
 - D. E. Barrick, "Remote sensing of sea state by radar," *Ocean 72, IEEE Int. Conf. Engineering in the Ocean Environment*, 1972.

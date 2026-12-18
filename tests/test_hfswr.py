@@ -99,7 +99,9 @@ def test_nvi_clutter_sits_at_the_virtual_height():
     centre = np.abs(with_iono.doppler_hz) < 0.1          # the overhead echo sits near 0 Hz, between the Bragg lines
     lin = lambda m: (10 ** (m.power_db[:, centre] / 10)).sum(1)
     excess = np.log10(lin(with_iono) / lin(without))
-    assert abs(with_iono.range_km[np.argmax(excess)] - h1) < 3 * radar.range_cell_km
+    first, second = with_iono.range_km < 1.5 * h1, with_iono.range_km >= 1.5 * h1
+    assert abs(with_iono.range_km[first][np.argmax(excess[first])] - h1) < 3 * radar.range_cell_km
+    assert abs(with_iono.range_km[second][np.argmax(excess[second])] - h2) < 3 * radar.range_cell_km     # and its double
     assert nvi_virtual_heights_km(iono, 30.0) == []    # above foF2: no overhead echo
 
 

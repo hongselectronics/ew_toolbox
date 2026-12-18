@@ -18,8 +18,10 @@ from .surface import (
     DRY_GROUND,
     SEA,
     bragg_frequency_hz,
+    ground_wave_attenuation,
     ground_wave_field_dbuv,
     sea_echo_spectrum,
+    sommerfeld_attenuation,
 )
 
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -328,7 +330,8 @@ def _build_sweep(iono, freqs_mhz=None, elevations_deg=None, max_range_km: float 
                 else:
                     why = "beyond one-hop reach"
                 msg = f"not illuminated: {why}"
-                gaps[i].set_visible(True)
+            for k, gap in enumerate(gaps):
+                gap.set_visible(k <= i and hit_info[k][1].size == 0)
             plane.set_color(HIT if lit else INK)
             cursor.set_xdata([f, f])
         else:
@@ -358,12 +361,11 @@ def animate_frequency_sweep(iono, out_path: str, freqs_mhz=None, elevations_deg=
     frequency, by mode. That is the frequency-management problem of an
     over-the-horizon radar.
     """
-    from matplotlib.animation import FuncAnimation, PillowWriter
+    from ..gif import animate_figure
 
     fig, update, freqs, _ = _build_sweep(iono, freqs_mhz, elevations_deg, max_range_km, vex, target_range_km,
                                          target_alt_km, target_window_km, width_in, dpi, coast_km)
-    anim = FuncAnimation(fig, update, frames=len(freqs), blit=False)
-    anim.save(out_path, writer=PillowWriter(fps=fps))
+    animate_figure(fig, update, len(freqs), out_path, fps, fig.dpi)
     plt.close(fig)
     return out_path
 
@@ -513,21 +515,48 @@ def plot_muf_curves(ionospheres: dict, freqs_mhz=None, max_range_km: float = 400
 # Surface wave
 # ---------------------------------------------------------------------------
 
-def plot_ground_wave(freqs_mhz=(3.0, 5.0, 13.0, 25.0), max_km: float = 150.0, ax=None):
+def plot_ground_wave(freqs_mhz=(3.0, 5.0, 13.0, 25.0), max_km: float = 1000.0, ax=None, curved: bool = True):
+    """Ground-wave field against distance over sea and dry land, and what the Earth's curvature takes away.
+
+    Left: field strength for a 1 kW short monopole. Right: the loss the spherical Earth adds to the plane-Earth
+    value over the sea. With ``ax`` given, or ``curved=False`` (plane Earth only), just the left panel is drawn.
+    """
     own = ax is None
+    two = own and curved
     if own:
-        fig, ax = plt.subplots(figsize=(6.5, 4), constrained_layout=True)
-    d = np.linspace(1, max_km, 400)
+        fig, axes = plt.subplots(1, 2 if two else 1, figsize=(11.5 if two else 6.5, 4.2), constrained_layout=True)
+        ax = axes[0] if two else axes
+    d = np.geomspace(1.0, max_km, 400)
+    ax.plot(d, 109.5 - 20 * np.log10(d), color=INK2, lw=0.8, ls=":", label="perfect ground (1/d)")
     for i, f in enumerate(freqs_mhz):
         c = SERIES[i % len(SERIES)]
-        ax.plot(d, ground_wave_field_dbuv(d, f, **SEA), color=c, lw=2, label=f"{f:g} MHz sea")
-        ax.plot(d, ground_wave_field_dbuv(d, f, **DRY_GROUND), color=c, lw=1.2, ls="--", label=f"{f:g} MHz dry land")
+        ax.plot(d, ground_wave_field_dbuv(d, f, **SEA, curved=curved), color=c, lw=2, label=f"{f:g} MHz sea")
+        ax.plot(d, ground_wave_field_dbuv(d, f, **DRY_GROUND, curved=curved), color=c, lw=1.2, ls="--",
+                label=f"{f:g} MHz dry land")
+    ax.set_xscale("log")
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:g}"))
     ax.set_xlabel("Distance (km)")
     ax.set_ylabel("Field strength (dBµV/m, 1 kW monopole)")
-    ax.set_ylim(-40, 110)
-    ax.set_title("HF ground wave: sea vs dry land (flat-earth Norton, valid to ~100 km)", fontsize=10, loc="left")
-    ax.legend(fontsize=7, frameon=False, ncol=2)
+    ax.set_xlim(1.0, max_km)
+    ax.set_ylim(-40, 115)
+    ax.set_title("HF ground wave: sea vs dry land" + ("" if curved else " (plane Earth)"), fontsize=10, loc="left")
+    ax.legend(fontsize=7, frameon=False, ncol=2, loc="lower left")
     _style(ax)
+    if two:
+        far = np.geomspace(10.0, max_km, 300)
+        for i, f in enumerate(freqs_mhz):
+            extra = 20 * np.log10(np.abs(sommerfeld_attenuation(far, f, **SEA))
+                                  / np.abs(ground_wave_attenuation(far, f, **SEA)))
+            axes[1].plot(far, extra, color=SERIES[i % len(SERIES)], lw=2, label=f"{f:g} MHz")
+        axes[1].set_xscale("log")
+        axes[1].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:g}"))
+        axes[1].set_xlim(10.0, max_km)
+        axes[1].set_ylim(0, 40)
+        axes[1].set_xlabel("Distance over the sea (km)")
+        axes[1].set_ylabel("Loss added by the Earth's curvature (dB, one way)")
+        axes[1].set_title("Spherical Earth against plane Earth", fontsize=10, loc="left")
+        axes[1].legend(fontsize=7, frameon=False, loc="upper left")
+        _style(axes[1])
     return fig if own else ax
 
 

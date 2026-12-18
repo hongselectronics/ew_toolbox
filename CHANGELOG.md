@@ -1,0 +1,64 @@
+# Changelog
+
+## 0.3.0 (2026-12-17)
+
+The first tagged release. Version 0.2.0 was the pulse deinterleaving testbed
+of 11 December 2026; everything below was added after it.
+
+### Added in the last change set
+
+- **Ground wave over a spherical Earth** (`hf/surface.py`). The residue series
+  for a smooth sphere of 4/3 radius, joined to Sommerfeld's plane-Earth
+  function at short range, with its own Airy functions, root finder and
+  complex error function in NumPy. It reproduces the two ground-level cases
+  in NTIA's published LF/MF model test data to 0.1 dB. `hf-groundwave` prints
+  it by default and `--flat-earth` gives the old values.
+- **Coverage through a day** (`hf-day`). A generic day-long ionosphere
+  (`ionosphere.diurnal`), a scan at each local time, a three-panel figure and
+  an animation.
+- **Animations** for the streaming deinterleaver
+  (`stream-deinterleave --gif`), the search receiver (`search-demo --gif`)
+  and TDOA geolocation (`geo-tdoa --gif`).
+- **`ew_toolbox.gif`**: a GIF writer that keeps one palette for the whole
+  film and stores only the pixels that change.
+- A lint job in CI (ruff: syntax, unused names, import order).
+
+### Changed
+
+- **`hf-swr` numbers.** The surface-wave radar model now uses the
+  spherical-Earth ground wave, so its ranges change. By day a 4.2 kt ship is
+  held to 380 km at 3.6 MHz (488 km before) and to 207 km at 12 MHz (130 km
+  before). The calibration point is unchanged: about 28 dB at 150 nmi.
+- **`hf-groundwave`** tabulates out to 400 km and plots to 1000 km, with the
+  loss the Earth's curvature adds.
+- Five of the existing GIFs are re-encoded with the new writer: 8.0 MB in
+  all before, 3.6 MB now, with the same frames and timing.
+
+### Fixed
+
+- **Two-way surface-wave loss.** `hfswr.py` added four times the one-way
+  attenuation in dB to the echo power where the physics calls for twice
+  (power goes as the fourth power of the field factor, and the factor was
+  already 20 log10). The calibration absorbed the error at the calibration
+  range and the fall-off on either side of it was too steep: at 3.6 MHz the
+  echo was 2.6 dB too strong at 100 km and 1.9 dB too weak at 400 km, and at
+  12 MHz it was 19 dB too strong at 100 km.
+- The frequency-sweep animation no longer depends on its frames being drawn
+  in order.
+
+### Earlier in this cycle (12 to 16 December 2026)
+
+- IQ front end with SDR loopback (USRP B205mini-i and B206mini-i, Pluto), a
+  channelized pulse detector and a monobit receiver model.
+- HF propagation: ray tracing through quasi-parabolic layers, skip distance,
+  MUF, ionograms, coverage, a sounding video, range-Doppler maps.
+- HF surface-wave radar model calibrated to a published detection (#2).
+- Emitter geolocation by TDOA, FDOA and AOA, with error ellipses checked by
+  Monte Carlo (#3), and a cross-check against ewgeo (#4).
+- Streaming deinterleaving, emitter analysis, the ESM chain and the wideband
+  search receiver.
+- Scan-timing geolocation of rotating radars (#5).
+- HF antennas over real ground and the skywave radar equation (#6), checked
+  against published figures (#7).
+- `hf-track`: an aircraft followed through skywave coverage (#8), drawn on
+  the ray picture (#9).
