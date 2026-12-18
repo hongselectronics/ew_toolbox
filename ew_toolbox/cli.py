@@ -414,6 +414,14 @@ def _add_scene_commands(sub) -> None:
     ts.add_argument("--speed", type=float, default=1.0, help="Playback speed (10 = ten times faster than real time)")
     ts.add_argument("--repeat", type=int, default=1, help="Serve this many connections, one after another")
 
+    wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the three scenes, "
+                                         "and the chart's relief when given an elevation file")
+    wd.add_argument("--out", default="docs/demo/data")
+    wd.add_argument("--terrain", default=None, help="Elevation mosaic (.npz, as --fetch-terrain writes) to bake the relief "
+                                                    "from. Without it only the scenes are rebuilt")
+    wd.add_argument("--fetch-terrain", default=None, metavar="NPZ", help="First download the chart's elevation tiles into "
+                                                                         "this file (about 15 MB, public, no account)")
+
 
 def _save_acmi(rec, path) -> None:
     n = rec.save(path)
@@ -422,6 +430,22 @@ def _save_acmi(rec, path) -> None:
 
 
 def _run_scene_command(args) -> None:
+    if args.cmd == "web-data":
+        from .web import STRAIT, fetch_terrain, write_scenes
+
+        if args.fetch_terrain:
+            print(f"Downloading elevation tiles into {args.fetch_terrain}...", flush=True)
+            w, h = fetch_terrain(STRAIT, args.fetch_terrain, log=print)
+            print(f"Saved {args.fetch_terrain} ({w} x {h} pixels)")
+        terrain = args.terrain or args.fetch_terrain
+        if terrain:
+            meta = STRAIT.bake(terrain, args.out)
+            print(f"Baked the relief: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, "
+                  f"deepest {meta['deepest_m']} m")
+        print("Running the three scenes (about ten seconds)...", flush=True)
+        write_scenes(args.out, STRAIT, log=print)
+        print(f"Saved the demo's data to {args.out}")
+        return
     if args.cmd == "tacview-stream":
         from .tacview import serve
 
@@ -759,7 +783,7 @@ def main() -> None:
     elif args.cmd.startswith("geo-"):
         _run_geoloc_command(args)
 
-    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream"):
+    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data"):
         _run_scene_command(args)
 
     elif args.cmd == "search-demo":

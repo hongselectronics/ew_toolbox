@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Live 3D demo** (`docs/demo`, `ew_toolbox/web/`, `web-data`). A web page that plays three scenes on a
+  chart with real relief and sea-floor depths: an emitter located from time and Doppler differences,
+  ships located from the timing of their radar beams, and a jammer against four radars with one
+  radar's display beside it. The page draws only what `ew-toolbox web-data` writes; the curves each
+  measurement puts the emitter on are found by contouring the toolbox's measurement models. A film
+  mode plays the three scenes in 72 seconds. Notional scenes on a real map; see `docs/web_demo.md`.
 - **Tacview output** (`ew_toolbox/tacview/`). ACMI 2.2 recordings written with the standard
   library, a reader for checking them, and a real-time telemetry host. `--acmi` on `geo-tdoa`,
   `geo-fdoa`, `geo-aoa`, `scan-locate`, `hf-track` and `engage-demo`; `tacview-stream` plays a

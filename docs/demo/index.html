@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ew_toolbox: electronic warfare on a real chart</title>
+<meta name="description" content="Three electronic-warfare scenes computed by the ew_toolbox Python package and drawn on a relief chart: an emitter located from time and Doppler differences, ships located by the timing of their radar beams, and a jammer against four radars. Notional scenes on a real map.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ew_toolbox: electronic warfare on a real chart">
+<meta property="og:description" content="Three scenes computed in Python and drawn in 3D: emitter geolocation, beam-timing geolocation, and a learned jamming policy against four radars.">
+<meta property="og:image" content="https://hongselectronics.github.io/ew_toolbox/demo/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/site.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D chart of the Taiwan Strait with the selected scene"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header id="top">
+  <a class="mark" href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a>
+  <nav id="tabs" aria-label="Scenes">
+    <a href="#hunt" data-chapter="hunt">Emitter hunt</a>
+    <a href="#scan" data-chapter="scan">Beam timing</a>
+    <a href="#run" data-chapter="run">Jammer run</a>
+  </nav>
+  <ul id="key" aria-label="Colour key">
+    <li class="k-magenta">radars and emitters</li>
+    <li class="k-ice">receivers and what they measure</li>
+    <li class="k-sodium">jamming</li>
+  </ul>
+  <button id="film" type="button">Play the film</button>
+</header>
+
+<section id="caption" aria-live="polite">
+  <h1 id="caption-title"></h1>
+  <p id="caption-body"></p>
+</section>
+
+<aside id="panel" aria-label="Instruments">
+  <h2 id="panel-title"></h2>
+  <canvas id="scope" width="560" height="560"></canvas>
+  <p id="scope-note"></p>
+  <dl id="readout"></dl>
+  <div id="extra"></div>
+</aside>
+
+<footer id="bar">
+  <button id="play" type="button" aria-label="Pause">Pause</button>
+  <div id="track" role="slider" tabindex="0" aria-label="Time in the scene" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div id="ticks"></div>
+    <div id="fill"></div>
+    <div id="knob"></div>
+  </div>
+  <output id="clock">00:00</output>
+  <label class="speed">Speed
+    <select id="speed" aria-label="Playback speed"></select>
+  </label>
+  <button id="home" type="button">Reset view</button>
+</footer>
+
+<p id="note">Notional scenario. Only the map is real: every ship, radar, receiver and aircraft is invented, with generic textbook parameters.
+  Every number on this page was computed by the <a href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a> Python package. Drag to turn the chart, scroll to zoom.
+  <span id="credit"></span></p>
+
+<div id="loading">Loading the chart</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
