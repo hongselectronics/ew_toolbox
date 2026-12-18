@@ -6,6 +6,7 @@ import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { Line2 } from '../vendor/jsm/lines/Line2.js';
 import { LineGeometry } from '../vendor/jsm/lines/LineGeometry.js';
 import { LineMaterial } from '../vendor/jsm/lines/LineMaterial.js';
@@ -17,6 +18,8 @@ export const at = (e, n, hKm = 0) => new THREE.Vector3(e, hKm * VEX, -n);
 export const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+// Flat things that lie on the sea are pulled a little toward the eye, so they never fight the surface for the same depth.
+const LIFT = { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -8 };
 
 const TERRAIN_VERT = /* glsl */`
 uniform sampler2D uH; uniform vec4 uWin; uniform float uVex;
@@ -31,38 +34,40 @@ void main() {
 const TERRAIN_FRAG = /* glsl */`
 uniform sampler2D uH; uniform vec2 uTexel; uniform vec2 uSize; uniform float uStep;
 uniform vec3 uBone, uLow, uShadow, uShelf, uDeep, uAbyss, uCoast;
+uniform sampler2D uSar; uniform vec2 uSarBox; uniform float uSarFront, uSarMix;      // a radar image laid over the sheet, south of a moving front
 varying vec2 vUv;
 float land(vec2 uv) { return max(texture2D(uH, uv).r, 0.0); }
-float aa(float x) { return max(fwidth(x), 1e-5); }          // never zero: smoothstep with equal edges is undefined, and flat sea floor has no slope
-float isobath(float d, float level) { return 1.0 - smoothstep(0.0, 1.3 * aa(d), abs(d - level)); }
+float isobath(float d, float level, float w) { return 1.0 - smoothstep(0.0, 1.3 * w, abs(d - level)); }
 void main() {
+  // Every derivative and texture lookup is taken here, before any branch: inside one they are undefined on some GPUs.
   vec2 toEdge = min(vUv, 1.0 - vUv) * uSize;
   float edge = min(toEdge.x, toEdge.y);
   float h = texture2D(uH, vUv).r;
-  vec3 col;
-  if (h > 0.0) {
-    float de = (land(vUv + vec2(uTexel.x, 0.0)) - land(vUv - vec2(uTexel.x, 0.0))) / (2.0 * uStep);
-    float dn = (land(vUv - vec2(0.0, uTexel.y)) - land(vUv + vec2(0.0, uTexel.y))) / (2.0 * uStep);
-    vec3 n = normalize(vec3(-3.2 * de, 1.0, 3.2 * dn));
-    float lit = max(dot(n, normalize(vec3(-0.62, 0.52, -0.58))), 0.0);
-    float sky = 0.5 + 0.5 * n.y;
-    vec3 albedo = mix(uLow, uBone, smoothstep(0.0, 0.9, h));
-    col = albedo * (0.16 + 0.22 * sky + 0.74 * lit) + uShadow * (1.0 - lit) * 0.10;
-    float c = abs(fract(h / 0.5 - 0.5) - 0.5) / aa(h / 0.5);
-    col *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, 1.0, c)) * smoothstep(0.25, 0.5, h);
-  } else {
-    float d = -h;
-    col = mix(uShelf, uDeep, smoothstep(0.0, 0.16, d));
-    col = mix(col, uAbyss, smoothstep(0.16, 3.2, d));
-    float iso = max(max(isobath(d, 0.05), isobath(d, 0.2)), max(max(isobath(d, 1.0), isobath(d, 2.0)), max(isobath(d, 3.0), max(isobath(d, 4.0), isobath(d, 5.0)))));
-    col += iso * vec3(0.045, 0.085, 0.13);
-  }
-  float coast = (1.0 - smoothstep(0.0, 1.4 * aa(h), abs(h))) * step(abs(h), 0.03);
+  float wh = max(fwidth(h), 1e-5);                            // never zero: flat sea floor has no slope
+  float de = (land(vUv + vec2(uTexel.x, 0.0)) - land(vUv - vec2(uTexel.x, 0.0))) / (2.0 * uStep);
+  float dn = (land(vUv - vec2(0.0, uTexel.y)) - land(vUv + vec2(0.0, uTexel.y))) / (2.0 * uStep);
+  vec3 n = normalize(vec3(-3.2 * de, 1.0, 3.2 * dn));
+  float lit = max(dot(n, normalize(vec3(-0.62, 0.52, -0.58))), 0.0);
+  float sky = 0.5 + 0.5 * n.y;
+  float up = max(h, 0.0);
+  vec3 ground = mix(uLow, uBone, smoothstep(0.0, 0.9, up)) * (0.16 + 0.22 * sky + 0.74 * lit) + uShadow * (1.0 - lit) * 0.10;
+  float c = abs(fract(up / 0.5 - 0.5) - 0.5) / (2.0 * wh);
+  ground *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, 1.0, c)) * smoothstep(0.25, 0.5, up);
+  float d = max(-h, 0.0);
+  vec3 water = mix(uShelf, uDeep, smoothstep(0.0, 0.16, d));
+  water = mix(water, uAbyss, smoothstep(0.16, 3.2, d));
+  float iso = max(max(isobath(d, 0.05, wh), isobath(d, 0.2, wh)), max(max(isobath(d, 1.0, wh), isobath(d, 2.0, wh)), max(isobath(d, 3.0, wh), max(isobath(d, 4.0, wh), isobath(d, 5.0, wh)))));
+  water += iso * vec3(0.045, 0.085, 0.13);
+  vec3 col = mix(water, ground, step(0.0, h) * step(1e-6, up));
+  float coast = (1.0 - smoothstep(0.0, 1.4 * wh, abs(h))) * step(abs(h), 0.03);
   col = mix(col, uCoast, 0.5 * coast);
+  float echo = texture2D(uSar, vUv).r, swath = step(uSarBox.x, vUv.x) * step(vUv.x, uSarBox.y) * uSarMix;
+  col = mix(col, mix(vec3(0.006, 0.016, 0.040), vec3(0.80, 0.95, 1.0) * 1.08, echo * echo), 0.96 * swath * step(uSarFront, vUv.y));
+  col += vec3(0.74, 0.93, 1.0) * 1.5 * swath * (1.0 - smoothstep(0.0, 0.0035, abs(vUv.y - uSarFront)));
   float line = 1.0 - smoothstep(0.55, 0.95, edge);
   line = max(line, (1.0 - smoothstep(0.0, 0.25, abs(edge - 6.0))) * 0.55);
   col = mix(col, uBone * 0.72, line);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(clamp(col, 0.0, 8.0), 1.0);
 }`;
 
 const TABLE_FRAG = /* glsl */`
@@ -80,39 +85,45 @@ uniform vec3 uColor, uNoise;
 varying vec2 vP;
 const float TAU = 6.28318530718;
 void main() {
-  float r = length(vP);
-  if (r > uR) discard;
-  float az = atan(vP.x, vP.y);
+  float r = length(vP), wr = max(fwidth(r), 1e-5), inside = step(r, uR);
+  float az = r > 1e-4 ? atan(vP.x, vP.y) : 0.0;
   float behind = mod(uAz - az, TAU);
-  float off = min(behind, TAU - behind);
-  float core = exp(-pow(off / uBw, 2.0));
+  float off = min(behind, TAU - behind) / uBw;
+  float core = exp(-off * off);
   float glow = uGlow * exp(-behind / 0.9) * (1.0 - uStare);
-  float reach = smoothstep(uR, uR * 0.93, r) * smoothstep(0.0, uR * 0.03, r);
-  float fall = mix(1.0, 0.42, r / uR);
+  float reach = (1.0 - smoothstep(uR * 0.93, uR, r)) * smoothstep(0.0, uR * 0.03, r);
+  float fall = mix(1.0, 0.42, min(r / uR, 1.0));
   float beam = (core * mix(1.0, 1.9, uStare) + glow) * reach * fall;
-  float rim = (1.0 - smoothstep(0.0, 1.6 * fwidth(r), abs(r - uR * 0.985))) * 0.34;
-  float rings = (1.0 - smoothstep(0.0, 1.4 * fwidth(r), abs(mod(r + uRing * 0.5, uRing) - uRing * 0.5))) * 0.07 * step(r, uR * 0.97);
+  float rim = (1.0 - smoothstep(0.0, 1.6 * wr, abs(r - uR * 0.985))) * 0.34;
+  float rings = (1.0 - smoothstep(0.0, 1.4 * wr, abs(mod(r + uRing * 0.5, uRing) - uRing * 0.5))) * 0.07 * step(r, uR * 0.97);
   vec3 col = uColor * (beam * uGain + rim + rings);
-  float soff = mod(uStrobeAz - az + TAU * 0.5, TAU) - TAU * 0.5;
+  float soff = (mod(uStrobeAz - az + TAU * 0.5, TAU) - TAU * 0.5) / 0.022;
   float flick = 0.7 + 0.3 * sin(uTime * 23.0 - r * 1.3) * sin(uTime * 7.3 + r * 0.31);
-  col += uNoise * uStrobe * exp(-pow(soff / 0.022, 2.0)) * reach * flick * 1.15;
+  col += uNoise * uStrobe * exp(-soff * soff) * reach * flick * 1.15;
   float dash = step(0.5, fract(az / TAU * 36.0));
-  col += uNoise * step(0.001, uBurn) * dash * (1.0 - smoothstep(0.0, 1.8 * fwidth(r), abs(r - uBurn))) * 0.7;
-  float a = clamp(max(max(col.r, col.g), col.b), 0.0, 1.0);
-  gl_FragColor = vec4(col, a);
+  col += uNoise * step(0.001, uBurn) * dash * (1.0 - smoothstep(0.0, 1.8 * wr, abs(r - uBurn))) * 0.7;
+  col = clamp(col * inside, 0.0, 16.0);
+  gl_FragColor = vec4(col, clamp(max(max(col.r, col.g), col.b), 0.0, 1.0));
 }`;
 
 const RIPPLE_FRAG = /* glsl */`
 uniform float uR, uTime, uGap, uGain; uniform vec3 uColor;
 varying vec2 vP;
 void main() {
-  float r = length(vP);
-  if (r > uR) discard;
+  float r = length(vP), wr = max(fwidth(r), 1e-5), inside = step(r, uR);
   float w = abs(fract((r - uTime) / uGap) - 0.5) * uGap;
-  float ring = 1.0 - smoothstep(0.0, 1.5 * fwidth(r), w - 0.0);
-  float fade = pow(1.0 - r / uR, 1.6) * smoothstep(0.0, 4.0, r);
-  gl_FragColor = vec4(uColor * ring * fade * uGain, ring * fade);
+  float ring = 1.0 - smoothstep(0.0, 1.5 * wr, w);
+  float k = clamp(1.0 - r / uR, 0.0, 1.0);
+  float fade = k * sqrt(k) * smoothstep(0.0, 4.0, r) * inside;
+  gl_FragColor = vec4(clamp(uColor * ring * fade * uGain, 0.0, 16.0), ring * fade);
 }`;
+
+// Between the scene and the glow: one bad pixel (not a number, or negative) would otherwise be smeared into a dark block.
+const CLEAN = { uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`uniform sampler2D tDiffuse; varying vec2 vUv;
+float fix(float x) { return x >= 0.0 ? min(x, 64.0) : 0.0; }
+void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(fix(c.r), fix(c.g), fix(c.b), 1.0); }` };
 
 const DISC_VERT = /* glsl */`
 varying vec2 vP; varying vec3 vPos;
@@ -134,6 +145,7 @@ export class World {
     const target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(r, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new ShaderPass(CLEAN));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.5, 0.45, 1.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -171,13 +183,15 @@ export class World {
     plane.rotateX(-Math.PI / 2); plane.translate((win.e0 + win.e1) / 2, 0, -(win.n0 + win.n1) / 2);
     const lin = (hex, k = 1) => ({ value: hdr(hex, k) });
     const sheet = new THREE.Mesh(plane, new THREE.ShaderMaterial({
-      vertexShader: TERRAIN_VERT, fragmentShader: TERRAIN_FRAG, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
+      vertexShader: TERRAIN_VERT, fragmentShader: TERRAIN_FRAG,
       uniforms: { uH: { value: tex }, uWin: { value: new THREE.Vector4(win.e0, win.n1, 1 / we, 1 / hn) }, uVex: { value: VEX },
         uTexel: { value: new THREE.Vector2(1 / win.w, 1 / win.h) }, uSize: { value: new THREE.Vector2(we, hn) }, uStep: { value: win.step },
         uBone: lin('#E6DFCD', 0.86), uLow: lin('#A9AD9F', 0.8), uShadow: lin('#1B3A6B'), uShelf: lin('#1A4C78'), uDeep: lin('#0C2548'),
-        uAbyss: lin('#061229'), uCoast: lin('#F3EEDF') } }));
-    sheet.frustumCulled = false; this.scene.add(sheet);
-    const table = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, -0.6, 0),
+        uAbyss: lin('#061229'), uCoast: lin('#F3EEDF'), uSar: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) },
+        uSarBox: { value: new THREE.Vector2(0, 0) }, uSarFront: { value: 2 }, uSarMix: { value: 0 } } }));
+    sheet.material.uniforms.uSar.value.needsUpdate = true;
+    sheet.frustumCulled = false; this.scene.add(sheet); this.sheet = sheet;
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, -2.5, 0),
       new THREE.ShaderMaterial({ vertexShader: DISC_VERT, fragmentShader: TABLE_FRAG }));
     this.scene.add(table);
     for (const set of [geo.meridians, geo.parallels]) for (const g of set) {
@@ -187,6 +201,25 @@ export class World {
     for (const p of geo.parallels) { const [e, n] = p.pts[0]; if (Math.abs(e - win.e0) < 3) this.tag(`${p.deg}°N`, 'deg', at(win.e0 - 12, n, 0), 'center'); }
     await document.fonts.load('italic 400 64px Newsreader');
     for (const lab of geo.labels) if (lab.kind === 'sea') this.scene.add(this.waterName(lab));
+  }
+
+  // An 8-bit grey picture as a texture on the sheet's own grid (row 0 at the north edge), and as a bitmap for the panel.
+  async gray(url) {
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const cv = document.createElement('canvas'); cv.width = bitmap.width; cv.height = bitmap.height;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bitmap, 0, 0);
+    const px = g.getImageData(0, 0, cv.width, cv.height).data, red = new Uint8Array(cv.width * cv.height);
+    for (let i = 0; i < red.length; i++) red[i] = px[4 * i];
+    const tex = new THREE.DataTexture(red, cv.width, cv.height, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    return { tex, canvas: cv };
+  }
+
+  // Lay a radar image over the sheet between two eastings, shown south of the line at northing 'front'. Call with no image to remove it.
+  radar(tex, e0 = 0, e1 = 0, front = 0) {
+    const u = this.sheet.material.uniforms, w = this.geo.window;
+    u.uSarMix.value = tex ? 1 : 0; if (!tex) return;
+    u.uSar.value = tex; u.uSarBox.value.set((e0 - w.e0) / (w.e1 - w.e0), (e1 - w.e0) / (w.e1 - w.e0)); u.uSarFront.value = (w.n1 - front) / (w.n1 - w.n0);
   }
 
   heightAt(e, n) {                                   // land height in km at a point, 0 at sea
@@ -203,7 +236,7 @@ export class World {
     g.font = font; g.letterSpacing = '0.32em'; g.fillStyle = '#EAE3D2'; g.textBaseline = 'middle'; g.fillText(text, 20, cv.height / 2);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const tall = 15 * size, mesh = new THREE.Mesh(new THREE.PlaneGeometry(tall * cv.width / cv.height, tall).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.34, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.34, depthWrite: false, ...LIFT }));
     mesh.position.copy(at(e, n, 0.006)); mesh.rotation.y = THREE.MathUtils.degToRad(rot);
     return mesh;
   }
@@ -213,7 +246,7 @@ export class World {
     const flat = []; for (const p of points) flat.push(p.x, p.y, p.z);
     if (closed && points.length) flat.push(points[0].x, points[0].y, points[0].z);
     const mat = new LineMaterial({ color: hdr(color, gain), linewidth: width, transparent: true, opacity, dashed, dashSize: dash, gapSize: gap,
-      depthWrite: false });
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 });
     const l = new Line2(new LineGeometry().setPositions(flat.length ? flat : [0, 0, 0, 0, 0, 0]), mat);
     if (dashed) l.computeLineDistances();
     l.frustumCulled = false; l.userData.gain = gain; l.userData.hex = color;
@@ -233,7 +266,7 @@ export class World {
 
   disc(e, n, r, fragmentShader, uniforms, h = 0.008) {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      vertexShader: DISC_VERT, fragmentShader, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      vertexShader: DISC_VERT, fragmentShader, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...LIFT }));
     mesh.position.copy(at(e, n, h)); mesh.renderOrder = 2;
     return mesh;
   }
@@ -248,10 +281,11 @@ export class World {
     return this.disc(e, n, r, RIPPLE_FRAG, { uR: { value: r }, uTime: { value: 0 }, uGap: { value: gap }, uGain: { value: gain }, uColor: { value: hdr(color) } }, 0.005);
   }
 
-  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'fix' (a ring).
+  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'sat' (a body with two panels), 'fix' (a ring).
   marker(kind, color, px = 15, gain = 1.15) {
     const shapes = { aircraft: [[0, -1.7], [0.95, 1.1], [0, 0.55], [-0.95, 1.1]], ship: [[0, -1.5], [0.55, -0.5], [0.55, 1.2], [-0.55, 1.2], [-0.55, -0.5]],
-      site: [[0, -1], [1, 0], [0, 1], [-1, 0]] };
+      site: [[0, -1], [1, 0], [0, 1], [-1, 0]],
+      sat: [[-0.32, -0.5], [0.32, -0.5], [0.32, -0.16], [1.7, -0.16], [1.7, 0.16], [0.32, 0.16], [0.32, 0.5], [-0.32, 0.5], [-0.32, 0.16], [-1.7, 0.16], [-1.7, -0.16], [-0.32, -0.16]] };
     const geom = kind === 'fix' ? new THREE.RingGeometry(0.74, 1, 44) : new THREE.ShapeGeometry(new THREE.Shape(shapes[kind].map(([x, z]) => new THREE.Vector2(x, -z))));
     const mesh = new THREE.Mesh(geom.rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: hdr(color, gain), side: THREE.DoubleSide, depthTest: false, transparent: true }));
@@ -283,6 +317,8 @@ export class World {
       if (tw.t >= 1) this.tween = null;
     }
     this.controls.update();
+    const near = clamp(0.02 * this.camera.position.distanceTo(this.controls.target), 0.5, 30);
+    if (Math.abs(near - this.camera.near) > 0.05 * this.camera.near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     const perPx = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.h;
     for (const s of this.sized) if (s.obj.visible) s.obj.scale.setScalar(Math.max(0.02, s.obj.getWorldPosition(_v).distanceTo(this.camera.position) * perPx * s.px));
     this.composer.render();

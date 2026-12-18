@@ -1,4 +1,4 @@
-"""The live demo's data: the chart sheet, the relief it bakes, and the three scenes written for the web page."""
+"""The live demo's data: the chart sheet, the relief it bakes, and the scenes written for the web page."""
 
 import io
 import json
@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from ew_toolbox.web import STRAIT, Chart, fetch_terrain, hunt, run, scan
+from ew_toolbox.web import STRAIT, Chart, fetch_terrain, hunt, run, sar, scan
 from ew_toolbox.web.chart import decode_terrarium, sample_mosaic, tile_xy, unpack_heights
 from ew_toolbox.web.scenes import contours, simplify
 
@@ -155,3 +155,28 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     barrage = next(p for p in json.loads((out / "run.json").read_text())["policies"] if p["policy"] == "always barrage")
     assert learned["cost"] < barrage["cost"]
     assert not (out / "terrain.png").exists()                                           # no elevation file given, so no relief
+
+
+def test_sar_scene_images_the_sheet_and_focuses_a_ship():
+    w, h = STRAIT.size
+    z = np.full((h, w), -60.0)
+    z[:, 300:420] = 40.0                                                                # a strip of low land inside the swath
+    d = sar(STRAIT, z)
+    wide, chip = d["images"]["sar.png"], d["images"]["sar_chip.png"]
+    assert wide.shape == (h, w) and wide.dtype == np.uint8
+    c0, c1 = [int(round((d["swath"][k] - STRAIT.e0) / STRAIT.step)) for k in ("e0", "e1")]
+    assert not wide[:, :c0].any() and not wide[:, c1:].any()                            # nothing outside the swath
+    row = lambda n: int((STRAIT.n1 - n) / STRAIT.step)
+    quiet = wide[row(-150) - 20:row(-150) + 20]
+    assert quiet[:, 320:400].mean() > 3 * quiet[:, 600:900].mean()                      # land is bright, the sea is dark
+    j = d["jammer"]
+    assert wide[row(j["n"]), 600:900].mean() > 4 * quiet[:, 600:900].mean() and j["js_db"] > 0   # the stripe crosses the swath
+    assert j["ships_hidden"] == ["C"] and 0 < j["hidden_km"] < 3 * j["lobe_km"]
+    k = d["chip"]
+    assert chip.shape == (k["size"], k["size"] * len(k["frames"]))
+    assert [f["pulses"] for f in k["frames"]][-1] == k["pulses"] and k["frames"][-1]["detail_m"] == pytest.approx(k["limit_m"], rel=0.02)
+    assert k["measured"]["along_m"] == pytest.approx(k["theory"]["along_m"], rel=0.1)
+    assert k["measured"]["range_m"] == pytest.approx(k["theory"]["range_m"], rel=0.1)
+    assert d["pass_s"] == pytest.approx((STRAIT.n1 - STRAIT.n0 + 40) / d["track"]["speed_kms"])
+    json.dumps({key: value for key, value in d.items() if key != "images"})             # everything else is plain numbers
+

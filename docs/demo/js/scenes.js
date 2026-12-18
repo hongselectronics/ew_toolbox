@@ -1,4 +1,4 @@
-// The three scenes. Each one draws what its JSON file says; nothing here invents a number.
+// The scenes. Each one draws what its JSON file says; nothing here invents a number.
 import * as THREE from 'three';
 import { VEX, HEX, at, clamp, lerp } from './world.js';
 
@@ -15,6 +15,9 @@ function setSeg(line, a, b) {                      // move a two-point Line2 wit
   if (line.material.dashed) line.computeLineDistances();
 }
 
+// Seconds a caption needs on screen: a moment to find it, then a little over three words a second.
+export const readSeconds = (cap) => 2.5 + cap.join(' ').replace(/<[^>]+>/g, '').trim().split(/\s+/).length / 3.3;
+
 class Scene {
   constructor(world, data) {
     this.world = world; this.d = data; this.id = data.id; this.duration = data.duration;
@@ -24,6 +27,13 @@ class Scene {
   tag(html, cls, pos) { const t = this.world.tag(html, cls, pos); t.group = this.group; this.tags.push(t); return t; }
   show(on) { this.group.visible = on; }
   ticks() { return []; }
+  // Lay captions over the scene in order. Each starts no earlier than its own 'from' and no earlier than the one before
+  // it has had time to be read at the default speed; the last one stays up to the end.
+  lay(t, caps) {
+    let start = 0, now = caps[0].cap;
+    for (const c of caps) { start = Math.max(start, c.from ?? 0); if (t < start) break; now = c.cap; start += readSeconds(c.cap) * this.speed; }
+    return now;
+  }
   extra(el) { el.innerHTML = ''; }
   frameCanvas(g, S) { g.clearRect(0, 0, S, S); g.fillStyle = '#081732'; g.fillRect(0, 0, S, S); }
 }
@@ -31,7 +41,7 @@ class Scene {
 // ================================================================================================ emitter hunt
 export class Hunt extends Scene {
   title = 'Close-up of the fix, 3 km across';
-  speeds = [1, 2, 5, 10]; speed = 5; loop = false;
+  speeds = [1, 2, 3, 5, 10]; speed = 3; loop = false;
   home = { pos: [-52, 205, 232], target: [26, 0, -10] };
 
   constructor(world, data) {
@@ -87,12 +97,17 @@ export class Hunt extends Scene {
   }
 
   caption(t) {
-    const d = this.d, k = this.looks(t), first = d.snaps[0];
-    if (k < 2) return ['Two aircraft listen to one ship.', `A ship in mid-strait transmits on ${fmt(d.f0_mhz, 0)} MHz. Each aircraft hears it at a slightly different moment and a slightly different frequency.`];
-    if (k < 8) return ['Every look draws two curves through the ship.', 'Solid: every place that gives this time difference. Dashed: every place that gives this Doppler difference. The ship is where they cross.'];
-    const s = d.snaps[k - 1];
-    return [`After ${k} looks the ship is inside ${metres(s.axes_km[0])} by ${metres(s.axes_km[1])}.`,
-      `Timing good to <b>${fmt(d.sigma_tdoa_ns, 0)} ns</b>, frequency to <b>${d.sigma_fdoa_hz} Hz</b>. The first look alone gave ${metres(first.axes_km[0])} by ${metres(first.axes_km[1])}. This fix misses the ship by <b>${fmt(s.miss_m, 0)} m</b>.`];
+    const d = this.d, first = d.snaps[0], last = d.snaps[d.snaps.length - 1], gap = this.duration / d.snaps.length;
+    return this.lay(t, [
+      { cap: ['Two aircraft listen to one ship.', `A ship in mid-strait transmits on ${fmt(d.f0_mhz, 0)} MHz. Each aircraft hears it at a slightly different moment and a slightly different frequency.`] },
+      { from: 2 * gap, cap: ['Every look draws two curves through the ship.', 'Solid: every place that gives this time difference. Dashed: every place that gives this Doppler difference. The ship is where they cross.'] },
+      { from: 6 * gap, cap: [`${d.snaps.length} looks put the ship inside ${metres(last.axes_km[0])} by ${metres(last.axes_km[1])}.`,
+        `The first look alone gave ${metres(first.axes_km[0])} by ${metres(first.axes_km[1])}. With timing good to <b>${fmt(d.sigma_tdoa_ns, 0)} ns</b> and frequency to <b>${d.sigma_fdoa_hz} Hz</b>, the last fix misses by <b>${fmt(last.miss_m, 0)} m</b>.`] }]);
+  }
+  get film() {
+    const d = this.d, last = d.snaps[d.snaps.length - 1];
+    return { listen: ['Two aircraft listen to one ship.', 'Each hears it at a slightly different moment and a slightly different frequency.'],
+      fix: [`${d.snaps.length} looks put the ship inside ${metres(last.axes_km[0])} by ${metres(last.axes_km[1])}.`, 'Every look adds a curve of equal delay and one of equal Doppler. The ship is where they cross.'] };
   }
 
   note() { return 'Each look adds a line of equal delay (solid) and one of equal Doppler (dashed). The ellipse holds the ship 95 % of the time.'; }
@@ -185,10 +200,16 @@ export class Scan extends Scene {
   }
 
   caption(t) {
-    const d = this.d, s = d.ships[this.pick], a = s.arcs, phase = t / this.duration;
-    if (phase < 0.3) return ['Three ships, three radars, each turning at its own rate.', `Three receivers on high ground hear a beam only as it sweeps past them, once a turn. At ${fmt(d.farthest_km, 0)} km that is all there is to work with.`];
-    if (phase < 0.65) return ['The gap between two sweeps is an angle.', `Ship ${s.name}'s antenna turns once every <b>${fmt(s.period_fit_s, 3)} s</b>. From RX${a[0].from} round to RX${a[0].to} is <b>${fmt(a[0].angle_deg, 1)}°</b> of that turn, and round to RX${a[1].to} is <b>${fmt(a[1].angle_deg, 1)}°</b>.`];
-    return ['Two angles, two arcs, one crossing.', `Every point on an arc sees a pair of receivers under the measured angle. The arcs cross <b>${fmt(s.error_m, 0)} m</b> from ship ${s.name}, with a 95 % ellipse ${metres(s.axes_km[0])} by ${metres(s.axes_km[1])}.`];
+    const d = this.d, s = d.ships[this.pick], a = s.arcs;
+    return this.lay(t, [
+      { cap: ['Three ships, three radars, each turning at its own rate.', `Three receivers on high ground hear a beam only as it sweeps past them, once a turn. At ${fmt(d.farthest_km, 0)} km that is all there is to work with.`] },
+      { from: 0.3 * this.duration, cap: ['The gap between two sweeps is an angle.', `Ship ${s.name}'s antenna turns once every <b>${fmt(s.period_fit_s, 3)} s</b>. From RX${a[0].from} round to RX${a[0].to} is <b>${fmt(a[0].angle_deg, 1)}°</b> of that turn, and round to RX${a[1].to} is <b>${fmt(a[1].angle_deg, 1)}°</b>.`] },
+      { from: 0.65 * this.duration, cap: ['Two angles, two arcs, one crossing.', `Every point on an arc sees a pair of receivers under the measured angle. The arcs cross <b>${fmt(s.error_m, 0)} m</b> from ship ${s.name}, with a 95 % ellipse ${metres(s.axes_km[0])} by ${metres(s.axes_km[1])}.`] }]);
+  }
+  get film() {
+    const s = this.d.ships[this.pick];
+    return { sweep: ['Three ships, three radars, each turning at its own rate.', 'Receivers on high ground hear a beam only as it sweeps past them, once a turn.'],
+      cross: ['Two angles, two arcs, one crossing.', `The gap between two sweeps is an angle. The arcs cross <b>${fmt(s.error_m, 0)} m</b> from ship ${s.name}.`] };
   }
 
   note() { return `The dial is one turn of ship ${this.d.ships[this.pick].name}'s antenna, timed from the moment it sweeps RX0. Inset: the fix, 2 km across.`; }
@@ -237,9 +258,88 @@ export class Scan extends Scene {
   }
 }
 
+// ================================================================================================ radar image
+export class Sar extends Scene {
+  speeds = [1, 2, 3, 6]; speed = 3; loop = false;
+  home = { pos: [-960, 800, 1180], target: [-80, 230, 0] };
+
+  constructor(world, data, assets) {
+    super(world, data);
+    const d = data, w = world, tr = d.track, sw = d.swath; this.assets = assets;
+    this.end = tr.n_start + d.pass_s * tr.speed_kms; this.jamAt = (d.jammer.n - tr.n_start) / tr.speed_kms;
+    this.add(w.line([this.orbit(tr.n_start), this.orbit(this.end)], { color: HEX.ice, width: 1.1, opacity: 0.3 }));
+    this.add(w.line([at(tr.e, tr.n_start, 0.01), at(tr.e, this.end, 0.01)], { color: HEX.ice, width: 1, opacity: 0.22, dashed: true, dash: 7, gap: 7 }));
+    for (const e of [sw.e0, sw.e1]) this.add(w.line([at(e, tr.n_start + 20, 0.01), at(e, this.end - 20, 0.01)], { color: HEX.ice, width: 1, opacity: 0.16 }));
+    this.sat = this.add(w.marker('sat', HEX.ice, 13, 1.5)); this.satTag = this.tag('Radar satellite', 'ice');
+    this.plumb = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 1, opacity: 0.25, dashed: true, dash: 5, gap: 5 }));
+    this.front = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 2.2, gain: 1.6 }));
+    this.rays = [0, 1].map(() => this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 1, opacity: 0.5 })));
+    this.fan = this.add(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(HEX.ice), transparent: true, opacity: 0.075, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })));
+    this.fan.frustumCulled = false;
+    d.ships.forEach((s) => {                                    // only the ships the captions speak of are named: at this scale the rest would overlap
+      const m = this.add(w.marker('ship', HEX.magenta, 8, 1.4)); m.position.copy(at(s.e, s.n, 0.03));
+      if (s.name === d.chip.ship || d.jammer.ships_hidden.includes(s.name)) this.tag(`Ship ${s.name}`, 'magenta', at(s.e, s.n, 0.03)).dy = s.name === d.chip.ship ? 12 : -16;
+    });
+    const j = this.add(w.marker('site', HEX.sodium, 9, 1.6)); j.position.copy(at(d.jammer.e, d.jammer.n, 0.03));
+    this.jamTag = this.tag(`Jammer<small>${fmt(d.jammer.erp_w / 1000, 0)} kW effective</small>`, 'sodium', at(d.jammer.e, d.jammer.n, 0.03)); this.jamTag.anchor = 'left'; this.jamTag.dx = -118; this.jamTag.dy = 4;
+    this.add(w.ring(d.chip.e, d.chip.n, 7, { color: HEX.ice, width: 1.6, opacity: 0.85 }));
+  }
+
+  orbit(n) { return new THREE.Vector3(this.d.track.e, this.d.track.alt_km, -n); }        // true height: the satellite is not stretched like the relief
+  show(on) { super.show(on); if (!on) this.world.radar(null); }
+  ticks() { return [{ t: this.jamAt, cls: 'jam' }, { t: this.d.pass_s, cls: 'track' }]; }
+  frameAt(t) { const d = this.d; return t < d.pass_s + 3 ? 0 : Math.min(d.chip.frames.length - 1, Math.floor((t - d.pass_s - 3) / 8.5)); }
+
+  update(t) {
+    const d = this.d, tr = d.track, sw = d.swath, over = t < d.pass_s, n = tr.n_start + Math.min(t, d.pass_s) * tr.speed_kms, p = this.orbit(n);
+    this.sat.position.copy(p); this.satTag.pos.copy(p);
+    const a = at(sw.e0, n, 0.02), b = at(sw.e1, n, 0.02);
+    setSeg(this.plumb, p, at(tr.e, n, 0.01)); setSeg(this.front, a, b); setSeg(this.rays[0], p, a); setSeg(this.rays[1], p, b);
+    const v = this.fan.geometry.attributes.position; v.setXYZ(0, p.x, p.y, p.z); v.setXYZ(1, a.x, a.y, a.z); v.setXYZ(2, b.x, b.y, b.z); v.needsUpdate = true;
+    for (const o of [this.front, this.fan, ...this.rays]) o.visible = over;
+    this.world.radar(this.assets.image.tex, sw.e0, sw.e1, over ? n : 1e6);
+  }
+
+  caption(t) {
+    const d = this.d, c = d.chip, j = d.jammer, sw = d.swath;
+    return this.lay(t, [
+      { cap: [`A radar satellite images the strait in ${fmt(d.pass_s, 0)} seconds.`, `From ${fmt(d.track.alt_km, 0)} km up it looks sideways across a ${fmt(sw.far_km - sw.near_km, 0)} km swath. The picture is computed from the real relief: slopes that face the radar are bright, and the sea is dark.`] },
+      { from: this.jamAt - 3, cap: ['One small jammer paints a stripe from coast to coast.', `Its noise travels one way; the echoes go there and back. So ${fmt(j.erp_w / 1000, 0)} kW of effective power lands <b>${fmt(j.js_db, 0)} dB</b> above the echo from land${j.ships_hidden.length ? `, and ship ${j.ships_hidden.join(', ')} is under the stripe` : ''}.`] },
+      { from: d.pass_s + 3, cap: ['One echo cannot say where along the track a ship is.', `At ${fmt(c.range_km, 0)} km the beam lights a footprint ${fmt(c.aperture_km, 1)} km wide. Every scatterer on ship ${c.ship} lands in the same blur.`] },
+      { from: d.pass_s + 30, cap: [`${fmt(c.aperture_km, 1)} km of flight, added in phase, resolves ${fmt(c.limit_m, 0)} m.`, `That is ${c.pulses} echoes in ${fmt(c.dwell_s, 2)} s. Measured on a lone reflector: <b>${fmt(c.measured.along_m, 1)} m</b> along the track and <b>${fmt(c.measured.range_m, 1)} m</b> in range, against ${fmt(c.theory.along_m, 1)} m and ${fmt(c.theory.range_m, 1)} m in theory.`] }]);
+  }
+  get film() {
+    const d = this.d, c = d.chip;
+    return { pass: [`A radar satellite images the strait in ${fmt(d.pass_s, 0)} seconds.`, 'The picture is computed from the real relief. One small jammer paints a stripe from coast to coast.'],
+      focus: [`${fmt(c.aperture_km, 1)} km of flight, added in phase, resolves ${fmt(c.limit_m, 0)} m.`, `One echo smears a ship across the whole footprint. ${c.pulses} of them, lined up in phase, draw its hull.`] };
+  }
+
+  get title() { return `Ship ${this.d.chip.ship} from ${fmt(this.d.chip.range_km, 0)} km, as the aperture grows`; }
+  note() { return 'The picture is 400 m across. The track runs left to right, range runs up. The dot at upper left is a lone reflector.'; }
+
+  readout(t) {
+    const d = this.d, c = d.chip, f = c.frames[this.frameAt(t)];
+    return [['Echoes added', `${f.pulses} of ${c.pulses}`], ['Aperture so far', `${fmt(f.aperture_km, 2)} km`], ['Detail along the track', f.pulses > 1 ? `${fmt(f.detail_m, 0)} m` : `${fmt(f.detail_m / 1000, 1)} km`, 'ice'],
+      ['Detail in range', `${fmt(c.slant_res_m / Math.sin(c.incidence_deg * RAD), 1)} m`], ['Measured on the reflector', `${fmt(c.measured.along_m, 1)} m by ${fmt(c.measured.range_m, 1)} m`],
+      ['Jamming over land echo', `${fmt(d.jammer.js_db, 1)} dB`, 'sodium']];
+  }
+
+  draw(g, S, t) {
+    this.frameCanvas(g, S);
+    const c = this.d.chip, k = this.frameAt(t), f = c.frames[k], m = 30, box = S - 2 * m;
+    g.imageSmoothingEnabled = k > 0; g.drawImage(this.assets.chip.canvas, k * c.size, 0, c.size, c.size, m, m, box, box);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = '#BDEFFF'; g.fillRect(m, m, box, box); g.globalCompositeOperation = 'source-over';
+    g.strokeStyle = 'rgba(234,227,210,.35)'; g.lineWidth = 1.5; g.strokeRect(m, m, box, box);
+    g.fillStyle = '#EAE3D2'; g.font = '500 24px "Barlow Condensed", sans-serif';
+    g.fillText(k ? `${fmt(f.aperture_km, 2)} km of aperture` : 'one echo', m + 12, m + 30);
+    const bar = box * (f.pulses / c.pulses); g.fillStyle = 'rgba(234,227,210,.18)'; g.fillRect(m, S - m + 8, box, 5); g.fillStyle = '#BDEFFF'; g.fillRect(m, S - m + 8, Math.max(3, bar), 5);
+  }
+}
+
 // ================================================================================================ jammer run
 export class Run extends Scene {
-  speeds = [1, 5, 15, 30, 60]; speed = 30; loop = false;
+  speeds = [1, 5, 15, 30, 60]; speed = 15; loop = false;
   home = { pos: [-185, 300, 410], target: [20, 0, -22] };
 
   constructor(world, data) {
@@ -299,15 +399,51 @@ export class Run extends Scene {
     });
   }
 
-  caption(t) {
-    const d = this.d, s = this.s ?? this.state(t), tracking = s.radars.filter((r) => r.mode).map((r) => d.radars[r.i].name);
-    const pol = Object.fromEntries(d.policies.map((p) => [p.policy, p]));
-    if (t > d.duration - 150) return [`Tracked for ${fmt(d.tracked_s, 0)} seconds out of ${fmt(d.duration / 60, 0)} minutes.`,
-      `Over ten flights the learned policy is tracked for <b>${fmt(pol.learned.tracked_s, 0)} radar-seconds</b>. Barrage noise the whole way: <b>${fmt(pol['always barrage'].tracked_s, 0)}</b>. No jamming: <b>${fmt(pol['always silent'].tracked_s, 0)}</b>. It learned on ${d.episodes} practice flights over random layouts, not this one.`];
-    if (tracking.length > 1) return [`Radars ${tracking.join(' and ')} track at once.`, 'One jammer cannot put spot noise on two frequencies. The policy chooses which radar to deny, moment by moment.'];
-    if (tracking.length) return [`Radar ${tracking[0]} has a track. The jammer answers.`, `Spot noise on ${tracking[0]}'s frequency buries the echo and the track drops within seconds. The strobe it leaves gives the radar a bearing, but no range.`];
-    if (s.act) return ['Noise on, before a track forms.', 'In range of a searching radar the learned policy sometimes jams first. The noise gives away a bearing, and makes the two hits a track needs harder to get.'];
-    return ['An aircraft with a noise jammer flies up the strait.', `Four radars search for it. Each paints it once every ${d.radars[0].scan_s} s and needs two hits in three scans to start a track. Out of range the jammer stays silent: noise there buys nothing and can only give away a bearing.`];
+  // The captions are planned once from the whole flight, one per stretch, instead of following every track as it forms and
+  // drops: each stays up long enough to read at the default speed.
+  plan() {
+    const d = this.d, pol = Object.fromEntries(d.policies.map((p) => [p.policy, p]));
+    const need = (cap) => readSeconds(cap) * this.speed;                       // flight seconds a caption has to stay up
+    const seen = d.radars.map((r, i) => {
+      const m = d.mode[i]; let count = 0, first = -1, last = 0, held = 0;
+      m.forEach((v, k) => { if (v) { held += d.dt; last = k * d.dt; if (first < 0) first = k * d.dt; if (!m[k - 1]) count += 1; } });
+      return { name: r.name, count, first, last, held };
+    }).filter((r) => r.count).sort((x, y) => x.first - y.first);
+    const intro = ['An aircraft with a noise jammer flies up the strait.', `Four radars search for it. Each needs two hits in three scans to start a track. The jammer decides for itself when to radiate.`];
+    const end = [`Tracked for ${fmt(d.tracked_s, 0)} seconds out of ${fmt(d.duration / 60, 0)} minutes.`,
+      `Over ten flights the learned policy is tracked for <b>${fmt(pol.learned.tracked_s, 0)} radar-seconds</b>. Barrage noise all the way: <b>${fmt(pol['always barrage'].tracked_s, 0)}</b>. No jamming: <b>${fmt(pol['always silent'].tracked_s, 0)}</b>.`];
+    const asides = [
+      ['Between tracks, barrage noise.', 'With no track to break, the policy spreads its noise over every radar at once. A track needs two hits in three scans, and noise makes them harder to get.'],
+      ['Noise is not free.', 'Every second of jamming hands the radars a bearing, the yellow strobe. The policy was scored on both: time tracked, and bearings given away.'],
+      ['One jammer, several radars.', `It cannot put spot noise on two frequencies at once, so it chooses which radar to deny, moment by moment. It learned that on ${d.episodes} practice flights over other layouts.`]];
+    const about = (g) => {
+      const n = g.reduce((sum, r) => sum + r.count, 0), held = g.reduce((sum, r) => sum + r.held, 0), names = g.map((r) => r.name);
+      const who = names.length > 1 ? `Radars ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} get ${n} tracks between them.` : n > 1 ? `Radar ${names[0]} gets a track ${n} times.` : `Radar ${names[0]} gets a track.`;
+      return [`${who} ${n > 1 ? 'None lasts.' : 'It does not last.'}`, `Each time, spot noise on that radar's frequency buries the echo and the track drops within seconds: <b>${fmt(held, 0)} s</b> held in all.`];
+    };
+    const lead = 20, groups = [];
+    for (const r of seen) {                                                    // radars whose tracks come too close together to read about separately share a caption
+      const g = groups[groups.length - 1];
+      if (g && r.first - lead < g.start + need(about(g.radars))) g.radars.push(r); else groups.push({ start: Math.max(r.first - lead, need(intro), g ? g.start + need(about(g.radars)) : 0), radars: [r] });
+    }
+    const lastTrack = seen.length ? Math.max(...seen.map((r) => r.last)) : 0;
+    const endAt = clamp(Math.max(lastTrack + 40, groups.length ? groups[groups.length - 1].start + need(about(groups[groups.length - 1].radars)) : 0), need(intro), d.duration - 30);
+    const out = [{ until: groups.length ? groups[0].start : endAt, cap: intro }];
+    groups.forEach((g, j) => {
+      const stop = j + 1 < groups.length ? groups[j + 1].start : endAt; let t = g.start, cap = about(g.radars);
+      while (asides.length && stop - (t + need(cap)) >= need(asides[0])) { t += need(cap); out.push({ until: t, cap }); cap = asides.shift(); }
+      out.push({ until: stop, cap });
+    });
+    out.push({ until: Infinity, cap: end });
+    return out;
+  }
+
+  caption(t) { this.script ??= this.plan(); return this.script.find((c) => t < c.until).cap; }
+  get film() {
+    const d = this.d, pol = Object.fromEntries(d.policies.map((p) => [p.policy, p]));
+    return { deny: [`One jammer, ${d.radars.length} radars.`, 'Each track is answered with spot noise and drops within seconds. Between tracks, barrage noise on all of them.'],
+      score: [`Tracked for ${fmt(d.tracked_s, 0)} seconds out of ${fmt(d.duration / 60, 0)} minutes.`,
+        `Over ten flights: <b>${fmt(pol.learned.tracked_s, 0)}</b> radar-seconds with the learned policy, <b>${fmt(pol['always barrage'].tracked_s, 0)}</b> with barrage noise throughout, <b>${fmt(pol['always silent'].tracked_s, 0)}</b> with none.`] };
   }
 
   get title() { return `What radar ${this.d.radars[this.watch].name} sees, out to 50 km`; }

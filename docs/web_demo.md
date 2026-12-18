@@ -1,6 +1,6 @@
 # The live 3D demo
 
-`docs/demo` is a web page that plays three of the toolbox's scenes on a chart of the Taiwan Strait:
+`docs/demo` is a web page that plays four of the toolbox's scenes on a chart of the Taiwan Strait:
 real relief and sea-floor depths, with the scenes drawn on top. It needs no install; GitHub Pages
 serves it from this repository.
 
@@ -14,6 +14,7 @@ site, unit or system is represented.
 | --- | --- | --- |
 | Emitter hunt | Two aircraft locate a ship's emitter. Each look adds a curve of equal time difference and one of equal Doppler difference; the 95 % ellipse shrinks from 1,485 m × 43 m to 178 m × 12 m over twelve looks | `ew_toolbox.geoloc` (TDOA and FDOA, 100 ns and 0.1 Hz) |
 | Beam timing | Three receivers on shore locate three ships from the moments their rotating radar beams sweep past. Two measured angles put a ship on two arcs; the fixes fall 86 to 236 m from the ships, from 43 to 91 km away | `ew_toolbox.esm.scanloc` |
+| Radar image | A radar satellite 600 km up passes west of the sheet and images a 400 km swath in 80 seconds. The picture is computed from the sheet's own relief: slopes facing the radar are bright, high ground leans toward it, the sea is dark. A 1 kW jammer on a ship lands 12 dB above the land echo and stripes the picture from coast to coast. The side panel forms a close-up of one ship from simulated echoes: 224 of them, over 4.3 km of flight, resolve 5 m from 768 km | `ew_toolbox.sar` |
 | Jammer run | An aircraft with a noise jammer flies 425 km past four search-and-track radars. A policy learned by Q-learning decides when to jam; the side panel is the nearest radar's display | `ew_toolbox.engage` |
 
 The page only draws. `ew_toolbox.web` runs each scene from a fixed seed and writes what happened to
@@ -28,7 +29,9 @@ agree with what the toolbox's own commands print.
 ew-toolbox web-data --out docs/demo/data
 ```
 
-runs the three scenes (about ten seconds) and rewrites `hunt.json`, `scan.json` and `run.json`.
+runs the four scenes (about fifteen seconds) and rewrites `hunt.json`, `scan.json`, `run.json` and
+`sar.json` with its two pictures, `sar.png` and `sar_chip.png`. The radar image is made from the relief
+already baked into the same folder.
 
 The relief is baked into `docs/demo/data/terrain.png` and only needs rebuilding if the chart changes:
 
@@ -62,7 +65,10 @@ open a scene or the film directly.
 
 - The chart is flat: the sheet is a tangent plane, heights are stretched five times, and the Earth's
   curvature is not drawn. The scenes themselves are computed on the WGS-84 ellipsoid.
-- The scenes do not use the relief. The beam-timing scene assumes its receivers stand 400 m up, which
+- Only the radar image uses the relief. It treats the Earth as flat, and the satellite is drawn at its
+  true height while the land is stretched five times. Its wide picture is an image-level model (each
+  cell of relief placed at its slant range); only the close-up of the ship is formed from echoes.
+- The other scenes do not use the relief. The beam-timing scene assumes its receivers stand 400 m up, which
   puts the ships above their radar horizon; it does not check each path against the terrain.
 - The radars, the jammer and the detection model are the generic ones described in
   [engagement.md](engagement.md); the limits listed there apply.

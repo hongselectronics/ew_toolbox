@@ -442,7 +442,7 @@ def _run_scene_command(args) -> None:
             meta = STRAIT.bake(terrain, args.out)
             print(f"Baked the relief: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, "
                   f"deepest {meta['deepest_m']} m")
-        print("Running the three scenes (about ten seconds)...", flush=True)
+        print("Running the four scenes (about fifteen seconds)...", flush=True)
         write_scenes(args.out, STRAIT, log=print)
         print(f"Saved the demo's data to {args.out}")
         return

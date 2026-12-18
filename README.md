@@ -4,24 +4,25 @@
 
 Electronic warfare, worked out in Python and drawn on a real chart.
 
-[![Three scenes on a relief chart of the Taiwan Strait: curves of equal delay and Doppler crossing at a ship, arcs from beam timing crossing at another, and an aircraft jamming a radar that tracks it](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+[![Scenes on a relief chart of the Taiwan Strait: curves of equal delay and Doppler crossing at a ship, a radar satellite's image laid over the relief with a jammer's stripe across it, and an aircraft jamming a radar that tracks it](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
 
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to
 install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
-72 seconds.
+a minute and three quarters.
 
-The demo plays three scenes that this package computes from fixed seeds:
+The demo plays four scenes that this package computes from fixed seeds:
 
 | Scene | What it shows | Result |
 | --- | --- | --- |
 | Emitter hunt | Two aircraft locate a ship's emitter from time and Doppler differences | 95 % ellipse 178 m × 12 m after twelve looks |
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
+| Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo |
 | Jammer run | An aircraft with a noise jammer flies past four search-and-track radars | a learned policy is tracked a quarter as long as constant barrage noise |
 
 Only the map is real. Every ship, radar, receiver and aircraft on it is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are eleven parts:
+Open-source electronic warfare analysis tools in Python. There are twelve parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -63,7 +64,9 @@ Open-source electronic warfare analysis tools in Python. There are eleven parts:
 9. **Jamming policies**: an aircraft with a noise jammer against
    search-and-track radars, with a policy learned by Q-learning.
 10. **Tacview output**: scenes written as ACMI recordings or streamed live.
-11. **Live 3D demo**: a web page that plays three of the scenes on a relief
+11. **Synthetic aperture radar**: echoes, image formation by backprojection, a
+    radar image of real relief, and what a noise jammer does to it.
+12. **Live 3D demo**: a web page that plays four of the scenes on a relief
     chart, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -514,6 +517,29 @@ samples are in [`docs/tacview/`](docs/tacview/).
 
 **Details:** [`docs/tacview.md`](docs/tacview.md).
 
+## Synthetic aperture radar
+
+```python
+import numpy as np
+from ew_toolbox import sar
+
+lam, slant = 0.0555, 768e3                                   # C band, seen from orbit
+aperture = sar.aperture_for(lam, slant, 5.0)                 # 4.3 km of flight for 5 m along the track
+x = np.linspace(-aperture / 2, aperture / 2, 224)
+track = np.c_[x, np.zeros_like(x), np.full_like(x, 600e3)]
+echoes = sar.echoes([[0, 480e3, 0]], [1.0], track, lam, bandwidth_hz=50e6)
+grid = np.arange(-100, 100, 2.0)
+image = sar.backproject(echoes, grid, 480e3 + grid)          # one reflector, focused to 4.5 m
+```
+
+Echoes of point scatterers and image formation by backprojection, with the
+picture after any number of pulses so the aperture can be watched doing its
+work; a radar image of an elevation grid with layover, shadow and speckle; and
+the budget for a noise jammer in the beam, which arrives one way while the
+echoes go there and back.
+
+**Details:** [`docs/sar.md`](docs/sar.md).
+
 ## ESM chain: from interleaved pulses to positions
 
 ```bash
@@ -690,9 +716,11 @@ ew_toolbox/
     acmi.py         ACMI 2.2 recordings: writer and reader
     host.py         real-time telemetry host
     scenes.py       recordings of the toolbox's scenes
+  sar/
+    model.py        echoes, backprojection, relief image with layover and shadow, jamming budget
   web/
     chart.py        the demo's chart sheet: local frame, elevation tiles, baked relief, graticule
-    scenes.py       the demo's three scenes as JSON, with the curves each measurement draws
+    scenes.py       the demo's four scenes as JSON, with the curves each measurement draws
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles, a generic day
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
