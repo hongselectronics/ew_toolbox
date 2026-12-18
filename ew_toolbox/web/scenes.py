@@ -365,7 +365,7 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
 
 
 def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None) -> dict:
-    """Run the scenes and write ``hunt.json``, ``scan.json``, ``run.json`` and ``sar.json`` (with its two images) into ``out_dir``.
+    """Run the scenes and write ``hunt.json``, ``scan.json``, ``run.json``, ``sar.json`` (with its two images) and ``ops.json`` (with its invented sheet) into ``out_dir``.
 
     The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
     """
@@ -392,4 +392,19 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None) -> dict:
         sizes[data["id"]] = os.path.getsize(path)
         if log:
             log(f"  {data['id']}.json  {sizes[data['id']] / 1e3:.0f} kB")
+    from ..ops import invented, mission  # the mission on the invented coast brings its own sheet
+
+    coast = invented()
+    coast.bake(out_dir)
+    path = os.path.join(out_dir, "ops.json")
+    data = mission(coast)
+    for name, pixels in data.pop("images").items():
+        from PIL import Image
+
+        Image.fromarray(pixels, "L").save(os.path.join(out_dir, name), optimize=True)
+    with open(path, "w") as f:
+        json.dump(data, f, separators=(",", ":"))
+    sizes["ops"] = os.path.getsize(path)
+    if log:
+        log(f"  ops.json  {sizes['ops'] / 1e3:.0f} kB, with {coast.name}.png and {coast.name}_geo.json")
     return sizes

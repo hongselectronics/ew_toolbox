@@ -2,15 +2,15 @@
 
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
-Electronic warfare, worked out in Python and drawn on a real chart.
+Electronic warfare, worked out in Python and drawn on a chart.
 
-[![Scenes on a relief chart of the Taiwan Strait: curves of equal delay and Doppler crossing at a ship, a radar satellite's image laid over the relief with a jammer's stripe across it, and an aircraft jamming a radar that tracks it](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+[![Three of the demo's scenes: curves of equal delay and Doppler crossing at a ship in the Taiwan Strait, a radar satellite's image of the strait with a jammer's stripe across it, and an anti-radiation missile flying at a battery on an invented coast](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
 
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to
 install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
-a minute and three quarters.
+two minutes.
 
-The demo plays four scenes that this package computes from fixed seeds:
+The demo plays five scenes that this package computes from fixed seeds:
 
 | Scene | What it shows | Result |
 | --- | --- | --- |
@@ -18,11 +18,12 @@ The demo plays four scenes that this package computes from fixed seeds:
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
 | Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo |
 | Jammer run | An aircraft with a noise jammer flies past four search-and-track radars | a learned policy is tracked a quarter as long as constant barrage noise |
+| Operations | One mission on an invented coast, run five ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries | jamming cuts the defender's warning from 20 minutes to 4; one anti-radiation missile cuts exposure from 1,262 s to 104 s; emission control and a decoy win part of it back |
 
-Only the map is real. Every ship, radar, receiver and aircraft on it is invented, with generic textbook
+The first four are drawn on a real map and the fifth on a coast the package invents. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are twelve parts:
+Open-source electronic warfare analysis tools in Python. There are thirteen parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -66,7 +67,9 @@ Open-source electronic warfare analysis tools in Python. There are twelve parts:
 10. **Tacview output**: scenes written as ACMI recordings or streamed live.
 11. **Synthetic aperture radar**: echoes, image formation by backprojection, a
     radar image of real relief, and what a noise jammer does to it.
-12. **Live 3D demo**: a web page that plays four of the scenes on a relief
+12. **Scenarios**: a small engine for radars, jammers, data links and
+    missiles on an invented coast, and one mission run five ways.
+13. **Live 3D demo**: a web page that plays five of the scenes on a relief
     chart, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -506,7 +509,7 @@ the one that is close or tracking.
 ## Tacview
 
 ```bash
-ew-toolbox geo-fdoa --acmi tdoa_fdoa.acmi          # also: geo-tdoa, geo-aoa, scan-locate, hf-track, engage-demo
+ew-toolbox geo-fdoa --acmi tdoa_fdoa.acmi          # also: geo-tdoa, geo-aoa, scan-locate, hf-track, engage-demo, ops-mission
 ew-toolbox tacview-stream tdoa_fdoa.acmi           # live, to Tacview's Real-Time Telemetry
 ```
 
@@ -539,6 +542,30 @@ the budget for a noise jammer in the beam, which arrives one way while the
 echoes go there and back.
 
 **Details:** [`docs/sar.md`](docs/sar.md).
+
+## Scenarios: one mission, five ways
+
+```bash
+ew-toolbox ops-mission --run protected
+```
+
+```
+  run                              warning   exposure  missiles  radars destroyed
+  Alone, at height                 21.9 min     6396 s         0  none
+  Low, through the pass            19.8 min     1319 s         0  none
+  With jamming                      3.9 min     1262 s         0  none
+  With missiles                     3.9 min      104 s         1  Battery 2
+  Against a protected defender     16.4 min      593 s         4  none
+```
+
+A strike package crosses an invented coast against a defender's network: search
+radars, an early-warning aircraft linked by radio or relay satellite, and two
+batteries. Each run adds one thing: the relief, noise jamming, anti-radiation
+missiles, then the defender's own protection (sidelobe cancellers, emission
+control, decoys, navigation jamming). Exposure is the time aircraft spend locked
+inside a battery's envelope. A game-level model with notional parameters.
+
+**Details:** [`docs/ops.md`](docs/ops.md).
 
 ## ESM chain: from interleaved pulses to positions
 
@@ -718,9 +745,13 @@ ew_toolbox/
     scenes.py       recordings of the toolbox's scenes
   sar/
     model.py        echoes, backprojection, relief image with layover and shadow, jamming budget
+  ops/
+    coast.py        an invented coast: relief from a seed, line of sight over it
+    engine.py       radars, jamming, the network picture, batteries, missiles, emission control
+    mission.py      one mission, run five ways
   web/
     chart.py        the demo's chart sheet: local frame, elevation tiles, baked relief, graticule
-    scenes.py       the demo's four scenes as JSON, with the curves each measurement draws
+    scenes.py       the demo's scenes as JSON, with the curves each measurement draws
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles, a generic day
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage

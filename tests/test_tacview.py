@@ -182,3 +182,22 @@ def test_commands(tmp_path, monkeypatch, capsys):
     main()
     assert "Open it in Tacview" in capsys.readouterr().out
     assert read_acmi(out).named("Emitter (truth)").props["Color"] == "Red"
+
+
+def test_the_mission_on_the_invented_coast_becomes_a_recording():
+    from ew_toolbox.ops import play
+    from ew_toolbox.tacview.scenes import record_mission
+
+    sheet, units, result = play(run="sead")
+    rec = record_mission(sheet, units, result)
+    p = read_acmi(rec.text())
+    assert rec.duration_s == pytest.approx(2640.0) and p.info["Title"].startswith("A strike package")
+    lead, battery, missile = p.named("Striker 1"), p.named("Battery 2"), p.named("Anti-radiation missile")
+    assert len(lead.samples) == 661 and battery.removed_at == pytest.approx(result["dead_at"]["B2"], abs=4.0)       # destroyed, so taken off the map
+    pos = lead.position()
+    assert np.abs(pos[:, 1] + 20.0).max() < 3.5 and np.abs(pos[:, 2] + 125.0).max() < 4.5                            # laid down in mid-ocean
+    end, site = missile.position()[-1], battery.position()[0]
+    assert np.hypot((end[1] - site[1]) * 111.0, (end[2] - site[2]) * 111.0 * np.cos(np.radians(20.0))) < 0.1       # it comes down on the radar
+    assert any("fires an anti-radiation missile" in text for _, kind, _, text in p.events if kind == "Message")
+    assert sum(1 for o in p.objects.values() if o.props.get("Name") == "Invented coast") > 50                       # the shoreline is drawn
+

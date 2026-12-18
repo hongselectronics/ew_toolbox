@@ -414,7 +414,12 @@ def _add_scene_commands(sub) -> None:
     ts.add_argument("--speed", type=float, default=1.0, help="Playback speed (10 = ten times faster than real time)")
     ts.add_argument("--repeat", type=int, default=1, help="Serve this many connections, one after another")
 
-    wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the three scenes, "
+    om = sub.add_parser("ops-mission", help="Run the mission on the invented coast five ways and print what each added thing bought")
+    om.add_argument("--run", default=None, choices=["alone", "masked", "jammed", "sead", "protected"], help="Also print this run's log")
+    om.add_argument("--seed", type=int, default=5)
+    om.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of one run: the one --run names, or the protected one")
+
+    wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the five scenes, "
                                          "and the chart's relief when given an elevation file")
     wd.add_argument("--out", default="docs/demo/data")
     wd.add_argument("--terrain", default=None, help="Elevation mosaic (.npz, as --fetch-terrain writes) to bake the relief "
@@ -430,6 +435,28 @@ def _save_acmi(rec, path) -> None:
 
 
 def _run_scene_command(args) -> None:
+    if args.cmd == "ops-mission":
+        from .ops import mission
+
+        d = mission(seed=args.seed)
+        print("One mission on an invented coast, run five ways (notional parameters; exposure is aircraft-seconds locked inside a battery's envelope)")
+        print(f"  {'run':<30}{'warning':>10}{'exposure':>11}{'missiles':>10}  radars destroyed")
+        for key in d["order"]:
+            v = d["variants"][key]
+            s = v["summary"]
+            lost = ", ".join(u["name"] for u in d["units"] if u["id"] in s["kills"] and u["role"] == "battery") or "none"
+            print(f"  {v['label']:<30}{s['warning_s'] / 60:>7.1f} min{s['exposure_s']:>9.0f} s{s['missiles']:>10}  {lost}")
+        if args.run:
+            print(f"\nLog of the run '{args.run}':")
+            for e in d["variants"][args.run]["events"]:
+                if e["kind"] not in ("link", "formation"):
+                    print(f"  {int(e['t'] // 60):02d}:{int(e['t'] % 60):02d}  {e['text']}")
+        if args.acmi:
+            from .ops import play
+            from .tacview.scenes import record_mission
+
+            _save_acmi(record_mission(*play(run=args.run or "protected", seed=args.seed)), args.acmi)
+        return
     if args.cmd == "web-data":
         from .web import STRAIT, fetch_terrain, write_scenes
 
@@ -442,7 +469,7 @@ def _run_scene_command(args) -> None:
             meta = STRAIT.bake(terrain, args.out)
             print(f"Baked the relief: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, "
                   f"deepest {meta['deepest_m']} m")
-        print("Running the four scenes (about fifteen seconds)...", flush=True)
+        print("Running the five scenes (about twenty seconds)...", flush=True)
         write_scenes(args.out, STRAIT, log=print)
         print(f"Saved the demo's data to {args.out}")
         return
@@ -783,7 +810,7 @@ def main() -> None:
     elif args.cmd.startswith("geo-"):
         _run_geoloc_command(args)
 
-    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data"):
+    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission"):
         _run_scene_command(args)
 
     elif args.cmd == "search-demo":

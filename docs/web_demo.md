@@ -1,7 +1,7 @@
 # The live 3D demo
 
-`docs/demo` is a web page that plays four of the toolbox's scenes on a chart of the Taiwan Strait:
-real relief and sea-floor depths, with the scenes drawn on top. It needs no install; GitHub Pages
+`docs/demo` is a web page that plays five of the toolbox's scenes. Four are drawn on a chart of the Taiwan Strait,
+with real relief and sea-floor depths; the fifth is on a coast the package invents. It needs no install; GitHub Pages
 serves it from this repository.
 
 **Only the map is real.** Every ship, radar, receiver and aircraft on it is invented, placed so that
@@ -15,6 +15,7 @@ site, unit or system is represented.
 | Emitter hunt | Two aircraft locate a ship's emitter. Each look adds a curve of equal time difference and one of equal Doppler difference; the 95 % ellipse shrinks from 1,485 m × 43 m to 178 m × 12 m over twelve looks | `ew_toolbox.geoloc` (TDOA and FDOA, 100 ns and 0.1 Hz) |
 | Beam timing | Three receivers on shore locate three ships from the moments their rotating radar beams sweep past. Two measured angles put a ship on two arcs; the fixes fall 86 to 236 m from the ships, from 43 to 91 km away | `ew_toolbox.esm.scanloc` |
 | Radar image | A radar satellite 600 km up passes west of the sheet and images a 400 km swath in 80 seconds. The picture is computed from the sheet's own relief: slopes facing the radar are bright, high ground leans toward it, the sea is dark. A 1 kW jammer on a ship lands 12 dB above the land echo and stripes the picture from coast to coast. The side panel forms a close-up of one ship from simulated echoes: 224 of them, over 4.3 km of flight, resolve 5 m from 768 km | `ew_toolbox.sar` |
+| Operations | One mission on an invented coast, with a picker for five runs: alone at height, low through the pass, with jamming, with anti-radiation missiles, and against a defender that protects itself. The chart shows the radars' reach, the locks, the jamming, the link by radio or relay satellite and the missiles; the side panel is the defender's picture. Click a unit on the chart for its own state. In the last run a tint shows where a low receiver loses satellite navigation | `ew_toolbox.ops` ([ops.md](ops.md)) |
 | Jammer run | An aircraft with a noise jammer flies 425 km past four search-and-track radars. A policy learned by Q-learning decides when to jam; the side panel is the nearest radar's display | `ew_toolbox.engage` |
 
 The page only draws. `ew_toolbox.web` runs each scene from a fixed seed and writes what happened to
@@ -29,8 +30,9 @@ agree with what the toolbox's own commands print.
 ew-toolbox web-data --out docs/demo/data
 ```
 
-runs the four scenes (about fifteen seconds) and rewrites `hunt.json`, `scan.json`, `run.json` and
-`sar.json` with its two pictures, `sar.png` and `sar_chip.png`. The radar image is made from the relief
+runs the five scenes (about twenty seconds) and rewrites `hunt.json`, `scan.json`, `run.json`,
+`sar.json` with its two pictures, `sar.png` and `sar_chip.png`, and `ops.json` with its invented sheet,
+`coast.png` and `coast_geo.json`, and the navigation-jamming footprint `ops_gnss.png`. The radar image is made from the relief
 already baked into the same folder.
 
 The relief is baked into `docs/demo/data/terrain.png` and only needs rebuilding if the chart changes:
