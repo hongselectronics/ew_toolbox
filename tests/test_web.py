@@ -167,6 +167,8 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
         assert (out / name).stat().st_size > 500
     hunt_file = json.loads((out / "hunt.json").read_text())
     assert hunt_file["snaps"][-1]["axes_km"] == pytest.approx([0.178, 0.012], abs=0.002)
+    form_file = json.loads((out / "formation.json").read_text())
+    assert [f["key"] for f in form_file["flights"]] == ["both", "between", "apart", "quiet", "slow", "fast"] and form_file["band_m"] == [40.0, 120.0]
     stand_file = json.loads((out / "standoff.json").read_text())
     assert stand_file["walk"]["pulled_m"] > 3500 and stand_file["decoys"]["most"] == 4 and not (out / "run.json").exists()
     assert not (out / "terrain.png").exists()                                           # no elevation file given, so no relief

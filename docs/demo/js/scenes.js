@@ -574,6 +574,7 @@ const within = (runs, k) => !!runs && runs.some(([a, b]) => k >= a && k < b);
 const num = (n) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? String(n);
 const count = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${num(n)} times`);
+const Cap1 = (x) => x.replace(/^./, (c) => c.toUpperCase());
 const list = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? '');
 
 export class Ops extends Scene {
@@ -1010,3 +1011,121 @@ export class Stand extends Scene {
   }
 }
 
+// ================================================================================================ formation
+export class Form extends Scene {
+  speeds = [0.5, 1, 2, 4]; speed = 1; loop = false; big = true; alt = 3;
+  home = { pos: [-300, 170, 110], target: [-12, 0, 78] };
+  near = { pos: [-92, 30, 30], target: [-18, 9, 36] };
+
+  constructor(world, data) {
+    super(world, data);
+    const d = data, w = world, r = d.radar, b = d.bearing_deg * RAD; this.u = [Math.sin(b), Math.cos(b)]; this.v = [Math.cos(b), -Math.sin(b)];
+    const ship = this.add(w.marker('ship', HEX.magenta, 12, 1.5)), sp = at(r.e, r.n, 0.03); ship.position.copy(sp); this.shipTag = this.tag('', 'magenta', sp); this.shipTag.dy = 14;
+    this.add(w.line([sp, this.where(152, 0, 0, 0.03)], { color: HEX.ice, width: 1, opacity: 0.18, dashed: true, dash: 4, gap: 4 }));
+    this.planes = [0, 1, 2, 3].map(() => this.add(w.marker('aircraft', HEX.ice, 12, 1.5))); this.planes.forEach((m) => { m.rotation.y = -(d.bearing_deg + 180) * RAD; });
+    this.groupTag = this.tag('', 'ice'); this.groupTag.dy = -22;
+    const seg = (opts) => this.add(w.line([at(0, 0), at(0, 0, 1)], opts));
+    this.edges = [0, 1].map(() => seg({ color: HEX.magenta, width: 1, opacity: 0.4 })); this.box = [0, 1, 2, 3].map(() => seg({ color: HEX.magenta, width: 1.8, gain: 1.6 }));
+    this.dart = this.add(w.marker('missile', HEX.magenta, 9, 2.2)); this.trail = seg({ color: HEX.magenta, width: 2, gain: 1.8 });
+  }
+
+  where(rangeKm, alongM, acrossM, alt = this.alt) { const r = this.d.radar, R = rangeKm + alongM / 1000, c = acrossM / 1000; return at(r.e + R * this.u[0] + c * this.v[0], r.n + R * this.u[1] + c * this.v[1], alt); }
+  at_(t) {                                           // which act, and how far through it
+    const d = this.d, A = d.approach, f = d.flights.find((q, i) => t >= q.from - 0.6 && (i === d.flights.length - 1 || t < d.flights[i + 1].from - 0.6));
+    if (!f || t < d.approach_s + 0.5) { const x = clamp(t / d.approach_s, 0, 1) * (A.range_km.length - 1), i = Math.min(Math.floor(x), A.range_km.length - 2); return { i: Math.round(x), range: lerp(A.range_km[i], A.range_km[i + 1], x - i), width: lerp(A.width_m[i], A.width_m[i + 1], x - i) }; }
+    const k = clamp(Math.round((t - f.from) / (f.t[1] - f.t[0])), 0, f.t.length - 1);
+    return { f, k, left: f.range_km[k], done: t >= f.to, on: f.blink_s ? Math.floor(Math.max(t - f.from, 0) / f.blink_s) % 2 : -1 };
+  }
+  mark(name) { return this.d.flights.find((f) => f.key === name).from; }
+  ticks() { return this.d.flights.map((f) => ({ t: f.from, cls: f.blink_s ? 'jam' : 'track' })); }
+
+  update(t) {
+    const s = this.shown = this.at_(t), d = this.d, r = d.radar, W = this.world, sp = at(r.e, r.n, 0.03), half = r.beamwidth_deg / 2 * RAD;
+    if (!W.touched && (!W.manual || W.auto) && !document.body.classList.contains('film') && !!s.f !== this.close) { this.close = !!s.f; W.view(s.f ? this.near : this.home, 2.5); }
+    const R = s.f ? d.pair_km : s.range, spots = s.f ? [[0, -s.f.spacing_m / 2], [0, s.f.spacing_m / 2]] : d.approach.shapes[2].offsets_m;
+    this.planes.forEach((m, i) => { m.visible = i < spots.length; if (m.visible) m.position.copy(this.where(R, spots[i][0], spots[i][1])); });
+    const mid = this.where(R, 0, 0); this.groupTag.pos.copy(mid);
+    this.edges.forEach((ln, i) => { const a = d.bearing_deg * RAD + (i ? half : -half), far = R + 6; setSeg(ln, sp, at(r.e + far * Math.sin(a), r.n + far * Math.cos(a), this.alt)); });
+    const w = (s.f ? R * 1000 * 2 * Math.tan(half) : s.width) / 2, dp = Math.max(r.depth_m / 2, 60), c = [[-dp, -w], [-dp, w], [dp, w], [dp, -w]].map(([a, x]) => this.where(R, a, x));   // the radar's cell, at least thick enough to see
+    this.box.forEach((ln, i) => setSeg(ln, c[i], c[(i + 1) % 4]));
+    this.shipTag.set(`Tracking radar<small>${fmt(r.beamwidth_deg, 1)}\u00b0 beam, ${fmt(r.depth_m, 0)} m in range</small>`);
+    this.dart.visible = this.trail.visible = !!s.f;
+    if (s.f) {
+      const f = s.f, start = d.pair_km - f.range_km[0], p = this.where(d.pair_km - s.left, 0, f.across_m[s.k]); this.dart.position.copy(p); this.dart.rotation.y = -d.bearing_deg * RAD; setSeg(this.trail, this.where(start, 0, 0), p);
+      this.groupTag.set(`Two aircraft, ${fmt(f.spacing_m, 0)} m apart<small>${f.blink_s ? `jamming in turn, ${fmt(f.blink_s, 0)} s each` : s.left > f.split_km ? 'one target to the seeker' : 'two targets to the seeker'}</small>`);
+    } else this.groupTag.set(`Four aircraft, ${fmt(d.approach.shapes[2].spacing_m / 1000, 1)} km apart<small>${fmt(s.range, 0)} km out: the radar counts ${num(d.approach.shapes[2].count[s.i])}</small>`);
+  }
+  show(on) { super.show(on); this.close = false; }
+
+  plan() {
+    if (this.caps) return this.caps;
+    const d = this.d, r = d.radar, S = d.seeker, [tight, trail, spread] = d.approach.shapes, F = Object.fromEntries(d.flights.map((f) => [f.key, f])), C = d.curve, B = d.blink.curve;
+    const left = (f) => fmt(f.split_km * 1000 / S.closing_ms, 1), share = (k) => (k < 0.2 ? 'one in six' : k < 0.29 ? 'one in four' : k < 0.42 ? 'one in three' : 'one in two'), dead = Math.max(...B.blink_s.filter((p, i) => B.kill[i] === 0));
+    return this.caps = [
+      { cap: ['Four aircraft. How many does the radar count?', `It tells two apart when they differ by one resolution cell: ${fmt(r.depth_m, 0)} m in range, or the width of its ${fmt(r.beamwidth_deg, 1)}\u00b0 beam, which is ${fmt(d.approach.width_m[0] / 1000, 1)} km at ${fmt(d.approach.range_km[0], 0)} km. Closer than that both ways, they are one target.`] },
+      { from: d.approach_s * 0.4, cap: ['The shape of the formation decides.', `In trail ${fmt(trail.spacing_m, 0)} m apart they are four targets at any range. Abreast ${fmt(spread.spacing_m / 1000, 1)} km apart they are one until ${fmt(spread.apart_km, 0)} km. Abreast ${fmt(tight.spacing_m, 0)} m apart they stay one until ${fmt(tight.apart_km, 1)} km.`] },
+      { from: F.both.from - 0.5, cap: [`${fmt(F.both.spacing_m, 0)} metres apart: one warhead reaches both.`, `A homing missile steers for where its seeker points. With both aircraft in its ${fmt(S.seeker_deg, 0)}\u00b0 beam that is the wandering middle of two echoes. It passes ${fmt(F.both.misses_m[0], 0)} m and ${fmt(F.both.misses_m[1], 0)} m from them, inside its ${fmt(S.lethal_m, 0)} m reach of each, as in ${F.both.both_of[0]} of ${F.both.both_of[1]} such flights.`] },
+      { from: F.between.from - 0.5, cap: [`${fmt(F.between.spacing_m, 0)} metres apart: it goes between.`, `It can tell them apart only ${fmt(F.between.split_km * 1000, 0)} m out, with ${left(F.between)} s left. It turns for the stronger and passes <b>${fmt(F.between.miss_m, 0)} m</b> from it. Of ${C.seeds} such flights, ${share(C.kill[C.spacing_m.indexOf(F.between.spacing_m)])} brings an aircraft down.`] },
+      { from: F.apart.from - 0.5, cap: [`${fmt(F.apart.spacing_m, 0)} metres apart: it picks one.`, `Now it sees two from ${fmt(F.apart.split_km, 1)} km, ${left(F.apart)} s out: time enough to turn. A pair lives through this between about ${fmt(d.band_m[0], 0)} and ${fmt(d.band_m[1], 0)} m apart: too far for one warhead, too close to be told apart in time.`] },
+      { from: F.quiet.from - 0.5, cap: [`${fmt(F.quiet.spacing_m, 0)} metres is too far, unless both carry jammers.`, `Left to itself the missile is ${fmt(F.quiet.miss_m, 1)} m from one of them. But a seeker that homes on jamming sees only the jammer that is on.`] },
+      { from: F.slow.from - 0.5, cap: [`They jam in turn, ${fmt(F.slow.blink_s, 0)} seconds each: too slow.`, `The missile needs about ${fmt(S.cross_s, 0)} s to cross from one aircraft to the other. Given ${fmt(F.slow.blink_s, 0)}, it settles on whichever is on and ends ${fmt(F.slow.miss_m, 1)} m from it.`] },
+      { from: F.fast.from - 0.5, cap: [`${Cap1(num(F.fast.blink_s))} second each: it never arrives.`, `It turns for one, then the other, and ends ${fmt(F.fast.miss_m, 0)} m from the nearer. Over ${B.seeds} starts, no flight brings an aircraft down when the turns are ${fmt(dead, 1)} s or shorter.`] }];
+  }
+  caption(t) { return this.lay(t, this.plan()); }
+  get film() { const F = this.d.flights.find((f) => f.key === 'between'); return { between: ['Too close to tell apart, too far apart to hit both.', `To a missile\u2019s seeker two aircraft ${fmt(F.spacing_m, 0)} m apart are one target until ${fmt(F.split_km * 1000, 0)} m out. It turns too late and passes ${fmt(F.miss_m, 0)} m from the nearer.`] }; }
+
+  get title() { return this.shown?.f ? 'The missile\u2019s last kilometres, from above' : 'What the radar counts, shape by shape'; }
+  note() { return this.shown?.f ? 'Up is toward the aircraft; across is stretched. Magenta: the missile. Dots: where its seeker points. Yellow: the edges of its beam.' : 'Each square is one resolution cell, drawn at the range shown. Aircraft that share a box are one target.'; }
+  readout(t) {
+    const s = this.at_(t), d = this.d, S = d.seeker;
+    if (!s.f) return [['Range', `${fmt(s.range, 0)} km`], ['One cell', `${fmt(d.radar.depth_m, 0)} m deep, ${s.width >= 1000 ? `${fmt(s.width / 1000, 1)} km` : `${fmt(s.width, 0)} m`} wide`], ...d.approach.shapes.map((q) => [q.label, count(q.count[s.i], 'target', 'targets'), q.count[s.i] < 4 ? 'magenta' : 'ice'])];
+    const f = s.f, rows = [['Aircraft', `${fmt(f.spacing_m, 0)} m apart`], ['Range left', `${fmt(s.left, 1)} km`], f.blink_s ? ['Each jams for', `${fmt(f.blink_s, 0)} s`, 'sodium'] : ['The seeker tells them apart at', `${fmt(f.split_km * 1000, 0)} m`, s.left <= f.split_km ? 'ice' : '']];
+    rows.push(['It needs to cross between them', `${fmt(S.cross_s, 1)} s`], ['Passes the nearer by', s.done ? `${fmt(f.miss_m, f.miss_m < 10 ? 1 : 0)} m` : '\u2026', s.done ? (f.kill ? 'magenta' : 'ice') : '']);
+    return rows;
+  }
+
+  draw(g, S, t) {
+    this.frameCanvas(g, S);
+    const s = this.at_(t), d = this.d, text = (str, x, y, color = '#EAE3D2', size = 22, align = 'left') => { g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(str, x, y); g.textAlign = 'left'; };
+    if (!s.f) {                                       // three strips: each formation on the radar's own grid of cells
+      const H = S / 3, depth = d.radar.depth_m;
+      d.approach.shapes.forEach((q, row) => {
+        const y0 = row * H, cx = S / 2, cy = y0 + H / 2 + 12, xs = q.offsets_m.map((o) => o[1]), as = q.offsets_m.map((o) => o[0]), ex = Math.max(...xs) - Math.min(...xs), ea = Math.max(...as) - Math.min(...as);
+        const kx = Math.min(0.45 * S / s.width, 0.8 * S / (ex + s.width)), ky = Math.min(0.2 * H / depth, 0.62 * H / (ea + depth));
+        g.save(); g.beginPath(); g.rect(8, y0 + 40, S - 16, H - 46); g.clip(); g.strokeStyle = 'rgba(234,227,210,.16)'; g.lineWidth = 1;
+        for (let x = cx - s.width * kx / 2; x > 0; x -= s.width * kx) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + H); g.stroke(); }
+        for (let x = cx + s.width * kx / 2; x < S; x += s.width * kx) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + H); g.stroke(); }
+        for (let y = cy - depth * ky / 2; y > y0; y -= depth * ky) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
+        for (let y = cy + depth * ky / 2; y < y0 + H; y += depth * ky) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
+        const pts = q.offsets_m.map((o) => [cx + o[1] * kx, cy - o[0] * ky]), seen = new Array(4).fill(-1); let groups = 0;   // chains of aircraft less than a cell apart both ways
+        const join = (i, gI) => { seen[i] = gI; q.offsets_m.forEach((o, j) => { if (seen[j] < 0 && Math.abs(o[0] - q.offsets_m[i][0]) < depth && Math.abs(o[1] - q.offsets_m[i][1]) < s.width) join(j, gI); }); };
+        q.offsets_m.forEach((_, i) => { if (seen[i] < 0) join(i, groups++); });
+        for (let gI = 0; gI < groups; gI++) { const mine = pts.filter((_, i) => seen[i] === gI), x0 = Math.min(...mine.map((p) => p[0])) - 13, x1 = Math.max(...mine.map((p) => p[0])) + 13, ya = Math.min(...mine.map((p) => p[1])) - 13, yb = Math.max(...mine.map((p) => p[1])) + 13;
+          g.strokeStyle = '#FF3D9E'; g.lineWidth = 2.5; g.strokeRect(x0, ya, x1 - x0, yb - ya); }
+        for (const [x, y] of pts) { g.fillStyle = '#BDEFFF'; g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill(); }
+        g.restore();
+        text(q.label, 14, y0 + 28); text(count(groups, 'target', 'targets'), S - 14, y0 + 28, groups < 4 ? '#FF3D9E' : '#BDEFFF', 22, 'right');
+        if (row) { g.strokeStyle = 'rgba(234,227,210,.3)'; g.beginPath(); g.moveTo(0, y0); g.lineTo(S, y0); g.stroke(); }
+      });
+      return;
+    }
+    const f = s.f, Sk = d.seeker, half = f.spacing_m / 2, span = Math.max(2.2 * half, 3 * Sk.lethal_m, 60), x0 = S / 2, top = 70, bot = S - 46, X = (m) => x0 + m / span * (S / 2 - 30), Y = (km) => top + (bot - top) * km / f.range_km[0];
+    g.strokeStyle = 'rgba(234,227,210,.16)'; g.lineWidth = 1;
+    for (let km = 0; km <= f.range_km[0]; km += 3) { g.beginPath(); g.moveTo(24, Y(km)); g.lineTo(S - 24, Y(km)); g.stroke(); text(`${km} km`, 28, Y(km) - 6, 'rgba(234,227,210,.6)', 18); }
+    g.strokeStyle = 'rgba(255,197,58,.75)'; g.lineWidth = 1.5; g.setLineDash([7, 6]);                      // the seeker's beam at the aircraft, narrowing as it closes
+    for (const side of [-1, 1]) { g.beginPath(); g.moveTo(X(0), Y(0)); const far = f.range_km[0], e = side * far * 1000 * Math.tan(Sk.seeker_deg / 2 * RAD), cut = Math.min(1, span * 0.98 / Math.abs(e)); g.lineTo(X(e * cut), Y(far * cut)); g.stroke(); }
+    g.setLineDash([]);
+    if (!f.blink_s) { g.strokeStyle = 'rgba(189,239,255,.5)'; g.beginPath(); g.moveTo(X(-span), Y(f.split_km)); g.lineTo(X(span), Y(f.split_km)); g.stroke(); text('told apart from here', S - 28, Y(f.split_km) + 22, 'rgba(189,239,255,.85)', 18, 'right'); }
+    for (const [i, side] of [-1, 1].entries()) {
+      const x = X(side * half), on = s.on === i;
+      g.strokeStyle = 'rgba(255,61,158,.6)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, Y(0), Sk.lethal_m / span * (S / 2 - 30), 9, 0, 0, 7); g.stroke();
+      g.fillStyle = on ? '#FFC53A' : '#BDEFFF'; g.beginPath(); g.moveTo(x, Y(0) + 11); g.lineTo(x - 9, Y(0) - 9); g.lineTo(x + 9, Y(0) - 9); g.closePath(); g.fill();
+    }
+    g.fillStyle = 'rgba(234,227,210,.38)';
+    for (let k = 0; k <= s.k; k += 2) { const x = X(clamp(f.aim_m[k], -span, span)); g.fillRect(x - 1.5, Y(f.range_km[k]) - 1.5, 3, 3); }
+    g.strokeStyle = '#FF3D9E'; g.lineWidth = 3; g.beginPath();
+    for (let k = 0; k <= s.k; k++) { const x = X(f.across_m[k]), y = Y(f.range_km[k]); if (k) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke();
+    text(`${fmt(f.spacing_m, 0)} m apart${f.blink_s ? `, jamming ${fmt(f.blink_s, 0)} s each` : ''}`, 24, 36);
+    if (s.done) text(f.kill ? (Math.max(...f.misses_m) <= Sk.lethal_m ? 'both inside its reach' : `${fmt(f.miss_m, 1)} m: a hit`) : `${fmt(f.miss_m, 0)} m from the nearer: a miss`, S - 24, 36, f.kill ? '#FF3D9E' : '#BDEFFF', 22, 'right');
+  }
+}
