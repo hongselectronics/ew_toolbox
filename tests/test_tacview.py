@@ -200,4 +200,11 @@ def test_the_mission_on_the_invented_coast_becomes_a_recording():
     assert np.hypot((end[1] - site[1]) * 111.0, (end[2] - site[2]) * 111.0 * np.cos(np.radians(20.0))) < 0.1       # it comes down on the radar
     assert any("fires an anti-radiation missile" in text for _, kind, _, text in p.events if kind == "Message")
     assert sum(1 for o in p.objects.values() if o.props.get("Name") == "Invented coast") > 50                       # the shoreline is drawn
+    sams = [o for o in p.objects.values() if o.props.get("Name") == "Surface-to-air missile"]
+    assert len(sams) == result["summary"]["sams"] == 3 and all(o.props["Color"] == "Red" for o in sams)             # the batteries' missiles fly too
+    sheet, units, result = play(run="masked")
+    p = read_acmi(record_mission(sheet, units, result).text())
+    down = result["summary"]["lost"]
+    assert down and p.named("Escort 1").removed_at == pytest.approx(result["dead_at"]["E1"], abs=4.0)               # an aircraft that is shot down leaves the map
+    assert len(p.named("Striker 1").samples) == 661 and "S1" not in down
 

@@ -18,7 +18,7 @@ The demo plays five scenes that this package computes from fixed seeds:
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
 | Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes. A picker adds four more: a spotlight dwell on ships at anchor, a moving ship drawn off its own wake, a repeater that draws ships that are not there and the second antenna that exposes them, and height from fringes between two passes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo; a 2 s dwell resolves 1.4 m; a 16-knot ship is drawn 464 m off its wake; 91 mW passes for a ship; the relief comes back to 9 m |
 | Stand-off | An aircraft jams three ships from outside their weapons: noise, then a repeater, then decoys with repeaters | noise cuts what the radars cover from 215 km to about 96, yet three bearings cross within 3 km; a repeater walks a range tracker 3.9 km off; a quarter of a watt makes a decoy an aircraft |
-| Operations | One mission on an invented coast, run five ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries. Each radar's cover is a dome that the relief lifts and jamming shrinks | jamming cuts the defender's warning from 20 minutes to 4; one anti-radiation missile cuts exposure from 1,262 s to 104 s; emission control and a decoy win part of it back |
+| Operations | One mission on an invented coast, run five ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries that shoot back. Each radar's cover is a dome that the relief lifts and jamming shrinks, and the clock slows while missiles are in the air | flown straight in, none of six aircraft comes home; low through the pass, two; with jamming, towed decoys and chaff, five; with one anti-radiation missile on the battery, all six; a defender that goes dark and lights a decoy takes one back |
 
 The first four are drawn on a real map and the fifth on a coast the package invents. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
@@ -566,20 +566,23 @@ ew-toolbox ops-mission --run protected
 ```
 
 ```
-  run                              warning   exposure  missiles  radars destroyed
-  Alone, at height                 21.9 min     6396 s         0  none
-  Low, through the pass            19.8 min     1319 s         0  none
-  With jamming                      3.9 min     1262 s         0  none
-  With missiles                     3.9 min      104 s         1  Battery 2
-  Against a protected defender     16.4 min      593 s         4  none
+  run                              warning  over target  come home  batteries fired  escorts fired  radars destroyed
+  Alone, at height                 21.9 min       0 of 4     0 of 6                6              0  none
+  Low, through the pass            19.8 min       2 of 4     2 of 6                8              0  none
+  With jamming and decoys           3.9 min       4 of 4     5 of 6                9              0  none
+  With missiles                     3.9 min       4 of 4     6 of 6                3              1  Battery 2
+  Against a protected defender     16.4 min       4 of 4     5 of 6                9              4  none
 ```
 
 A strike package crosses an invented coast against a defender's network: search
 radars and an early-warning aircraft linked to a command post by land line,
-radio and relay satellite, and the two batteries that guard it. Each run adds one thing: the relief, noise jamming, anti-radiation
-missiles, then the defender's own protection (sidelobe cancellers, emission
-control, decoys, navigation jamming). Exposure is the time aircraft spend locked
-inside a battery's envelope. A game-level model with notional parameters.
+radio and relay satellite, and the two batteries that guard it. A battery fires
+at an aircraft it has held, and its missile needs that lock all the way. Each
+run adds one thing: the relief, noise jamming with towed decoys and chaff,
+anti-radiation missiles, then the defender's own protection (sidelobe
+cancellers, frequency agility, emission control, decoys, navigation jamming).
+The score is how many of the four strikers reach the target and how many of the
+six aircraft come home. A game-level model with notional parameters.
 
 **Details:** [`docs/ops.md`](docs/ops.md).
 

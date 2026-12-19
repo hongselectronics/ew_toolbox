@@ -28,7 +28,7 @@ const MAIN = [
   { scene: 'stand', from: 372, to: 520, seconds: 10, cap: 'walk', a: { pos: [10, 150, 345], target: [0, 20, 140] }, b: { pos: [16, 108, 300], target: [4, 22, 142] } },
   { scene: 'stand', from: 600, to: 1040, seconds: 10, cap: 'decoys', a: { pos: [-300, 300, 440], target: [20, 0, 105] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] } },
   { scene: 'ops', variant: 'jammed', from: 0, to: 720, seconds: 12, cap: 'net', a: { pos: [30, 340, 215], target: [212, 0, -172] }, b: { pos: [86, 236, 84], target: [232, 0, -204] } },
-  { scene: 'ops', variant: 'protected', from: 1040, to: 1380, seconds: 11.5, cap: 'shots', a: { pos: [200, 96, -160], target: [266, 0, -282] }, b: { pos: [236, 50, -226], target: [272, 0, -293] } },
+  { scene: 'ops', variant: 'protected', from: 1040, to: 1440, seconds: 13.5, cap: 'shots', a: { pos: [200, 96, -160], target: [266, 0, -282] }, b: { pos: [236, 50, -226], target: [272, 0, -293] } },
   { scene: 'stand', from: 1040, to: 1040, seconds: 9, a: { pos: [-400, 380, 500], target: [20, 0, 95] }, b: { pos: [-470, 450, 590], target: [20, 0, 90] },
     caption: ['ew_toolbox', 'Open source, in Python. Every number in this film was computed by the package from a fixed seed. github.com/hongselectronics/ew_toolbox'] },
 ];
@@ -68,6 +68,7 @@ function ui(force) {
   if (!force && state.wall < state.uiAt) return;
   state.uiAt = state.wall + 0.12;
   $('clock').textContent = `${clockText(t)} / ${clockText(s.duration)}`;
+  const slowed = !state.film && s.pace(t) < 0.99; $('pace').textContent = slowed ? '\u2153 of' : 'Speed'; document.body.classList.toggle('slowed', slowed);
   $('track').setAttribute('aria-valuenow', Math.round(frac * 100));
   $('play').textContent = state.playing ? 'Pause' : (t >= s.duration ? 'Replay' : 'Play'); $('play').setAttribute('aria-label', $('play').textContent);
   const shot = state.film?.shot, cap = shot ? (shot.caption ?? s.film[shot.cap]) : s.caption(t), key = cap.join('|');
@@ -113,7 +114,7 @@ function advance(dt) {
     state.t = lerp(f.from, f.to, Math.min(1, f.at / f.shot.seconds));
     if (f.at >= f.shot.seconds) nextShot();
   } else if (state.playing && !state.drag) {
-    state.t += dt * state.speed;
+    state.t += dt * state.speed * s.pace(state.t);
     if (state.t >= s.duration) { if (s.loop) state.t %= s.duration; else { state.t = s.duration; state.playing = false; state.uiAt = 0; } }
   }
   state.now.update(state.t, state.wall);

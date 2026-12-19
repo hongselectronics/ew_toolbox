@@ -440,13 +440,14 @@ def _run_scene_command(args) -> None:
         from .ops import mission
 
         d = mission(seed=args.seed)
-        print("One mission on an invented coast, run five ways (notional parameters; exposure is aircraft-seconds locked inside a battery's envelope)")
-        print(f"  {'run':<30}{'warning':>10}{'exposure':>11}{'missiles':>10}  radars destroyed")
+        print("One mission on an invented coast, run five ways (notional parameters). Four strikers and two escorts go in;")
+        print("the batteries fire at what they lock, and the escorts fire at the batteries' radars.")
+        print(f"  {'run':<30}{'warning':>10}{'over target':>13}{'come home':>11}{'batteries fired':>17}{'escorts fired':>15}  radars destroyed")
         for key in d["order"]:
             v = d["variants"][key]
             s = v["summary"]
             lost = ", ".join(u["name"] for u in d["units"] if u["id"] in s["kills"] and u["role"] == "battery") or "none"
-            print(f"  {v['label']:<30}{s['warning_s'] / 60:>7.1f} min{s['exposure_s']:>9.0f} s{s['missiles']:>10}  {lost}")
+            print(f"  {v['label']:<30}{s['warning_s'] / 60:>7.1f} min{s['arrived']:>8} of 4{s['home']:>6} of 6{s['sams']:>17}{s['missiles']:>15}  {lost}")
         if args.run:
             print(f"\nLog of the run '{args.run}':")
             for e in d["variants"][args.run]["events"]:

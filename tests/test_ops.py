@@ -9,6 +9,7 @@ from ew_toolbox.ops import (
     Engine,
     NoiseJammer,
     RadarSet,
+    Rules,
     Sheet,
     Unit,
     cross_bearings,
@@ -84,6 +85,8 @@ def test_a_search_radar_tracks_at_about_its_reference_range_and_a_jammer_pulls_t
     assert in_beam < in_sidelobe < clear and in_beam < 0.2 * clear
     assert tracked_from([target, radar, post, aside], jam=True, cancel=True) > 1.5 * in_sidelobe   # a sidelobe canceller wins much of it back
     assert tracked_from([target, radar, post, behind], jam=True, cancel=True) == pytest.approx(in_beam, rel=0.25)   # but nothing against a jammer in the beam
+    agile = tracked_from([target, radar, post, behind], jam=True, agile=True)                # hopping makes the jammer cover ten times the band: 10 dB, in the beam too
+    assert 1.5 * in_beam < agile < 3.0 * in_beam < clear                                     # range goes as the fourth root: about 1.8 times, and tracks form a scan at a time
 
 
 def test_a_cue_from_the_picture_lets_a_battery_lock_sooner_and_farther_out():
@@ -97,11 +100,11 @@ def test_a_cue_from_the_picture_lets_a_battery_lock_sooner_and_farther_out():
     assert any(e["kind"] == "lock" and "cued" in e["text"] for e in cued["events"]) and any("alone" in e["text"] for e in alone["events"])
 
 
-def duel(emcon=False, decoy=False, gnss=False, rules=None):
+def duel(emcon=False, decoy=False, gnss=False, rules=None, sams=0):
     steps = 400
     units = [Unit("E1", "Escort 1", "blue", "escort", inbound(195, 175, 110, 3000, steps), rcs_m2=3.0, esm=True, arms=1),
              Unit("E2", "Escort 2", "blue", "escort", inbound(215, 175, 110, 3000, steps), rcs_m2=3.0, esm=True, arms=0),
-             Unit("B", "Battery", "red", "battery", still(200, 100, 15, steps), radar=RadarSet(**FIRE)), Unit("C", "Post", "red", "command", still(190, 60, 10, steps))]
+             Unit("B", "Battery", "red", "battery", still(200, 100, 15, steps), radar=RadarSet(**FIRE), sams=sams), Unit("C", "Post", "red", "command", still(190, 60, 10, steps))]
     if decoy:
         units.append(Unit("D", "Decoy", "red", "decoy", still(200.4, 100.3, 8, steps), guards="B"))
     if gnss:
@@ -132,6 +135,64 @@ def test_a_decoy_takes_the_missile_and_navigation_jamming_widens_the_miss():
     assert denied["sigma_m"] > clean["sigma_m"]
 
 
+def shots(seed=1, sams=4, towed=0, chaff=0, **flags):
+    steps = 300
+    units = [Unit("T", "Target", "blue", "striker", inbound(200, 200, 120, 3000, steps), rcs_m2=3.0, towed=towed, chaff=chaff),
+             Unit("B", "Battery", "red", "battery", still(200, 100, 15, steps), radar=RadarSet(**FIRE), sams=sams)]
+    return Engine(SEA, units).run(seed=seed, net=False, **flags)
+
+
+def test_a_battery_fires_on_a_lock_it_has_held_and_one_missile_at_a_time():
+    runs = [shots(seed=i) for i in range(30)]
+    r = next(x for x in runs if x["missiles"][0]["kill"])
+    (m,) = r["missiles"]                                              # the aircraft is down, so nothing more is fired
+    lock = first(r["lock"], "B|T")
+    assert m["kind"] == "sam" and m["t0"] == lock + 8.0               # held for eight seconds inside the envelope
+    gap0 = 100.0 - m["t0"] * 80.0 / 299                               # km between them at the shot
+    assert m["t1"] - m["t0"] == pytest.approx(gap0 / (1.0 + 80.0 / 299), abs=2.0)        # the missile at 1 km/s and the aircraft closing
+    assert m["outcome"] == "guided" and m["miss_m"] <= 15.0 and r["dead_at"] == {"T": m["t1"]} and r["summary"]["lost"] == ["T"]
+    assert r["lock"]["B|T"] == [[lock, int(m["t1"]) + 1]] and r["summary"]["exposure_s"] == pytest.approx(m["t1"] - lock, abs=1.0)   # the lock and the exposure end with the aircraft
+    assert [e["kind"] for e in r["events"]] == ["lock", "fire", "down", "break"] and r["summary"]["sams"] == 1 and r["summary"]["missiles"] == 0
+    kills = sum(x["missiles"][0]["kill"] for x in runs)
+    assert 19 <= kills <= 29                                          # a miss spread of 8 m against 15 m: about five in six
+    spared = next(x for x in runs if not x["missiles"][0]["kill"])
+    a, b = spared["missiles"][:2]
+    assert a["miss_m"] > 15.0 and b["t0"] > a["t1"] and b["t0"] - a["t0"] >= 12.0        # the next one only when the first is down, and no sooner than the reload
+    assert shots(shoot=False)["summary"]["sams"] == 0 and shots(sams=0)["missiles"] == []
+    assert len(spared["missiles"]) > 1 and len(shots(seed=runs.index(spared), sams=1)["missiles"]) == 1   # it fires what it has
+
+
+def test_a_towed_decoy_takes_the_first_missile_and_chaff_widens_the_next():
+    r = shots(seed=1, cm=True, towed=1, chaff=1)
+    a, b = r["missiles"][:2]
+    assert a["outcome"] == "towed" and not a["kill"] and a["miss_m"] is None
+    assert b["outcome"] == "chaff" and b["sigma_m"] == 24.0           # three times the spread
+    assert [e["kind"] for e in r["events"]][:4] == ["lock", "fire", "towed", "fire"]
+    plain = shots(seed=1, towed=1, chaff=1)["missiles"][0]            # carried but not used: the run has no countermeasures
+    assert plain["outcome"] == "guided" and plain["sigma_m"] == 8.0
+    with_chaff = sum(shots(seed=i, cm=True, chaff=1)["missiles"][0]["kill"] for i in range(30))
+    assert with_chaff <= 11                                           # 24 m against 15 m: about one in six
+    third = [shots(seed=i, cm=True, towed=1, chaff=1)["missiles"] for i in range(30)]
+    assert all(m[2]["outcome"] in ("guided", "flying") for m in third if len(m) > 2)     # once both are spent the aircraft has nothing left
+
+
+def test_a_battery_that_goes_dark_or_is_destroyed_loses_the_missile_it_was_guiding():
+    both = duel(sams=4)                                               # as fast as they are, the battery's missiles arrive first: both escorts are down,
+    assert both["summary"]["lost"] == ["E1", "E2"] and both["summary"]["kills"] == ["B"]     # and the missile one of them fired still finds the radar
+    hit = duel(sams=4, rules=Rules(sam_speed_kms=0.4))                # a slow missile, so that the escort's lands while it is still flying
+    arm = next(m for m in hit["missiles"] if m["kind"] == "arm")
+    up = [m for m in hit["missiles"] if m["kind"] == "sam"]
+    assert arm["kill"] and hit["summary"]["kills"] == ["B"] and hit["summary"]["lost"] == [] and hit["summary"]["sams"] == len(up) == 2
+    assert all(m["outcome"] == "unguided" and not m["kill"] and m["t0"] < arm["t1"] < m["t1"] for m in up)     # destroyed, it guides nothing
+    assert [e["kind"] for e in hit["events"]][-3:] == ["kill", "wide", "wide"]
+    dark = duel(emcon=True, sams=4, rules=Rules(sam_after_s=2.0))     # quick enough on the trigger to fire before it goes dark
+    went = next(e["t"] for e in dark["events"] if e["kind"] == "dark")
+    first_shot = next(m for m in dark["missiles"] if m["kind"] == "sam")
+    assert first_shot["t0"] < went < first_shot["t1"] and first_shot["outcome"] == "unguided"
+    later = [m["t0"] for m in dark["missiles"] if m["kind"] == "sam"][1:]
+    assert later and min(later) >= went + 60.0                        # dark, it does not fire; back on the air, it does
+
+
 def test_navigation_jamming_budget_and_crossed_bearings():
     r = gnss_denied_km(10.0, 40.0)
     assert r == pytest.approx(40.3, abs=0.2) and float(gnss_js_db(10.0, r)) == pytest.approx(40.0, abs=1e-6)
@@ -154,15 +215,27 @@ def test_the_mission_runs_five_ways_and_each_step_does_what_it_should():
     assert d["order"] == ["alone", "masked", "jammed", "sead", "protected"] and json.loads(json.dumps(d))["id"] == "ops"
     ex = {k: v[k]["summary"]["exposure_s"] for k in v}
     warn = {k: v[k]["summary"]["warning_s"] for k in v}
-    assert ex["alone"] > 3 * ex["masked"] > 0                       # the relief hides a low package from the batteries
+    home, over = {k: v[k]["summary"]["home"] for k in v}, {k: v[k]["summary"]["arrived"] for k in v}
+    shot = lambda key: [m["outcome"] for m in v[key]["missiles"] if m["kind"] == "sam"]            # noqa: E731
+    assert home["alone"] == over["alone"] == 0 and len(v["alone"]["summary"]["lost"]) == 6          # at height nothing breaks a lock
+    assert 0 < home["masked"] < home["jammed"] < home["sead"] == 6 and over["masked"] < over["jammed"] == 4   # the relief, then the decoys, then the escorts' missiles
+    assert not {"towed", "chaff"} & set(shot("masked")) and {"towed", "chaff"} <= set(shot("jammed"))
+    assert "unguided" in shot("masked")                             # low, the relief breaks a lock with a missile in the air
+    assert v["sead"]["summary"]["sams"] < v["jammed"]["summary"]["sams"] and v["sead"]["summary"]["lost"] == []   # a destroyed battery fires no more
+    for run in v.values():
+        for uid in run["summary"]["lost"]:                          # nothing holds an aircraft that is down, and it is counted once
+            assert all(b <= run["dead_at"][uid] + 1 for key, spans in run["lock"].items() if key.endswith("|" + uid) for _, b in spans)
+        assert run["summary"]["home"] == 6 - len(run["summary"]["lost"]) and run["summary"]["sams"] <= 16
     assert warn["jammed"] < 0.5 * warn["masked"]                    # jamming the search radars costs the defender most of its warning
     assert warn["protected"] > 2 * warn["jammed"]                   # and sidelobe cancellers win it back
     assert v["sead"]["summary"]["kills"] and ex["sead"] < 0.3 * ex["jammed"]
     p = v["protected"]
     assert p["summary"]["missiles"] > v["sead"]["summary"]["missiles"] and any(m["outcome"] == "decoy" for m in p["missiles"])
     assert sum(p["summary"]["off_air_s"].values()) > 60 and ex["protected"] < ex["jammed"]          # going dark is suppression too
+    assert shot("protected").count("unguided") >= 3 and home["protected"] < home["sead"]             # dark, a battery drops its own missiles; back on the air, it shoots again
     assert any(mode == 2 for _, _, mode in p["link"]["A"]) and all(mode == 3 for _, _, mode in p["link"]["R2"])  # the aircraft by radio; the radar beyond the range through the satellite
     by = {u["id"]: u for u in d["units"]}
+    assert by["B1"]["sams"] == 8 and by["S1"]["towed"] == 1 and by["E2"]["chaff"] == 2 and d["rules"]["sam_lethal_m"] == 15.0
     for b in ("B1", "B2"):                                           # the batteries stand guard over the command post
         assert np.hypot(by[b]["e"] - by["C"]["e"], by[b]["n"] - by["C"]["n"]) < by[b]["radar"]["engage_km"]
     floors = np.array(by["B1"]["floors"]["km"])                      # what a battery on the plain cannot see under: least over open ground, most behind the range
@@ -195,6 +268,7 @@ def test_ops_mission_command_prints_the_five_runs(monkeypatch, capsys):
     text = capsys.readouterr().out
     assert all(label in text for label in ("Alone, at height", "With jamming", "Against a protected defender")) and "Battery 2" in text
     assert "fires an anti-radiation missile" in text and "reaches the command post" not in text      # the log leaves the link's comings and goings out
+    assert "come home" in text and "6 of 6" in text and "0 of 4" in text and "takes Escort 1's towed decoy" in text
 
 
 def test_the_floor_of_a_radars_view():

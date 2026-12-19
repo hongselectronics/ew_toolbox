@@ -68,6 +68,7 @@ button, select { font: inherit; color: inherit; }
 #panel h2 { margin: 0 0 10px; font: 600 15px/1.25 var(--ui); }
 #scope { display: block; width: min(100%, 212px); height: auto; aspect-ratio: 1; margin: 0 auto; }
 @media (min-width: 861px) { body.big #panel { width: min(400px, 44vw); } body.big #scope { width: min(100%, 40vh); } }
+@media (min-width: 861px) and (max-height: 780px) { body:not(.big):not(.film) #scope { width: min(100%, 136px); } }   /* a short window: keep the panel's rows in sight */
 @media (max-width: 860px) { body.big #scope { width: min(100%, 340px); } }
 body.picktop #panel { display: flex; flex-direction: column; }
 body.picktop #extra { order: -1; margin: 0 0 4px; }
@@ -104,6 +105,7 @@ body.picktop #scope { align-self: center; }
 #ticks i.track { background: var(--magenta); height: 10px; top: 2px; } #ticks i.jam { background: var(--sodium); top: 17px; height: 7px; } #ticks i.look { background: var(--ice); }
 #clock { font: 500 17px/1 var(--fig); font-variant-numeric: tabular-nums; min-width: 104px; text-align: right; }
 .speed { display: flex; align-items: center; gap: 8px; color: var(--bone-2); font-size: 14px; }
+#pace { min-width: 42px; text-align: right; } body.slowed #pace { color: var(--bone); }   /* 'Speed', or what share of it the clock is running at */
 #speed { background: #0A1A36; border: 1px solid var(--bone-3); border-radius: 2px; padding: 3px 6px 4px; }
 
 #note { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 26px 24px 12px; font-size: 13px; line-height: 1.35; color: var(--bone-2);

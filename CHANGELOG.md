@@ -7,7 +7,7 @@
 - **Scenarios on an invented coast** (`ew_toolbox/ops/`, `ops-mission`). A game-level engine for search
   and fire-control radars, noise jamming through sidelobes, a networked picture with radio and relay
   links, anti-radiation missiles, emission control, decoys and navigation jamming, on relief generated
-  from a seed. One mission is run five ways and scored by exposure. It is the demo's fifth scene, with
+  from a seed. One mission is run five ways. It is the demo's fifth scene, with
   a picker for the run and a card for any unit clicked on the chart; `--acmi` writes a run for Tacview. Notional throughout; see `docs/ops.md`.
 - **Synthetic aperture radar** (`ew_toolbox/sar/`). Range-compressed echoes of point scatterers, image
   formation by backprojection with snapshots as the aperture grows, a relief image with layover, shadow
@@ -50,6 +50,12 @@
 - **Coverage domes** in the demo's Operations and Stand-off scenes. A dome's radius is the radar's reach, its
   lower edge the lowest height the relief lets it see (`Sheet.floors`), and under jamming it shrinks, with a bite
   toward the jammer (`cover` and `notch` in each run).
+- **The batteries shoot back** (`ew_toolbox/ops/`). A battery fires at an aircraft it has held for 8 s inside its
+  envelope, and its missile needs that lock all the way: it flies wide when the relief breaks the lock, the radar
+  goes dark or the radar is destroyed. Aircraft can carry a towed decoy, which takes the first missile, and chaff,
+  which widens the miss of the next; a frequency-agile radar takes 10 dB off a noise jammer (`Engine.run(shoot=,
+  cm=, agile=)`, `Unit.sams`, `towed`, `chaff`). Tacview recordings show the batteries' missiles and take a
+  shot-down aircraft off the map.
 - **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
   Edge already installed, steps it one frame at a time on the graphics card and writes an MP4 at any
   size; `--hero` also cuts the README's animation. `pip install -e ".[film]"` brings what it needs.
@@ -62,6 +68,15 @@
 - `tools/render_film.py --film sar` renders the radar clip and `--hero-only` draws just the README's animation.
 - **Operations: the stand-off jammer switches on and off** (`NoiseJammer.on_s`, `off_s`), one minute in and as the
   package leaves, so the search radars' domes are seen to collapse and grow back. The results are unchanged.
+
+- **Operations is scored by aircraft, not by exposure.** Each run now reports how many of the four strikers were
+  still flying over the target and how many of the six aircraft came home: none flown straight in, two low through
+  the pass, five with jamming, towed decoys and chaff, six once the escorts destroy a battery, five against a
+  protected defender. Warning times are unchanged. Exposure is still in each run's summary, but it stops for an
+  aircraft that is shot down, so it no longer orders the runs. `ops-mission` prints the new columns.
+- **Live demo, Operations:** the batteries' missiles and the aircraft they bring down are drawn; the clock runs at
+  a third of the chosen speed while missiles are in the air, and the camera moves in over the batteries unless the
+  viewer has moved it. The film's last Operations shot is two seconds longer and ends on the loss.
 
 ### Fixed
 
