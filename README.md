@@ -11,9 +11,9 @@ install: drag to turn the chart, scroll to zoom), or **[play the film](https://h
 two minutes.
 
 <details>
-<summary>Preview three scenes from the demo</summary>
+<summary>Watch the 12-second demo preview</summary>
 
-[![Three of the demo's scenes: curves of equal delay and Doppler crossing at a ship in the Taiwan Strait, a radar satellite's image of the strait with a jammer's stripe across it, and an anti-radiation missile flying at a battery on an invented coast](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+[![Two aircraft locate a ship, radar passes reveal terrain height, and Battery 2 disappears from the Operations replay when destroyed](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
 
 </details>
 
