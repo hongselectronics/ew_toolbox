@@ -1,14 +1,21 @@
 # EW Toolbox
 
+[![EW Toolbox, Electronic Warfare & Radar Toolbox](docs/demo/brand/ew-toolbox-banner.webp)](https://hongselectronics.github.io/ew_toolbox/demo/)
+
 [![CI](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/hongselectronics/ew_toolbox/actions/workflows/ci.yml)
 
 Electronic warfare, worked out in Python and drawn on a chart.
 
-[![Three of the demo's scenes: curves of equal delay and Doppler crossing at a ship in the Taiwan Strait, a radar satellite's image of the strait with a jammer's stripe across it, and an anti-radiation missile flying at a battery on an invented coast](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
-
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to
 install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
 two minutes.
+
+<details>
+<summary>Preview three scenes from the demo</summary>
+
+[![Three of the demo's scenes: curves of equal delay and Doppler crossing at a ship in the Taiwan Strait, a radar satellite's image of the strait with a jammer's stripe across it, and an anti-radiation missile flying at a battery on an invented coast](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+
+</details>
 
 The demo plays six scenes that this package computes from fixed seeds:
 

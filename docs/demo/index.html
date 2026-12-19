@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ew_toolbox: electronic warfare on a real chart</title>
+<title>EW Toolbox | Electronic Warfare &amp; Radar</title>
 <meta name="description" content="Six electronic-warfare scenes computed by the ew_toolbox Python package and drawn on a relief chart: an emitter located from time and Doppler differences, ships located by the timing of their radar beams, a radar satellite's image with a jammer's stripe across it, an aircraft jamming three ships from outside their weapons, a formation that one radar counts as a single aircraft and a missile that passes between two of them, and one mission on an invented coast run six ways. Notional throughout.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="ew_toolbox: electronic warfare on a real chart">
+<meta property="og:title" content="EW Toolbox | Electronic Warfare &amp; Radar">
 <meta property="og:description" content="Six scenes computed in Python and drawn in 3D: emitter geolocation, beam-timing geolocation, synthetic aperture radar under jamming, stand-off jamming with decoys, formation and blinking jamming, and a strike package against an air defence network on an invented coast.">
 <meta property="og:image" content="https://hongselectronics.github.io/ew_toolbox/demo/social.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/webp" href="brand/ew-toolbox-logo.webp">
 <link rel="stylesheet" href="css/site.css">
 <script type="importmap">{"imports": {"three": "./vendor/three.module.min.js"}}</script>
 </head>
@@ -19,7 +19,10 @@
 <div id="labels" aria-hidden="true"></div>
 
 <header id="top">
-  <a class="mark" href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a>
+  <a class="mark" href="https://github.com/hongselectronics/ew_toolbox" aria-label="EW Toolbox on GitHub">
+    <img src="brand/ew-toolbox-logo.webp" width="40" height="40" alt="">
+    EW Toolbox
+  </a>
   <nav id="tabs" aria-label="Scenes">
     <a href="#hunt" data-chapter="hunt">Emitter hunt</a>
     <a href="#scan" data-chapter="scan">Beam timing</a>
@@ -67,7 +70,10 @@
   Every number on this page was computed by the <a href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a> Python package. Drag to turn the chart, scroll to zoom.
   <span id="credit"></span></p>
 
-<div id="loading">Loading the chart</div>
+<div id="loading" role="status">
+  <img src="brand/ew-toolbox-logo.webp" width="180" height="180" alt="EW Toolbox">
+  Loading the chart
+</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
