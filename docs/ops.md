@@ -72,7 +72,9 @@ What the runs show:
   the line that grazes the highest ground so far over a 4/3 Earth. A battery on the plain sees down to a
   few hundred metres over open ground and not below 3.8 km at 70 km behind the range, which is the room
   the low run uses. Each run also keeps a search radar's reach all round (`cover`) and toward the jammer
-  itself, where no sidelobe protects it (`notch`). The demo draws all three as a dome.
+  itself, where no sidelobe protects it (`notch`). The demo draws all three as a dome. The stand-off jammer
+  switches on one minute in, before the package can be seen, and off as the last aircraft leaves, so the
+  domes are seen to collapse and to grow back.
 
 The numbers come from one seed. Another seed moves them; the tests check the order of the results,
 not their values.

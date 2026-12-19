@@ -169,6 +169,9 @@ def test_the_mission_runs_five_ways_and_each_step_does_what_it_should():
     assert floors.shape == (72, 8) and by["B1"]["floors"]["rings_km"][-1] == 70.0 and floors[:, -1].max() > 2 * floors[:, -1].min() > 0
     quiet, loud = v["masked"], v["jammed"]
     assert min(quiet["cover"]["R1"]) == max(quiet["cover"]["R1"]) == 170.0 and quiet["notch"]["R1"] == quiet["cover"]["R1"]
+    assert loud["jam_s"] == [60.0, 2610.0] and quiet["jam_s"] is None
+    assert loud["cover"]["R1"][0] == loud["cover"]["R1"][-1] == 170.0 and loud["cover"]["R1"][20] < 60.0   # full reach until the noise comes on, and again once it stops
+    assert [e["t"] for e in loud["events"] if e["kind"] == "jam"] == [60.0, 2610.0]
     heard = [(c, n) for c, n in zip(loud["cover"]["R1"], loud["notch"]["R1"]) if c < 169.0]
     assert heard and all(n < 0.5 * c for c, n in heard)              # toward the jammer no sidelobe protects it
     assert np.median([c for c, _ in heard]) < np.median([c for c in p["cover"]["R1"] if c < 169.0])   # the cancellers give reach back
