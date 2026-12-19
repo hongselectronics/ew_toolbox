@@ -17,7 +17,7 @@ The demo plays five scenes that this package computes from fixed seeds:
 | Emitter hunt | Two aircraft locate a ship's emitter from time and Doppler differences | 95 % ellipse 178 m × 12 m after twelve looks |
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
 | Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes. A picker adds four more: a spotlight dwell on ships at anchor, a moving ship drawn off its own wake, a repeater that draws ships that are not there and the second antenna that exposes them, and height from fringes between two passes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo; a 2 s dwell resolves 1.4 m; a 16-knot ship is drawn 464 m off its wake; 91 mW passes for a ship; the relief comes back to 9 m |
-| Jammer run | An aircraft with a noise jammer flies past four search-and-track radars | a learned policy is tracked a quarter as long as constant barrage noise |
+| Stand-off | An aircraft jams three ships from outside their weapons: noise, then a repeater, then decoys with repeaters | noise cuts what the radars cover from 215 km to about 96, yet three bearings cross within 3 km; a repeater walks a range tracker 3.9 km off; a quarter of a watt makes a decoy an aircraft |
 | Operations | One mission on an invented coast, run five ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries. Each radar's cover is a dome that the relief lifts and jamming shrinks | jamming cuts the defender's warning from 20 minutes to 4; one anti-radiation missile cuts exposure from 1,262 s to 104 s; emission control and a decoy win part of it back |
 
 The first four are drawn on a real map and the fifth on a coast the package invents. Every ship, radar, receiver and aircraft is invented, with generic textbook
@@ -504,6 +504,14 @@ of the best fixed policy, and its table reads as tactics: silent when no radar
 can see the aircraft, barrage against radars beyond burn-through, spot noise on
 the one that is close or tracking.
 
+`engage.standoff` has the pieces for an aircraft that stays outside instead: a
+radar's reach under noise and the range at which it burns through
+(`reach_under_noise_km`, `burn_through_km`); where the bearings of jammed radars
+cross, with the ellipse (`bearing_fix`); a range tracker with a repeater on its
+target, walked off or, tracking the leading edge, not (`range_gate_pull_off`);
+and the gain and power that make a decoy's repeater look like an aircraft
+(`repeater_gain_db`, `repeater_power_w`).
+
 **Details:** [`docs/engagement.md`](docs/engagement.md).
 
 ## Tacview
@@ -746,6 +754,7 @@ ew_toolbox/
   engage/
     model.py        radars, jammer, scoring, step-by-step engagement
     agent.py        fixed policies, a rule of thumb, tabular Q-learning
+    standoff.py     reach under noise, crossed bearings, range-gate pull-off, a decoy's repeater
     demos.py, plots.py   the worked example and its figures
   tacview/
     acmi.py         ACMI 2.2 recordings: writer and reader

@@ -1,6 +1,6 @@
 // Boot: load the chart and the scenes, then run the clock, the timeline, the instrument panel and the film.
 import { World, lerp, smooth } from './world.js';
-import { Hunt, Scan, Sar, Run, Ops, readSeconds } from './scenes.js';
+import { Hunt, Scan, Sar, Stand, Ops, readSeconds } from './scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const world = (() => {                        // without WebGL there is nothing to draw: say so instead of waiting for ever
@@ -15,7 +15,7 @@ const clockText = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${Strin
 // The film: one pass through the scenes. Times are seconds within each scene; cameras glide from 'a' to 'b'. Each shot carries
 // one caption for its whole length (its own, or one of the scene's short film captions), and lasts long enough to read it.
 const MAIN = [
-  { scene: 'run', from: 0, to: 0, seconds: 12, a: { pos: [-330, 430, 640], target: [10, 0, -10] }, b: { pos: [-262, 345, 520], target: [14, 0, -8] },
+  { scene: 'stand', from: 40, to: 40, seconds: 12, a: { pos: [-470, 450, 590], target: [20, 0, 90] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] },
     caption: ['Electronic warfare, worked out and drawn on a chart.', 'Five scenes from an open-source Python package: four on a real map, one on an invented coast. Everything on them is invented.'] },
   { scene: 'hunt', from: 0, to: 58, seconds: 8.5, cap: 'listen', a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
   { scene: 'hunt', from: 58, to: 120, seconds: 12, cap: 'fix', a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
@@ -24,11 +24,12 @@ const MAIN = [
   { scene: 'sar', variant: 'pass', from: 4, to: 80, seconds: 10.5, cap: 'pass', a: { pos: [-1010, 840, 1240], target: [-80, 240, 0] }, b: { pos: [-960, 800, 1180], target: [-80, 232, 0] } },
   { scene: 'sar', variant: 'pass', from: 80, to: 134, seconds: 11.5, cap: 'focus', a: { pos: [-300, 330, 420], target: [20, 0, -30] }, b: { pos: [-40, 120, 110], target: [56, 0, -34] } },
   { scene: 'sar', variant: 'height', from: ['rise', -26], to: ['rise', 26], seconds: 12, cap: 'height', a: { pos: [-170, 190, 210], target: [100, 0, -10] }, b: { pos: [-70, 120, 160], target: [112, 8, -22] } },
-  { scene: 'run', from: 770, to: 990, seconds: 10, cap: 'deny', a: { pos: [-150, 110, 120], target: [0, 0, -20] }, b: { pos: [-74, 96, 84], target: [14, 0, -40] } },
-  { scene: 'run', from: 1500, to: 1698, seconds: 10.5, cap: 'score', a: { pos: [-60, 250, 290], target: [40, 0, -70] }, b: { pos: [-200, 320, 440], target: [18, 0, -20] } },
+  { scene: 'stand', from: 70, to: 330, seconds: 11, cap: 'noise', a: { pos: [-400, 380, 500], target: [20, 0, 95] }, b: { pos: [-300, 300, 440], target: [20, 0, 105] } },
+  { scene: 'stand', from: 372, to: 520, seconds: 10, cap: 'walk', a: { pos: [10, 150, 345], target: [0, 20, 140] }, b: { pos: [16, 108, 300], target: [4, 22, 142] } },
+  { scene: 'stand', from: 600, to: 1040, seconds: 10, cap: 'decoys', a: { pos: [-300, 300, 440], target: [20, 0, 105] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] } },
   { scene: 'ops', variant: 'jammed', from: 0, to: 720, seconds: 12, cap: 'net', a: { pos: [30, 340, 215], target: [212, 0, -172] }, b: { pos: [86, 236, 84], target: [232, 0, -204] } },
   { scene: 'ops', variant: 'protected', from: 1040, to: 1380, seconds: 11.5, cap: 'shots', a: { pos: [200, 96, -160], target: [266, 0, -282] }, b: { pos: [236, 50, -226], target: [272, 0, -293] } },
-  { scene: 'run', from: 1698, to: 1698, seconds: 9, a: { pos: [-200, 320, 440], target: [18, 0, -20] }, b: { pos: [-250, 360, 520], target: [14, 0, -8] },
+  { scene: 'stand', from: 1040, to: 1040, seconds: 9, a: { pos: [-400, 380, 500], target: [20, 0, 95] }, b: { pos: [-470, 450, 590], target: [20, 0, 90] },
     caption: ['ew_toolbox', 'Open source, in Python. Every number in this film was computed by the package from a fixed seed. github.com/hongselectronics/ew_toolbox'] },
 ];
 const SAR = [
@@ -152,12 +153,12 @@ function route() {
 }
 
 async function boot() {
-  const [geo, hunt, scan, run, sar, coast, ops] = await Promise.all(['geo', 'hunt', 'scan', 'run', 'sar', 'coast_geo', 'ops'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
+  const [geo, hunt, scan, stand, sar, coast, ops] = await Promise.all(['geo', 'hunt', 'scan', 'standoff', 'sar', 'coast_geo', 'ops'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
   await world.loadSheet(geo, 'strait'); await world.loadSheet(coast, 'coast');
   const [image, chip, gnss] = await Promise.all([world.gray(`data/${sar.file}`), world.gray(`data/${sar.chip.file}`), world.gray(`data/${ops.gnss_file}`)]);
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
   const more = {};                                                    // pictures for the extra radar scenarios: fetched once the page is up
-  state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip, more }), run: new Run(world, run) };
+  state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip, more }), stand: new Stand(world, stand) };
   demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
     .filter(([, file]) => file).map(([key, file, nearest]) => world.gray(`data/${file}`, nearest).then((a) => { more[key] = a; }))).catch(() => {});
   world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('strait');     // rings are laid on the relief of the sheet in use

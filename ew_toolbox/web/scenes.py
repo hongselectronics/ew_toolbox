@@ -379,7 +379,7 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
 
 
 def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 1.0) -> dict:
-    """Run the scenes and write ``hunt.json``, ``scan.json``, ``run.json``, ``sar.json`` (with its pictures) and ``ops.json`` (with its invented sheet) into ``out_dir``.
+    """Run the scenes and write ``hunt.json``, ``scan.json``, ``standoff.json``, ``sar.json`` (with its pictures) and ``ops.json`` (with its invented sheet) into ``out_dir``.
 
     The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
     ``detail`` below 1 coarsens the radar close-ups, which take most of the time.
@@ -392,7 +392,9 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 
     heights = unpack_heights(baked) if os.path.exists(baked) else None
     if heights is not None and heights.shape != chart.size[::-1]:
         heights = None
-    for build in (hunt, scan, run, lambda c: sar(c, heights, detail=detail)):
+    from .stand import standoff
+
+    for build in (hunt, scan, standoff, lambda c: sar(c, heights, detail=detail)):
         data = build(chart)
         for name, pixels in data.pop("images", {}).items():
             from PIL import Image

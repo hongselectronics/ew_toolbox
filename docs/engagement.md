@@ -72,6 +72,36 @@ The policy is a table of 81 numbers: 27 states of the aircraft's warning receive
 radars track it, how many searching radars it is in range of, and how the nearest threat's
 range compares with the two burn-through ranges) by three actions.
 
+## Standing off
+
+`ew_toolbox.engage.standoff` covers the aircraft that does not fly past the radars at all. The demo's
+Stand-off scene plays its four acts against three ships whose radars reach 215 km on a 5 m^2 target.
+
+**Noise.** A noise jammer's power over the receiver's own noise falls as the square of its range, and by
+the sidelobe level when the beam looks elsewhere (`noise_over_noise_db`). The reach falls as the fourth
+root of one plus that ratio (`reach_under_noise_km`): 2 kW from 105 to 210 km away, through sidelobes
+30 dB down, cuts 215 km to about 96 km. Toward the jammer itself the echo only wins inside the range
+where `R^4 (1 + c / R^2) = reach^4` (`burn_through_km`), 1.9 km here, so the aircraft is not seen.
+
+**Bearings.** A jammed radar still knows which way its noise comes from. `bearing_fix` crosses the
+bearings from several sites by weighted least squares and gives the 95 % ellipse. With 0.5 degrees on
+each, three ships put the jammer in an ellipse 7 km by 5 km; two ships alone give 9 km by 5 km.
+
+**A repeater.** `range_gate_pull_off` runs an alpha-beta range tracker whose gate holds the echo and a
+repeater's copy of it. The copy starts on top of the echo, 10 dB stronger, then moves out at 2 g for
+20 s and stops. A tracker that follows the power in its gate rides the copy 3.9 km out and is left on
+empty sky; it gives up two seconds later. A repeater can only answer late, so a tracker that takes the
+nearest return in its gate stays on the echo, within 9 m. So does either tracker when the copy is
+weaker than the echo.
+
+**Decoys.** A repeater with gain `4 pi sigma / lambda^2`, antenna to antenna, looks like a target of
+`sigma`: 38 dB for 5 m^2 at 3 GHz (`repeater_gain_db`), and a quarter of a watt out at 31 km from an
+88 dBW radar (`repeater_power_w`). In the scene each ship's picture goes from one aircraft to four. A
+radar in another band, which the repeaters do not answer, would see a bare 0.05 m^2 decoy only inside 68 km.
+
+The tracker is a textbook filter, not any radar's; the repeater is ideal; the bearings carry a fixed
+error; and the ships do not talk to each other except to cross those bearings.
+
 ## Limits
 
 Flat ground with no terrain masking, a steady cross-section, noise jamming only, radars that do
@@ -81,3 +111,6 @@ describe this model, not any radar or jammer. Nothing here represents a real sys
 References: D. O. North, Proc. IEEE 51(7), 1963; W. J. Albersheim, Proc. IEEE 69(7), 1981;
 D. C. Schleher, *Electronic Warfare in the Information Age*, ch. 4; R. S. Sutton and
 A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., section 6.5.
+For the stand-off pieces: D. L. Adamy, *EW 101: A First Course in Electronic Warfare*, Artech House, 2001,
+ch. 9; F. Neri, *Introduction to Electronic Defense Systems*, 2nd ed., Artech House, 2001, ch. 5;
+R. G. Stansfield, "Statistical theory of d.f. fixing", *J. IEE* 94(IIIA), 1947.
