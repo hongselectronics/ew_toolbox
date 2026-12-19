@@ -15,9 +15,11 @@ install: drag to turn the chart, scroll to zoom), or **[play the film](https://h
 two minutes.
 
 <details>
-<summary>Watch the 12-second demo preview</summary>
+<summary>Watch the 16-second demo preview with spectrum and waterfall views</summary>
 
-[![Two aircraft locate a ship, radar passes reveal terrain height, and Battery 2 disappears from the Operations replay when destroyed](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+[![Emitter hunt shows a shifting Doppler peak and Beam timing shows pulses in the waterfall, followed by radar imaging and Operations](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
+
+In [Emitter hunt](https://hongselectronics.github.io/ew_toolbox/demo/#hunt) or [Beam timing](https://hongselectronics.github.io/ew_toolbox/demo/#scan), select **Spectrum** to switch receivers and compare the cyan trace with the gold **Max hold** trace. The waterfall shows the newest samples at the top.
 
 </details>
 
