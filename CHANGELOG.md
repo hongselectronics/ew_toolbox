@@ -35,6 +35,14 @@
   transmitter.
 - **Jamming policies** (`ew_toolbox/engage/`, `engage-demo`). An aircraft with a noise jammer
   against search-and-track radars, fixed policies, and one learned by tabular Q-learning.
+- **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
+  Edge already installed, steps it one frame at a time on the graphics card and writes an MP4 at any
+  size; `--hero` also cuts the README's animation. `pip install -e ".[film]"` brings what it needs.
+
+### Fixed
+
+- **Live demo: radar beams and range rings over land.** They were drawn flat at sea level, so wherever
+  the relief rose above them they were hidden. They now follow the relief and are always drawn.
 
 ## 0.3.0 (2026-12-17)
 

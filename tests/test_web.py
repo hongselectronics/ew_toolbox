@@ -182,3 +182,24 @@ def test_sar_scene_images_the_sheet_and_focuses_a_ship():
     assert d["pass_s"] == pytest.approx((STRAIT.n1 - STRAIT.n0 + 40) / d["track"]["speed_kms"])
     json.dumps({key: value for key, value in d.items() if key != "images"})             # everything else is plain numbers
 
+
+
+def test_film_script_cuts_the_readme_animation_from_shots_the_film_has():
+    """tools/render_film.py names three shots by scene and caption: they must be in the page's film."""
+    import importlib.util
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("render_film", root / "tools" / "render_film.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)                                          # its browser imports are inside main()
+    page = (root / "docs" / "demo" / "js" / "main.js").read_text(encoding="utf-8")
+    film = page[page.index("const FILM = ["):page.index("\n];", page.index("const FILM = ["))]
+    shots = {(m[1], m[3]): float(m[2]) for m in re.finditer(r"scene: '(\w+)'.*?seconds: ([\d.]+), cap: '(\w+)'", film)}
+    assert len(shots) >= 10
+    for scene, cap, start, end, nth in tool.HERO:
+        assert (scene, cap) in shots, f"the film has no {scene} shot captioned {cap}"
+        assert 0 <= start < end <= shots[(scene, cap)] and nth >= 1
+    assert tool.software("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), SwiftShader driver)")
+    assert not tool.software("ANGLE (NVIDIA, NVIDIA GeForce RTX 3090 Direct3D11 vs_5_0 ps_5_0, D3D11)")

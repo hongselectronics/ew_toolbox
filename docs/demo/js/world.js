@@ -127,6 +127,19 @@ const CLEAN = { uniforms: { tDiffuse: { value: null } },
 float fix(float x) { return x >= 0.0 ? min(x, 64.0) : 0.0; }
 void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(fix(c.r), fix(c.g), fix(c.b), 1.0); }` };
 
+// A disc that lies on the relief: each vertex is lifted to the ground under it, so a beam is never drawn beneath the land.
+const DRAPE_VERT = /* glsl */`
+uniform sampler2D uH; uniform vec4 uWin; uniform float uVex, uLift;
+varying vec2 vP; varying vec3 vPos;
+void main() {
+  vP = vec2(position.x, -position.z);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec2 uv = clamp(vec2((wp.x - uWin.x) * uWin.z, (uWin.y + wp.z) * uWin.w), 0.0, 1.0);
+  wp.y = max(texture2D(uH, uv).r, 0.0) * uVex + uLift;
+  vPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
 const DISC_VERT = /* glsl */`
 varying vec2 vP; varying vec3 vPos;
 void main() { vP = vec2(position.x, -position.z); vPos = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -214,6 +227,12 @@ export class World {
   use(name) {
     for (const [key, sh] of Object.entries(this.sheets)) sh.group.visible = key === name;
     const sh = this.sheets[name]; this.geo = sh.geo; this.heights = sh.heights; this.sheet = sh.mesh; this.sheetName = name;
+    for (const m of this.draped ?? []) this.drape(m);
+  }
+
+  // Point a draped material at the relief of the sheet now in use.
+  drape(material) {
+    const u = this.sheet.material.uniforms; material.uniforms.uH.value = u.uH.value; material.uniforms.uWin.value.copy(u.uWin.value);
   }
 
   // An 8-bit grey picture as a texture on the sheet's own grid (row 0 at the north edge), and as a bitmap for the panel.
@@ -257,11 +276,11 @@ export class World {
   }
 
   // ------------------------------------------------------------------------------------------- kit
-  line(points, { color = HEX.ice, width = 2, opacity = 1, dashed = false, dash = 3, gap = 2, gain = 1, closed = false } = {}) {
+  line(points, { color = HEX.ice, width = 2, opacity = 1, dashed = false, dash = 3, gap = 2, gain = 1, closed = false, depthTest = true } = {}) {
     const flat = []; for (const p of points) flat.push(p.x, p.y, p.z);
     if (closed && points.length) flat.push(points[0].x, points[0].y, points[0].z);
     const mat = new LineMaterial({ color: hdr(color, gain), linewidth: width, transparent: true, opacity, dashed, dashSize: dash, gapSize: gap,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 });
+      depthWrite: false, depthTest, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 });
     const l = new Line2(new LineGeometry().setPositions(flat.length ? flat : [0, 0, 0, 0, 0, 0]), mat);
     if (dashed) l.computeLineDistances();
     l.frustumCulled = false; l.userData.gain = gain; l.userData.hex = color;
@@ -274,15 +293,22 @@ export class World {
     if (l.material.dashed) l.computeLineDistances();
   }
 
-  ring(e, n, r, opts = {}, seg = 96) {
-    const pts = []; for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; pts.push(at(e + r * Math.sin(a), n + r * Math.cos(a), opts.h ?? 0.012)); }
-    return this.line(pts, { closed: true, ...opts });
+  // A circle on the ground. It follows the relief of the sheet in use and is drawn over it, so it does not vanish under high ground.
+  ring(e, n, r, opts = {}, seg = Math.round(clamp(r * 2.4, 96, 240))) {
+    const pts = [];
+    for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2, x = e + r * Math.sin(a), y = n + r * Math.cos(a); pts.push(at(x, y, this.heightAt(x, y) + (opts.h ?? 0.012))); }
+    return this.line(pts, { closed: true, depthTest: false, ...opts });
   }
 
+  // A disc of light on the ground (a radar's sweep, an emitter's ripple). It is draped over the relief of the sheet in use and
+  // drawn over it: a flat disc at sea level would pass under any land it crossed.
   disc(e, n, r, fragmentShader, uniforms, h = 0.008) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      vertexShader: DISC_VERT, fragmentShader, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...LIFT }));
-    mesh.position.copy(at(e, n, h)); mesh.renderOrder = 2;
+    const seg = Math.round(clamp(2 * r / 2.5, 12, 160));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r, seg, seg).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      vertexShader: DRAPE_VERT, fragmentShader, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      uniforms: { ...uniforms, uH: { value: null }, uWin: { value: new THREE.Vector4() }, uVex: { value: VEX }, uLift: { value: h * VEX + 0.03 } } }));
+    mesh.position.copy(at(e, n, 0)); mesh.renderOrder = 2; mesh.frustumCulled = false;
+    (this.draped ??= []).push(mesh.material); if (this.sheet) this.drape(mesh.material);
     return mesh;
   }
 

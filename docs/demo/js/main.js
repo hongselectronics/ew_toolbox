@@ -137,7 +137,8 @@ async function boot() {
   await world.loadSheet(geo, 'strait'); await world.loadSheet(coast, 'coast');
   const [image, chip, gnss] = await Promise.all([world.gray(`data/${sar.file}`), world.gray(`data/${sar.chip.file}`), world.gray(`data/${ops.gnss_file}`)]);
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
-  state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip }), run: new Run(world, run), ops: new Ops(world, ops, coast, { gnss }) };
+  state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip }), run: new Run(world, run) };
+  world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('strait');     // rings are laid on the relief of the sheet in use
   wire(); world.view(WIDE); route();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !state.film) { state.playing = false; state.t = state.now.duration * 0.6; }
   $('loading').classList.add('gone');
