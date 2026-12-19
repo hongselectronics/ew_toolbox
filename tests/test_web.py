@@ -145,10 +145,14 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     from ew_toolbox.cli import main
 
     out = tmp_path / "data"
-    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out)])                # also writes the mission and its invented sheet
+    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out), "--detail", "0.34"])                # also writes the mission and its invented sheet
     main()
     text = capsys.readouterr().out
     assert "hunt.json" in text and "Saved the demo's data" in text
+    sar_file = json.loads((out / "sar.json").read_text())
+    assert sorted(sar_file["more"]) == ["fakes", "height", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
+    for name in ("sar_spot.png", "sar_wake.png", "sar_fakes.png", "sar_fringes.png", "sar_clean.png"):
+        assert (out / name).stat().st_size > 500
     hunt_file = json.loads((out / "hunt.json").read_text())
     assert hunt_file["snaps"][-1]["axes_km"] == pytest.approx([0.178, 0.012], abs=0.002)
     learned = next(p for p in json.loads((out / "run.json").read_text())["policies"] if p["policy"] == "learned")
@@ -163,7 +167,7 @@ def test_sar_scene_images_the_sheet_and_focuses_a_ship():
     w, h = STRAIT.size
     z = np.full((h, w), -60.0)
     z[:, 300:420] = 40.0                                                                # a strip of low land inside the swath
-    d = sar(STRAIT, z)
+    d = sar(STRAIT, z, more=False)
     wide, chip = d["images"]["sar.png"], d["images"]["sar_chip.png"]
     assert wide.shape == (h, w) and wide.dtype == np.uint8
     c0, c1 = [int(round((d["swath"][k] - STRAIT.e0) / STRAIT.step)) for k in ("e0", "e1")]
@@ -195,7 +199,7 @@ def test_film_script_cuts_the_readme_animation_from_shots_the_film_has():
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)                                          # its browser imports are inside main()
     page = (root / "docs" / "demo" / "js" / "main.js").read_text(encoding="utf-8")
-    film = page[page.index("const FILM = ["):page.index("\n];", page.index("const FILM = ["))]
+    film = page[page.index("const MAIN = ["):page.index("\n];", page.index("const MAIN = ["))]
     shots = {(m[1], m[3]): float(m[2]) for m in re.finditer(r"scene: '(\w+)'.*?seconds: ([\d.]+), cap: '(\w+)'", film)}
     assert len(shots) >= 10
     for scene, cap, start, end, nth in tool.HERO:

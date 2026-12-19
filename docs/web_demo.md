@@ -14,9 +14,9 @@ site, unit or system is represented.
 | --- | --- | --- |
 | Emitter hunt | Two aircraft locate a ship's emitter. Each look adds a curve of equal time difference and one of equal Doppler difference; the 95 % ellipse shrinks from 1,485 m × 43 m to 178 m × 12 m over twelve looks | `ew_toolbox.geoloc` (TDOA and FDOA, 100 ns and 0.1 Hz) |
 | Beam timing | Three receivers on shore locate three ships from the moments their rotating radar beams sweep past. Two measured angles put a ship on two arcs; the fixes fall 86 to 236 m from the ships, from 43 to 91 km away | `ew_toolbox.esm.scanloc` |
-| Radar image | A radar satellite 600 km up passes west of the sheet and images a 400 km swath in 80 seconds. The picture is computed from the sheet's own relief: slopes facing the radar are bright, high ground leans toward it, the sea is dark. A 1 kW jammer on a ship lands 12 dB above the land echo and stripes the picture from coast to coast. The side panel forms a close-up of one ship from simulated echoes: 224 of them, over 4.3 km of flight, resolve 5 m from 768 km | `ew_toolbox.sar` |
-| Operations | One mission on an invented coast, with a picker for five runs: alone at height, low through the pass, with jamming, with anti-radiation missiles, and against a defender that protects itself. The chart shows the radars' reach, the locks, the jamming, the link by radio or relay satellite and the missiles; the side panel is the defender's picture. Click a unit on the chart for its own state. In the last run a tint shows where a low receiver loses satellite navigation | `ew_toolbox.ops` ([ops.md](ops.md)) |
-| Jammer run | An aircraft with a noise jammer flies 425 km past four search-and-track radars. A policy learned by Q-learning decides when to jam; the side panel is the nearest radar's display | `ew_toolbox.engage` |
+| Radar image | A radar satellite 600 km up passes west of the sheet and images a 400 km swath in 80 seconds. The picture is computed from the sheet's own relief: slopes facing the radar are bright, high ground leans toward it, the sea is dark. A 1 kW jammer on a ship lands 12 dB above the land echo and stripes the picture from coast to coast. The side panel forms a close-up of one ship from simulated echoes: 224 of them, over 4.3 km of flight, resolve 5 m from 768 km A picker above the panel plays four more scenarios: a spotlight dwell on ships at anchor against the strip pass; a ship under way, drawn 464 m off its own wake; a repeater whose copies of the pulse are drawn as five ships, and the second antenna that shows they all arrive from the repeater's range; and fringes between two passes, counted back into the relief while the sheet stands up | `ew_toolbox.sar`, `ew_toolbox.web.radar` |
+| Operations | One mission on an invented coast, with a picker for five runs: alone at height, low through the pass, with jamming, with anti-radiation missiles, and against a defender that protects itself. The chart shows the radars' reach, the locks, the jamming, the link by radio or relay satellite and the missiles; the side panel is the defender's picture. Click a unit on the chart for its own state. In the last run a tint shows where a low receiver loses satellite navigation Each radar's cover is drawn as a dome: its radius is the reach against a small aircraft, its lower edge is the lowest height the relief lets the radar see at that range, and under jamming it shrinks, with a bite toward the jammer. A switch hides the domes | `ew_toolbox.ops` ([ops.md](ops.md)) |
+| Jammer run | An aircraft with a noise jammer flies 425 km past four search-and-track radars. A policy learned by Q-learning decides when to jam; the side panel is the nearest radar's display. Each radar's dome loses a wedge toward the aircraft while it is jammed | `ew_toolbox.engage` |
 
 The page only draws. `ew_toolbox.web` runs each scene from a fixed seed and writes what happened to
 `docs/demo/data/*.json`: positions, fixes and ellipses, and the curves each measurement puts the emitter
@@ -78,7 +78,11 @@ It uses Google Chrome or Microsoft Edge as installed, opens the page with its cl
 frame at a time and hands the frames to ffmpeg, so the film comes out the same on any computer. The first
 lines it prints name the browser and the graphics card that draws the frames. `--size 3840x2160` gives 4K,
 `--seconds` renders only the start for a quick try, and `--hero` also cuts the looping animation at the top
-of the README from three of the shots.
+of the README from three of the shots. `--film sar` renders the one-minute radar-image clip instead of the
+main film, and `--hero-only docs/demo/hero.gif` draws just the README's animation.
+
+A dome is as tall as it is wide on the chart. Heights on the chart are stretched five times, so its top
+stands for a fifth of its radius in true height; read the radius and the lower edge, not the top.
 
 ## What is simplified
 

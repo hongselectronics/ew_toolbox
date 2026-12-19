@@ -16,9 +16,9 @@ The demo plays five scenes that this package computes from fixed seeds:
 | --- | --- | --- |
 | Emitter hunt | Two aircraft locate a ship's emitter from time and Doppler differences | 95 % ellipse 178 m × 12 m after twelve looks |
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
-| Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo |
+| Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes. A picker adds four more: a spotlight dwell on ships at anchor, a moving ship drawn off its own wake, a repeater that draws ships that are not there and the second antenna that exposes them, and height from fringes between two passes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo; a 2 s dwell resolves 1.4 m; a 16-knot ship is drawn 464 m off its wake; 91 mW passes for a ship; the relief comes back to 9 m |
 | Jammer run | An aircraft with a noise jammer flies past four search-and-track radars | a learned policy is tracked a quarter as long as constant barrage noise |
-| Operations | One mission on an invented coast, run five ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries | jamming cuts the defender's warning from 20 minutes to 4; one anti-radiation missile cuts exposure from 1,262 s to 104 s; emission control and a decoy win part of it back |
+| Operations | One mission on an invented coast, run five ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries. Each radar's cover is a dome that the relief lifts and jamming shrinks | jamming cuts the defender's warning from 20 minutes to 4; one anti-radiation missile cuts exposure from 1,262 s to 104 s; emission control and a decoy win part of it back |
 
 The first four are drawn on a real map and the fifth on a coast the package invents. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
@@ -541,6 +541,14 @@ work; a radar image of an elevation grid with layover, shadow and speckle; and
 the budget for a noise jammer in the beam, which arrives one way while the
 echoes go there and back.
 
+Scatterers can also move, which draws a ship off its own wake by `-R v / V`
+(`azimuth_shift_m`), or be a repeater's late, phase-turned copies of the pulse,
+which the radar draws as ships that are not there (`doppler_for_shift_hz`,
+`repeater_erp_w`). A second receive antenna (`receivers=`) shows where each
+echo really came from. Two passes a few metres apart give fringes over a relief
+grid (`interferogram`), and two pairs of passes give the heights back without
+unwrapping (`heights_from_phases`).
+
 **Details:** [`docs/sar.md`](docs/sar.md).
 
 ## Scenarios: one mission, five ways
@@ -559,8 +567,8 @@ ew-toolbox ops-mission --run protected
 ```
 
 A strike package crosses an invented coast against a defender's network: search
-radars, an early-warning aircraft linked by radio or relay satellite, and two
-batteries. Each run adds one thing: the relief, noise jamming, anti-radiation
+radars and an early-warning aircraft linked to a command post by land line,
+radio and relay satellite, and the two batteries that guard it. Each run adds one thing: the relief, noise jamming, anti-radiation
 missiles, then the defender's own protection (sidelobe cancellers, emission
 control, decoys, navigation jamming). Exposure is the time aircraft spend locked
 inside a battery's envelope. A game-level model with notional parameters.
