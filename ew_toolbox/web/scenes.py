@@ -21,7 +21,7 @@ import os
 import numpy as np
 
 from .chart import STRAIT, Chart
-from .spectrum import pulse_spectrum, tone_spectrum
+from .spectrum import MAST_M, pulse_spectrum, tone_spectrum
 
 
 def _r(x, places: int = 2):
@@ -90,7 +90,7 @@ HUNTED = (                                                               # what 
 
 def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, seed: int = 3, ship_km=(5.0, 20.0),
          starts_km=((-40.0, -50.0), (35.0, -55.0)), velocities_ms=((0.0, 220.0), (200.0, 0.0)), f0: float = 1.0e9, sig_t: float = 100e-9,
-         sig_f: float = 0.1, span_km: float = 3.2, what=None, more: bool = True) -> dict:
+         sig_f: float = 0.1, span_km: float = 3.2, what=None, more: bool = True, heights_m=None) -> dict:
     from contourpy import contour_generator  # noqa: F401  (matplotlib's own dependency)
 
     from ew_toolbox.geoloc.observables import TDOAFDOA, LinearTrack
@@ -137,9 +137,9 @@ def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, se
            "aircraft": [{"name": f"RX{i}", "p0": list(start[i]), "v_ms": list(vel[i])} for i in range(2)],
            "ship": {"e": ship_km[0], "n": ship_km[1], "lat": round(float(lat), 3), "lon": round(float(lon), 3)},
            "snaps": snaps}
-    out["spectrum"] = tone_spectrum(full, truth, out["duration"], seed + 1000)
+    out["spectrum"] = tone_spectrum(full, truth, out["duration"], seed + 1000, chart, heights_m, ship_km)
     if more:                                                          # the same two aircraft and the same looks, on other emitters
-        out["more"] = [hunt(chart, snapshots, spacing_s, seed + 1 + i, h["at_km"], starts_km, velocities_ms, h["f0"], h["sig_t"], h["sig_f"], h["span_km"], h, False)
+        out["more"] = [hunt(chart, snapshots, spacing_s, seed + 1 + i, h["at_km"], starts_km, velocities_ms, h["f0"], h["sig_t"], h["sig_f"], h["span_km"], h, False, heights_m)
                        for i, h in enumerate(HUNTED)]
     return out
 
@@ -147,7 +147,7 @@ def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, se
 # ---------------------------------------------------------------------------------------------------- scan
 def scan(chart: Chart = STRAIT, seed: int = 1, duration_s: float = 20.0, receiver_height_m: float = 400.0, level_db: float = -20.0,
          ripple: float = 0.003, ships_km=((60.0, 30.0), (80.0, 70.0), (50.0, 55.0)),
-         receivers_km=((100.0, -15.0), (118.0, 50.0), (132.0, 85.0))) -> dict:
+         receivers_km=((100.0, -15.0), (118.0, 50.0), (132.0, 85.0)), heights_m=None) -> dict:
     from ew_toolbox.esm.scanloc import ScanScene, demo_scene, run_scanloc
     from ew_toolbox.geoloc.observables import ScanAngle
     from ew_toolbox.terrain import radio_horizon_km
@@ -168,7 +168,7 @@ def scan(chart: Chart = STRAIT, seed: int = 1, duration_s: float = 20.0, receive
                       "v_ms": list(vel[i]), "period_s": em.scan_period_s, "phase_deg": round(float(sc.phase_deg[i]), 3),
                       "beamwidth_deg": em.beamwidth_deg, "freq_mhz": em.freq_hz / 1e6,
                       "ripple": em.scan_ripple, "ripple_deg": em.scan_ripple_deg})
-        ships[-1]["spectrum"] = pulse_spectrum(em, sc.phase_deg[i], ships_km[i], vel[i], rx_km, duration_s)
+        ships[-1]["spectrum"] = pulse_spectrum(em, sc.phase_deg[i], ships_km[i], vel[i], rx_km, duration_s, chart, heights_m, receiver_height_m)
     for sf in res.fixes:
         ship = ships[sf.truth]
         rot = sf.rotation
@@ -191,7 +191,7 @@ def scan(chart: Chart = STRAIT, seed: int = 1, duration_s: float = 20.0, receive
                      "mid_n": round(ships_km[sf.truth][1] + vel[sf.truth][1] * duration_s / 2e3, 4)})
     far = max(float(np.hypot(*(np.subtract(s, x)))) for s in ships_km for x in rx_km)
     return {"id": "scan", "duration": duration_s, "receiver_height_m": receiver_height_m,
-            "horizon_km": round(radio_horizon_km(receiver_height_m, 25.0), 1), "farthest_km": round(far, 1),
+            "horizon_km": round(radio_horizon_km(receiver_height_m, MAST_M), 1), "farthest_km": round(far, 1),
             "clock_ns": 10.0, "ripple_pct": ripple * 100,
             "receivers": [{"name": f"RX{k}", "e": x[0], "n": x[1]} for k, x in enumerate(rx_km)], "ships": ships}
 
@@ -414,7 +414,8 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 
     from .formation import formation
     from .stand import standoff
 
-    for build in (hunt, scan, standoff, formation, lambda c: sar(c, heights, detail=detail)):
+    for build in (lambda c: hunt(c, heights_m=heights), lambda c: scan(c, heights_m=heights),
+                  standoff, formation, lambda c: sar(c, heights, detail=detail)):
         data = build(chart)
         for name, pixels in data.pop("images", {}).items():
             from PIL import Image

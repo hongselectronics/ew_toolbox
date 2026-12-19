@@ -57,6 +57,16 @@
     </div>
     <canvas id="trace" width="664" height="514" aria-label="Simulated relative level and waterfall, newest row at top"></canvas>
     <div class="reading"><span>Peak bin</span><output id="peak" aria-live="off"></output></div>
+    <div id="propagation">
+      <div class="reading"><span id="level-label">Signal level</span><output id="level" aria-live="off"></output></div>
+      <dl id="losses">
+        <div><dt>Slant range</dt><dd id="slant"></dd></div>
+        <div><dt>FSPL</dt><dd id="fspl"></dd></div>
+        <div><dt>Terrain loss</dt><dd id="terrain-loss"></dd></div>
+        <div><dt>Rain loss</dt><dd id="rain-loss"></dd></div>
+      </dl>
+      <label id="rain-control"><input id="rain" type="checkbox"> <span>Rain cell · 25 mm/h over 10 km</span></label>
+    </div>
     <p id="reference"></p>
   </section>
   <h2 id="panel-title"></h2>
