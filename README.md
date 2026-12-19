@@ -14,7 +14,7 @@ The demo plays five scenes that this package computes from fixed seeds:
 
 | Scene | What it shows | Result |
 | --- | --- | --- |
-| Emitter hunt | Two aircraft locate a ship's emitter from time and Doppler differences | 95 % ellipse 178 m × 12 m after twelve looks |
+| Emitter hunt | Two aircraft locate a ship's emitter from time and Doppler differences. A picker, or a click on the chart, sets them on a radar ashore or a radio relay instead | 95 % ellipse 178 m × 12 m after twelve looks |
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
 | Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes. A picker adds four more: a spotlight dwell on ships at anchor, a moving ship drawn off its own wake, a repeater that draws ships that are not there and the second antenna that exposes them, and height from fringes between two passes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo; a 2 s dwell resolves 1.4 m; a 16-knot ship is drawn 464 m off its wake; 91 mW passes for a ship; the relief comes back to 9 m |
 | Stand-off | An aircraft jams three ships from outside their weapons: noise, then a repeater, then decoys with repeaters | noise cuts what the radars cover from 215 km to about 96, yet three bearings cross within 3 km; a repeater walks a range tracker 3.9 km off; a quarter of a watt makes a decoy an aircraft |

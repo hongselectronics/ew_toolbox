@@ -43,17 +43,18 @@ class Scene {
 }
 
 // ================================================================================================ emitter hunt
-export class Hunt extends Scene {
-  title = 'Close-up of the fix, 3 km across';
+class HuntOne extends Scene {
   speeds = [1, 2, 3, 5, 10]; speed = 3; loop = false;
   home = { pos: [-52, 205, 232], target: [26, 0, -10] };
 
   constructor(world, data) {
     super(world, data);
     const d = data, w = world;
-    this.ship = this.add(w.marker('ship', HEX.magenta, 13, 1.5)); this.ship.position.copy(at(d.ship.e, d.ship.n, 0.02));
+    this.ship = this.add(w.marker(d.kind === 'site' ? 'site' : 'ship', HEX.magenta, 13, 1.5)); this.ship.position.copy(at(d.ship.e, d.ship.n, 0.02));
     this.ripple = this.add(w.ripple(d.ship.e, d.ship.n, 150, { gap: 18, gain: 0.42 }));
-    this.tag(`Ship<small>emitter, ${fmt(d.f0_mhz, 0)} MHz</small>`, 'magenta', at(d.ship.e, d.ship.n, 0.3));
+    this.tag(`${d.name ?? 'Ship'}<small>emitter, ${fmt(d.f0_mhz, 0)} MHz</small>`, 'magenta', at(d.ship.e, d.ship.n, 0.3));
+    this.noun = d.noun ?? 'ship'; this.span = d.span_km ?? 3.2;
+    if (d.kind === 'site') { const me = (d.ship.e + 0) / 2, mn = (d.ship.n - 50) / 2; this.home = { pos: [me - 60, 300, -mn + 330], target: [me, 0, -mn + 20] }; }   // a site ashore is farther off: stand back to keep it and the aircraft in view
     this.ac = d.aircraft.map((a) => {
       const end = [a.p0[0] + a.v_ms[0] * d.duration / 1000, a.p0[1] + a.v_ms[1] * d.duration / 1000];
       this.add(w.line([at(a.p0[0], a.p0[1], d.alt_km), at(end[0], end[1], d.alt_km)], { color: HEX.ice, width: 1.2, opacity: 0.3, dashed: true, dash: 1.2, gap: 1.2 }));
@@ -103,18 +104,19 @@ export class Hunt extends Scene {
   caption(t) {
     const d = this.d, first = d.snaps[0], last = d.snaps[d.snaps.length - 1], gap = this.duration / d.snaps.length;
     return this.lay(t, [
-      { cap: ['Two aircraft listen to one ship.', `A ship in mid-strait transmits on ${fmt(d.f0_mhz, 0)} MHz. Each aircraft hears it at a slightly different moment and a slightly different frequency.`] },
-      { from: 2 * gap, cap: ['Every look draws two curves through the ship.', 'Solid: every place that gives this time difference. Dashed: every place that gives this Doppler difference. The ship is where they cross.'] },
-      { from: 6 * gap, cap: [`${d.snaps.length} looks put the ship inside ${metres(last.axes_km[0])} by ${metres(last.axes_km[1])}.`,
+      { cap: [`Two aircraft listen to one ${this.noun}.`, `${d.intro ?? `A ship in mid-strait transmits on ${fmt(d.f0_mhz, 0)} MHz.`} Each aircraft hears it at a slightly different moment and a slightly different frequency.`] },
+      { from: 2 * gap, cap: [`Every look draws two curves through the ${this.noun}.`, `Solid: every place that gives this time difference. Dashed: every place that gives this Doppler difference. The ${this.noun} is where they cross.`] },
+      { from: 6 * gap, cap: [`${d.snaps.length} looks put the ${this.noun} inside ${metres(last.axes_km[0])} by ${metres(last.axes_km[1])}.`,
         `The first look alone gave ${metres(first.axes_km[0])} by ${metres(first.axes_km[1])}. With timing good to <b>${fmt(d.sigma_tdoa_ns, 0)} ns</b> and frequency to <b>${d.sigma_fdoa_hz} Hz</b>, the last fix misses by <b>${fmt(last.miss_m, 0)} m</b>.`] }]);
   }
   get film() {
     const d = this.d, last = d.snaps[d.snaps.length - 1];
-    return { listen: ['Two aircraft listen to one ship.', 'Each hears it at a slightly different moment and a slightly different frequency.'],
-      fix: [`${d.snaps.length} looks put the ship inside ${metres(last.axes_km[0])} by ${metres(last.axes_km[1])}.`, 'Every look adds a curve of equal delay and one of equal Doppler. The ship is where they cross.'] };
+    return { listen: [`Two aircraft listen to one ${this.noun}.`, 'Each hears it at a slightly different moment and a slightly different frequency.'],
+      fix: [`${d.snaps.length} looks put the ${this.noun} inside ${metres(last.axes_km[0])} by ${metres(last.axes_km[1])}.`, `Every look adds a curve of equal delay and one of equal Doppler. The ${this.noun} is where they cross.`] };
   }
 
-  note() { return 'Each look adds a line of equal delay (solid) and one of equal Doppler (dashed). The ellipse holds the ship 95 % of the time.'; }
+  get title() { return `Close-up of the fix, ${fmt(this.span * 3 / 3.2, 0)} km across`; }
+  note() { return `Each look adds a line of equal delay (solid) and one of equal Doppler (dashed). The ellipse holds the ${this.noun} 95 % of the time.`; }
 
   readout(t) {
     const k = this.looks(t), s = this.d.snaps[Math.max(0, k - 1)];
@@ -125,9 +127,9 @@ export class Hunt extends Scene {
 
   draw(g, S, t) {
     this.frameCanvas(g, S);
-    const d = this.d, k = this.looks(t), span = 3.2, sc = S / span, X = (e) => S / 2 + (e - d.ship.e) * sc, Y = (n) => S / 2 - (n - d.ship.n) * sc;
+    const d = this.d, k = this.looks(t), span = this.span, sc = S / span, unit = span / 3.2, X = (e) => S / 2 + (e - d.ship.e) * sc, Y = (n) => S / 2 - (n - d.ship.n) * sc;
     g.strokeStyle = 'rgba(234,227,210,.08)'; g.lineWidth = 1;
-    for (let v = -1.5; v <= 1.5; v += 0.5) { g.beginPath(); g.moveTo(X(d.ship.e + v), 0); g.lineTo(X(d.ship.e + v), S); g.moveTo(0, Y(d.ship.n + v)); g.lineTo(S, Y(d.ship.n + v)); g.stroke(); }
+    for (let q = -3; q <= 3; q++) { const v = q * 0.5 * unit; g.beginPath(); g.moveTo(X(d.ship.e + v), 0); g.lineTo(X(d.ship.e + v), S); g.moveTo(0, Y(d.ship.n + v)); g.lineTo(S, Y(d.ship.n + v)); g.stroke(); }
     const path = (pts) => { g.beginPath(); pts.forEach(([e, n], i) => (i ? g.lineTo(X(e), Y(n)) : g.moveTo(X(e), Y(n)))); };
     for (let j = 0; j < k; j++) {
       const s = d.snaps[j], age = k - 1 - j, a = age === 0 ? 0.95 : Math.max(0.1, 0.4 * Math.pow(0.8, age));
@@ -144,9 +146,63 @@ export class Hunt extends Scene {
     }
     g.strokeStyle = '#FF3D9E'; g.lineWidth = 3; g.beginPath(); g.moveTo(S / 2 - 13, S / 2); g.lineTo(S / 2 + 13, S / 2); g.moveTo(S / 2, S / 2 - 13); g.lineTo(S / 2, S / 2 + 13); g.stroke();
     if (k) { const s = d.snaps[k - 1]; g.fillStyle = '#BDEFFF'; g.beginPath(); g.arc(X(s.fix[0]), Y(s.fix[1]), 6, 0, 7); g.fill(); }
-    g.strokeStyle = '#EAE3D2'; g.lineWidth = 2; g.beginPath(); g.moveTo(28, S - 30); g.lineTo(28 + sc, S - 30); g.moveTo(28, S - 38); g.lineTo(28, S - 22); g.moveTo(28 + sc, S - 38); g.lineTo(28 + sc, S - 22); g.stroke();
-    g.fillStyle = '#EAE3D2'; g.font = '500 24px "Barlow Condensed", sans-serif'; g.fillText('1 km', 36 + sc, S - 22);
-    g.fillStyle = '#FF8CC6'; g.fillText('ship', S / 2 + 18, S / 2 - 14);
+    g.strokeStyle = '#EAE3D2'; g.lineWidth = 2; const bar = sc * unit; g.beginPath(); g.moveTo(28, S - 30); g.lineTo(28 + bar, S - 30); g.moveTo(28, S - 38); g.lineTo(28, S - 22); g.moveTo(28 + bar, S - 38); g.lineTo(28 + bar, S - 22); g.stroke();
+    g.fillStyle = '#EAE3D2'; g.font = '500 24px "Barlow Condensed", sans-serif'; g.fillText(`${fmt(unit, 0)} km`, 36 + bar, S - 22);
+    g.fillStyle = '#FF8CC6'; g.fillText(this.noun, S / 2 + 18, S / 2 - 14);
+  }
+}
+
+// The hunt, for each emitter the aircraft can be set to find: one scene apiece, and a picker between them.
+export class Hunt {
+  pickTop = true; k = 0;
+
+  constructor(world, data) {
+    this.world = world;
+    this.all = [data, ...(data.more ?? [])].map((d) => new HuntOne(world, d));
+    this.holder = new Scene(world, { duration: 0 });
+    this.others = this.all.map((one) => {                                  // each emitter stays on the chart, dim, while another is hunted: click it to hunt it instead
+      const d = one.d, m = this.holder.add(world.marker(d.kind === 'site' ? 'site' : 'ship', HEX.magenta, 10, 0.7)), p = at(d.ship.e, d.ship.n, 0.02);
+      m.position.copy(p);
+      return { m, p, tag: this.holder.tag(`${d.name ?? 'Ship'}<small>click to hunt</small>`, 'magenta', at(d.ship.e, d.ship.n, 0.3)) };
+    });
+  }
+
+  get now() { return this.all[this.k]; }
+  get d() { return this.now.d; }
+  get sheet() { return this.now.sheet; }
+  get speeds() { return this.now.speeds; }
+  get speed() { return this.now.speed; }
+  get loop() { return this.now.loop; }
+  get home() { return this.now.home; }
+  get duration() { return this.now.duration; }
+  get title() { return this.now.title; }
+  get film() { return this.all[0].film; }
+  set v(x) { this.k = clamp(Number(x) || 0, 0, this.all.length - 1); if (this.on) this.show(true); }
+  get v() { return this.k; }
+  note() { return this.now.note(); }
+  ticks() { return this.now.ticks(); }
+  caption(t) { return this.now.caption(t); }
+  readout(t) { return this.now.readout(t); }
+  draw(g, S, t) { this.now.draw(g, S, t); }
+  show(on) { this.on = on; this.all.forEach((one, i) => one.show(on && i === this.k)); this.holder.show(on); }
+  update(t, wall) {
+    const filming = document.body.classList.contains('film');             // the film shows one hunt: nothing there to click
+    this.others.forEach((o, i) => { o.m.visible = o.tag.show = i !== this.k && !filming; });
+    this.now.update(t, wall);
+  }
+
+  extra(el, refresh) {
+    if (this.all.length < 2) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="pick" role="group" aria-label="Which emitter to hunt">${this.all.map((one, i) => `<button type="button" data-k="${i}" aria-pressed="${i === this.k}">${one.d.name ?? 'Ship'}</button>`).join('')}</div>`;
+    el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.k = Number(b.dataset.k); this.show(true); this.extra(el, refresh); refresh(true); }));
+    this.refresh = () => { this.extra(el, refresh); refresh(true); };
+  }
+
+  choose(x, y) {                                                          // a click on another emitter starts its hunt
+    let best = -1, near = 34;
+    this.others.forEach((o, i) => { if (i === this.k) return; const s = this.world.screen(o.p); if (!s) return; const dist = Math.hypot(s[0] - x, s[1] - y); if (dist < near) { near = dist; best = i; } });
+    if (best < 0) return false;
+    this.k = best; this.show(true); this.refresh?.(); return true;
   }
 }
 

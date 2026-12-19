@@ -17,8 +17,8 @@ const clockText = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${Strin
 const MAIN = [
   { scene: 'stand', from: 40, to: 40, seconds: 12, a: { pos: [-470, 450, 590], target: [20, 0, 90] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] },
     caption: ['Electronic warfare, worked out and drawn on a chart.', 'Five scenes from an open-source Python package: four on a real map, one on an invented coast. Everything on them is invented.'] },
-  { scene: 'hunt', from: 0, to: 58, seconds: 8.5, cap: 'listen', a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
-  { scene: 'hunt', from: 58, to: 120, seconds: 12, cap: 'fix', a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
+  { scene: 'hunt', variant: 0, from: 0, to: 58, seconds: 8.5, cap: 'listen', a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
+  { scene: 'hunt', variant: 0, from: 58, to: 120, seconds: 12, cap: 'fix', a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
   { scene: 'scan', from: 0, to: 7, seconds: 10.5, cap: 'sweep', a: { pos: [-20, 160, 215], target: [92, 0, -34] }, b: { pos: [6, 134, 176], target: [92, 0, -36] } },
   { scene: 'scan', from: 7, to: 20, seconds: 10.5, cap: 'cross', a: { pos: [6, 134, 176], target: [92, 0, -36] }, b: { pos: [66, 106, 112], target: [94, 0, -42] } },
   { scene: 'sar', variant: 'pass', from: 4, to: 80, seconds: 10.5, cap: 'pass', a: { pos: [-1010, 840, 1240], target: [-80, 240, 0] }, b: { pos: [-960, 800, 1180], target: [-80, 232, 0] } },
@@ -98,7 +98,7 @@ function nextShot() {
   if (state.now?.id !== shot.scene) go(shot.scene, true);
   state.playing = true; state.caption = ''; state.uiAt = 0;            // the caption changes on the cut, not a moment after it
   if (shot.scene === 'scan') state.now.pick = 0;
-  if (shot.variant) state.now.v = shot.variant;
+  if (shot.variant !== undefined) state.now.v = shot.variant;
   const when = (x) => (Array.isArray(x) ? state.now.mark(x[0]) + x[1] : x);   // a time, or a named moment of the scene and an offset from it
   f.from = when(shot.from); f.to = when(shot.to); state.t = f.from;   // so nothing of the last shot shows in this one's first frame
   world.view(shot.a); world.tween = { from: { pos: world.camera.position.clone(), target: world.controls.target.clone() },
