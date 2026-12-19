@@ -100,7 +100,12 @@ def test_hunt_also_finds_a_radar_ashore_and_a_radio_relay():
         levels = np.array([np.frombuffer(base64.b64decode(rx), dtype=np.uint8) for rx in spec["receivers"]])
         levels = levels.reshape(2, -1, bins)
         assert levels.shape[1] == int(source["duration"] / spec["step_s"]) + 1
-        assert levels.max() <= -spec["floor_db"]
+        assert levels.max() <= -spec["floor_db"] * spec["steps_per_db"]
+        assert ("wet_receivers" in spec) == (source["f0_mhz"] >= 1000)
+        if source is d:
+            rx0, rx1 = spec["paths"]
+            assert rx0["fspl_db"][0] - rx0["fspl_db"][-1] == pytest.approx(2.39, abs=0.02)
+            assert rx1["fspl_db"][0] - rx1["fspl_db"][-1] == pytest.approx(-1.14, abs=0.02)
         # The difference of the two nearest FFT bins tracks the noisy FDOA observation.
         peaks = levels.argmax(axis=2)
         for snap in source["snaps"]:
@@ -113,6 +118,37 @@ def test_hunt_also_finds_a_radar_ashore_and_a_radio_relay():
         assert x["kind"] == "site" and x["aircraft"] == d["aircraft"]                                           # the same two aircraft, the same looks
     assert radar["sigma_tdoa_ns"] < d["sigma_tdoa_ns"] < relay["sigma_tdoa_ns"] and relay["sigma_fdoa_hz"] < d["sigma_fdoa_hz"]
     assert relay["snaps"][-1]["axes_km"][0] < radar["snaps"][-1]["axes_km"][0]                                   # twelve looks of fine Doppler beat fine timing on a short baseline
+
+
+def test_spectrum_scales_the_signal_and_preserves_local_noise():
+    from ew_toolbox.geoloc.observables import TDOAFDOA, LinearTrack
+    from ew_toolbox.web.spectrum import tone_spectrum
+
+    chart = Chart(0, 0, -1, 105, -1, 1)
+    tracks = [LinearTrack(chart.frame, (km * 1000, 0), (0, 0), 400) for km in (25, 50)]
+    model = TDOAFDOA(tracks, 9.41e9, [0], 1e-7, 0.1)
+    heights = np.zeros(chart.size[::-1])
+
+    def run():
+        return tone_spectrum(model, chart.frame.ground(0, 0), 8, 42, chart, heights, (0, 0))
+
+    spec = run()
+
+    def decode(key):
+        bins = np.array([np.frombuffer(base64.b64decode(rx), dtype=np.uint8) for rx in spec[key]])
+        return bins.reshape(2, -1, spec["bins"]) / spec["steps_per_db"] + spec["floor_db"]
+
+    dry, wet = decode("receivers"), decode("wet_receivers")
+    center = spec["bins"] // 2
+    assert np.mean(dry[0, :, center] - dry[1, :, center]) == pytest.approx(6.02, abs=0.35)
+    assert np.mean(dry[:, :, center] - wet[:, :, center]) == pytest.approx(5.34, abs=0.3)
+    assert np.median(dry[:, :, :80]) == pytest.approx(np.median(wet[:, :, :80]), abs=0.1)
+    assert max(spec["paths"][0]["terrain_db"]) == 0
+    heights[:, 25:29] = 500
+    blocked = run()
+    assert min(blocked["paths"][0]["terrain_db"]) > 20
+    assert blocked["paths"][0]["fspl_db"] == spec["paths"][0]["fspl_db"]
+    assert blocked["receivers"] != spec["receivers"]
 
 
 def test_hunt_scene_curves_pass_through_the_ship():

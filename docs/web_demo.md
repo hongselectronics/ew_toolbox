@@ -27,21 +27,39 @@ agree with what the toolbox's own commands print.
 
 ## Spectrum analyzer
 
-In **Emitter hunt** or **Beam timing**, select **Spectrum** in the side panel and choose a receiver.
-The cyan trace shows the current spectrum. **Max hold** adds the highest level in each bin from the start
-of the replay through the current time in gold. Scrub backward to remove later peaks. The newest waterfall
-row is at the top. **Scene** returns to the original instrument.
+Open **Spectrum** in **Emitter hunt** or **Beam timing** and choose a receiver. The cyan trace is the
+current spectrum. **Max hold** shows the highest level in each bin since the start in gold. Scrubbing
+backward removes later peaks. The newest waterfall row is at the top. **Scene** restores the original view.
 
-* **Emitter hunt** models a single tone at each aircraft’s Doppler shift, with seeded noise. Each second
-  the exporter computes a 256-point Hann-windowed FFT. Switch between RX0 and RX1 at the same instant to
-  compare their peak offsets in Hz. Bin spacing limits the precision of that comparison. Zero dB represents
-  a unit-amplitude tone centered on a bin.
-* **Beam timing** shows the spectrum of one rectangular pulse across a 20 MHz span. Change ships to see
-  how pulse width affects the spacing of the nulls. Each row uses the strongest antenna gain at the
-  selected receiver over the preceding 100 ms. Zero dB represents the peak on boresight.
+* **Emitter hunt** uses the aircraft tracks for both Doppler and slant range. A 256-point Hann FFT of
+  a simulated carrier plus seeded receiver noise runs once per scene second. Compare **Carrier level**
+  with **Peak bin**. A tone between bins registers a lower peak even at constant received power.
+  During the ship replay, RX0 closes from 83.65 to 63.51 km and gains 2.39 dB. RX1 moves away and
+  loses 1.14 dB. Receiver noise stays independent of propagation loss.
+* **Beam timing** shows a single rectangular pulse across 20 MHz. Each row uses the strongest antenna
+  gain over the previous 100 ms and the path at the end of that interval. Switching receivers changes
+  both the time of the sweep and its level. The spectrum uses the antenna pattern directly, so the
+  range term already present in the separate pulse detection simulation is never counted twice.
 
-Both displays use simulated levels relative to their own references. They show frequency offsets from the
-indicated carrier. They do not measure received power in dBm or replay recorded IQ.
+### Signal level and environment
+
+The display assumes equal reference signals. A bin-centered carrier or an on-axis pulse peak reads 0 dB
+after 120 dB of loss. The model adds antenna gain and subtracts the following one-way losses from that
+reference. These relative levels are simulated, with no calibration to dBm.
+
+* **FSPL** uses the carrier frequency and three-dimensional slant range. Doubling range costs 6.02 dB.
+* **Terrain loss** uses the chart's elevation grid, with water at sea level, a 25 m transmitting mast,
+  and the receiver altitude from the scene. The existing terrain model accounts for Earth curvature
+  with a 4/3 effective radius and estimates diffraction at the dominant obstacle. The supplied paths
+  are clear. Without a baked elevation map, the panel shows **No map** and omits diffraction.
+* **Rain cell** applies the toolbox's P.838 specific attenuation for circular polarization and 25 mm/h
+  over 10 km or the full path if shorter. At 9.41 GHz, try Ship A in Beam timing with rain off and on
+  to see about 5.34 dB of additional loss. At 1 GHz the same rain adds only about 0.005 dB.
+  The option is disabled for the 400 MHz relay, below the model's frequency range.
+
+Changing rain recomputes the displayed history for that setting. The comparison affects only the
+spectrum panel. The replay's measurements and location estimates stay fixed. The model excludes
+multipath, sea reflections, local clutter and live weather.
 
 ## Rebuilding the data
 

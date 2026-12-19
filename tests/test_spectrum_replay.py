@@ -30,15 +30,28 @@ def test_spectrum_tracks_receiver_and_replay_time():
             page.get_by_role("button", name="Spectrum", exact=True).click()
             frame(0)
             assert page.locator("#trace").is_visible()
+            assert page.locator("#level").inner_text() == "-10.90 dB"
+            assert page.locator("#terrain-loss").inner_text() == "0.00 dB"
+            frame(118)
+            assert page.locator("#level").inner_text() == "-8.50 dB"
             page.check("#hold")
             early = frame(30)
             assert frame(100) != early
             assert frame(30) == early
             page.select_option("#receiver", "1")
             assert frame(30) != early
+            page.get_by_role("button", name="Radio relay", exact=True).click()
+            frame(0)
+            assert page.locator("#rain").is_disabled()
             page.evaluate("() => demo.go('scan')")
             ship_a = frame(12)
             assert "MHz" in page.locator("#peak").inner_text()
+            page.check("#rain")
+            assert frame(12) != ship_a
+            assert float(page.locator("#rain-loss").inner_text().split()[0]) == pytest.approx(5.34, abs=0.01)
+            assert page.locator("#level").inner_text() == "-71.02 dB"
+            page.uncheck("#rain")
+            assert frame(12) == ship_a
             page.get_by_role("button", name="Ship B", exact=True).click()
             assert frame(12) != ship_a
             page.evaluate("() => demo.go('ops')")
