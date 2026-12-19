@@ -94,10 +94,10 @@ def build(sheet: Sheet, route: str = "masked", duration_s: float = 2640.0, dt: f
     units += [Unit(f"E{i}", f"Escort {i}", "blue", "escort", pack["paths"][f"E{i}"], rcs_m2=3.0, esm=True, arms=2) for i in (1, 2)]
     units.append(Unit("J", "Stand-off jammer", "blue", "jammer", _racetrack((250, 52), 34.0, 9000.0, 210.0, steps, dt), rcs_m2=25.0,
                       jammer=NoiseJammer(erp_dbw=33.0, bandwidth_hz=300e6, bands=("L", "S"))))
-    e1, e2, cp = site(150, 170, 5.0), site(345, 168, 5.0), site(238, 150, 3.0)        # the search radars on coastal hills, the command post by the pass
-    b1, b2 = (222.0, 276.0), (276.0, 298.0)                                                # the batteries on the plain behind the range
+    e1, e2, cp = site(150, 170, 5.0), site(345, 168, 5.0), (268.0, 314.0)             # the search radars on coastal hills, the command post where the package is going
+    b1, b2 = (222.0, 276.0), (276.0, 298.0)                                                # the batteries on the plain behind the range, between the coast and what they guard
     units += [Unit("R1", "Search radar West", "red", "search", here(*e1, 30.0), radar=RadarSet(**search), link="land"),
-              Unit("R2", "Search radar East", "red", "search", here(*e2, 30.0), radar=RadarSet(**search), link="land"),
+              Unit("R2", "Search radar East", "red", "search", here(*e2, 30.0), radar=RadarSet(**search), link="radio"),   # no land line: the range is in the way, so the relay satellite carries it
               Unit("A", "Early-warning aircraft", "red", "aew", _racetrack((225, 322), 60.0, 5000.0, 200.0, steps, dt, 0.3), rcs_m2=40.0,
                    radar=RadarSet(role="search", band="S", freq_hz=3.0e9, erp_dbw=82.0, bandwidth_hz=2e6, detect_km=210.0, scan_s=10.0, reach_km=420.0), link="radio"),
               Unit("B1", "Battery 1", "red", "battery", here(*b1, 15.0), radar=RadarSet(**fire)),
@@ -148,6 +148,8 @@ def mission(sheet: Sheet | None = None, seed: int = 5, duration_s: float = 2640.
                           **({} if u.flies else {"e": round(float(u.path[0, 0]), 2), "n": round(float(u.path[0, 1]), 2), "alt": round(float(u.path[0, 2]) / 1e3, 3)}),
                           **({"radar": {"role": u.radar.role, "band": u.radar.band, "detect_km": u.radar.detect_km, "reach_km": u.radar.reach_km,
                                         "engage_km": u.radar.engage_km, "scan_s": u.radar.scan_s, "beamwidth_deg": u.radar.beamwidth_deg}} if u.radar else {}),
+                          **({"floors": sheet.floors(float(u.path[0, 0]), float(u.path[0, 1]), float(u.path[0, 2]), u.radar.engage_km or u.radar.detect_km)}
+                             if u.radar and not u.flies else {}),
                           **({"guards": u.guards} if u.guards else {}), **({"arms": u.arms} if u.arms else {})} for u in units]
     g = next(u for u in build(sheet, "masked", 10.0, dt) if u.role == "gnss")
     denied_km = gnss_denied_km(g.erp_dbw, rules.gnss_threshold_db)

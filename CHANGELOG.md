@@ -35,9 +35,24 @@
   transmitter.
 - **Jamming policies** (`ew_toolbox/engage/`, `engage-demo`). An aircraft with a noise jammer
   against search-and-track radars, fixed policies, and one learned by tabular Q-learning.
+- **Four more radar-image scenarios** (`ew_toolbox/sar/`, `ew_toolbox/web/radar.py`). Scatterers that move, so a
+  ship is drawn off its own wake; a repeater's late, phase-turned copies, drawn as ships that are not there, with
+  the power they need; a second receive antenna that shows where each echo came from; fringes between two passes
+  over a relief grid, and the heights back from two pairs of passes without unwrapping; and a spotlight dwell
+  against the strip pass. The demo's Radar image scene plays them from a picker, and a one-minute clip shows them.
+- **Coverage domes** in the demo's Operations and Jammer run scenes. A dome's radius is the radar's reach, its
+  lower edge the lowest height the relief lets it see (`Sheet.floors`), and under jamming it shrinks, with a bite
+  toward the jammer (`cover` and `notch` in each run).
 - **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
   Edge already installed, steps it one frame at a time on the graphics card and writes an MP4 at any
   size; `--hero` also cuts the README's animation. `pip install -e ".[film]"` brings what it needs.
+
+### Changed
+
+- **Operations: the command post stands where the package is going**, with the batteries between it and the
+  coast. The East search radar reaches it through the relay satellite, the early-warning aircraft by radio. The
+  mission's warning times and exposures are unchanged.
+- `tools/render_film.py --film sar` renders the radar clip and `--hero-only` draws just the README's animation.
 
 ### Fixed
 

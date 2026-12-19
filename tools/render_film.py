@@ -3,6 +3,8 @@
     python tools/render_film.py --seconds 5 --out try.mp4        # a quick try: the first five seconds
     python tools/render_film.py --out film.mp4                   # the whole film, 1920 x 1080 at 30 frames a second
     python tools/render_film.py --size 3840x2160 --out film_4k.mp4 --hero docs/demo/hero.gif
+    python tools/render_film.py --film sar --out radar_clip.mp4  # the one-minute radar-image clip
+    python tools/render_film.py --hero-only docs/demo/hero.gif   # only the README's animation, without rendering a film
 
 The page is opened with its clock stopped. The script steps it one frame at a time, takes a picture of each
 frame and hands the pictures to ffmpeg, so the film does not depend on how fast the computer is and comes out
@@ -27,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RENDERER = """() => { const gl = document.createElement('canvas').getContext('webgl2');
   const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
   return gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL 2'; }"""
-HERO = (("hunt", "fix", 4.5, 10.0, 9), ("sar", "pass", 2.0, 9.2, 12), ("ops", "shots", 2.5, 10.0, 12))   # shot, window in it (s), every nth frame at 30 a second
+HERO = (("hunt", "fix", 4.5, 10.0, 9), ("sar", "height", 3.0, 11.4, 14), ("ops", "shots", 2.5, 10.0, 12))   # shot, window in it (s), every nth frame at 30 a second
 
 
 def serve(site: Path):
@@ -77,10 +79,34 @@ def build_hero(ffmpeg: str, film: Path, shots: list, fps: int, out: Path) -> Non
         start += shot["seconds"]
     if len(picks) != len(HERO):
         raise SystemExit("The film no longer has the three shots the README animation is cut from; edit HERO in this script.")
-    graph = (f"select='{'+'.join(picks)}',setpts=N/(6*TB),scale=600:-1:flags=lanczos,split[a][b];"
-             "[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4")
+    graph = f"select='{'+'.join(picks)}',setpts=N/(6*TB),{GIF}"
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(film), "-vf", graph, "-r", "6", "-loop", "0", str(out)], check=True)
     print(f"Saved {out} ({out.stat().st_size / 1e6:.1f} MB)")
+
+
+GIF = "scale=600:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"
+
+
+def hero_only(page, ffmpeg: str, shots: list, quality: int, out: Path) -> None:
+    """The README's animation straight from the page: only the frames it shows are drawn."""
+    enc = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", "6", "-c:v", "mjpeg", "-i", "-", "-vf", GIF, "-loop", "0", str(out)],
+                           stdin=subprocess.PIPE)
+    count = 0
+    for scene, cap, start, end, nth in HERO:
+        index = next((i for i, shot in enumerate(shots) if (shot["scene"], shot["cap"]) == (scene, cap)), None)
+        if index is None:
+            raise SystemExit("The film no longer has the three shots the README animation is cut from; edit HERO in this script.")
+        page.evaluate("(i) => { window.demo.startFilm(i, 'main'); window.demo.step(0.0001, 1); }", index)
+        page.evaluate("(dt) => window.demo.step(dt, 1)", start)
+        at = start
+        while at < end:
+            enc.stdin.write(page.screenshot(type="jpeg", quality=quality))
+            page.evaluate("(dt) => window.demo.step(dt, 1)", nth / 30.0)
+            at, count = at + nth / 30.0, count + 1
+    enc.stdin.close()
+    if enc.wait():
+        raise SystemExit("ffmpeg stopped with an error; the animation was not written")
+    print(f"Saved {out} ({out.stat().st_size / 1e6:.1f} MB, {count} frames)")
 
 
 def main() -> None:
@@ -92,7 +118,9 @@ def main() -> None:
     ap.add_argument("--seconds", type=float, default=None, help="Stop after this many seconds of film (a quick try)")
     ap.add_argument("--crf", type=int, default=20, help="x264 quality: lower is better and larger (18 to 26 is the useful range)")
     ap.add_argument("--quality", type=int, default=95, help="JPEG quality of the frames handed to ffmpeg")
-    ap.add_argument("--hero", default=None, help="Also write the README's looping GIF here (needs the whole film)")
+    ap.add_argument("--film", default="main", help="Which film to render: main, or sar for the radar-image clip (default: main)")
+    ap.add_argument("--hero", default=None, help="Also write the README's looping GIF here (needs the whole main film)")
+    ap.add_argument("--hero-only", default=None, metavar="GIF", help="Write only the README's looping GIF, drawing just the frames it shows")
     ap.add_argument("--reuse", action="store_true", help="Do not render: cut --hero from the --out film that is already there")
     ap.add_argument("--channel", default=None, choices=["chrome", "msedge", "chromium"], help="Which installed browser to use (default: Chrome, then Edge)")
     ap.add_argument("--browser", default=None, help="Path to a Chromium browser, instead of an installed one")
@@ -138,14 +166,25 @@ def main() -> None:
             page.wait_for_function("() => window.demo && window.demo.ready", timeout=60000)
         except Exception:
             raise SystemExit("The page did not start. It reported:\n  " + ("\n  ".join(faults[:6]) or "nothing")) from None
-        shots = page.evaluate("""async () => { await window.demo.ready; await document.fonts.ready;
-            return window.demo.FILM.map((f) => ({ scene: f.scene, cap: f.cap ?? '', seconds: f.seconds })); }""")
+        shots = page.evaluate("""async (name) => { await window.demo.ready; await document.fonts.ready;
+            return (window.demo.FILMS[name] ?? []).map((f) => ({ scene: f.scene, cap: f.cap ?? '', seconds: f.seconds })); }""", args.film)
+        if not shots:
+            raise SystemExit(f"The page has no film called {args.film}.")
+        if args.hero_only:
+            if args.film != "main":
+                raise SystemExit("--hero-only is cut from the main film")
+            hero_only(page, ffmpeg, shots, args.quality, Path(args.hero_only))
+            browser.close()
+            server.shutdown()
+            return
+        if args.hero and args.film != "main":
+            raise SystemExit("--hero is cut from the main film")
         total = sum(s["seconds"] for s in shots)
         seconds = total if args.seconds is None else min(args.seconds, total)
         frames = round(seconds * args.fps)
         if not args.reuse:
             print(f"Film: {len(shots)} shots, {total:.1f} s. Rendering {seconds:.1f} s as {frames} frames of {width} x {height}.")
-            page.evaluate("() => window.demo.startFilm(0)")
+            page.evaluate("(name) => window.demo.startFilm(0, name)", args.film)
             enc = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(args.fps), "-c:v", "mjpeg", "-i", "-",
                                     "-c:v", "libx264", "-preset", "medium", "-crf", str(args.crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)],
                                    stdin=subprocess.PIPE)

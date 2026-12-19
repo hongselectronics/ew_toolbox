@@ -1,6 +1,6 @@
 // The scenes. Each one draws what its JSON file says; nothing here invents a number.
 import * as THREE from 'three';
-import { VEX, HEX, at, clamp, lerp } from './world.js';
+import { VEX, HEX, at, clamp, lerp, smooth } from './world.js';
 
 const RAD = Math.PI / 180;
 const fmt = (x, d = 1) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -30,11 +30,13 @@ class Scene {
   ticks() { return []; }
   // Lay captions over the scene in order. Each starts no earlier than its own 'from' and no earlier than the one before
   // it has had time to be read at the default speed; the last one stays up to the end.
-  lay(t, caps) {
-    let start = 0, now = caps[0].cap;
-    for (const c of caps) { start = Math.max(start, c.from ?? 0); if (t < start) break; now = c.cap; start += readSeconds(c.cap) * this.speed; }
+  which(t, caps) {                                  // which caption is up at time t
+    let start = 0, now = 0;
+    for (const [i, c] of caps.entries()) { start = Math.max(start, c.from ?? 0); if (t < start) break; now = i; start += readSeconds(c.cap) * this.speed; }
     return now;
   }
+  lay(t, caps) { return caps[this.which(t, caps)].cap; }
+  read(cap) { return readSeconds(cap) * this.speed; }  // scene seconds a caption needs at the default speed
   extra(el) { el.innerHTML = ''; }
   frameCanvas(g, S) { g.clearRect(0, 0, S, S); g.fillStyle = '#081732'; g.fillRect(0, 0, S, S); }
 }
@@ -260,13 +262,20 @@ export class Scan extends Scene {
 }
 
 // ================================================================================================ radar image
+const SAR_ORDER = ['pass', 'spot', 'wake', 'fakes', 'height'];
+const SAR_NAMES = { pass: 'Pass', spot: 'Spot', wake: 'Wake', fakes: 'Fakes', height: 'Height' };
+const WHEEL = [[128, 219, 255], [255, 13, 89], [255, 143, 10], [128, 219, 255]];      // the turn of colour the chart gives a phase
+const wheel = (x) => { const t = (((x % 1) + 1) % 1) * 3, i = Math.min(2, Math.floor(t)), f = t - i; return `rgb(${WHEEL[i].map((c, k) => Math.round(c + (WHEEL[i + 1][k] - c) * f)).join(',')})`; };
+
 export class Sar extends Scene {
-  speeds = [1, 2, 3, 6]; speed = 3; loop = false;
-  home = { pos: [-960, 800, 1180], target: [-80, 230, 0] };
+  speeds = [1, 2, 3, 6]; speed = 3; loop = false; v = 'pass'; pickTop = true;
 
   constructor(world, data, assets) {
     super(world, data);
-    const d = data, w = world, tr = d.track, sw = d.swath; this.assets = assets;
+    const d = data, w = world, tr = d.track, sw = d.swath, M = d.more; this.assets = assets; this.plans = {}; this.labels = [];
+    this.only = Object.fromEntries(SAR_ORDER.map((k) => [k, []]));
+    const own = (keys, o) => { for (const k of keys) this.only[k].push(o); return o; };
+    const label = (keys, html, cls, pos) => { const t = this.tag(html, cls, pos); this.labels.push([keys, t]); return t; };
     this.end = tr.n_start + d.pass_s * tr.speed_kms; this.jamAt = (d.jammer.n - tr.n_start) / tr.speed_kms;
     this.add(w.line([this.orbit(tr.n_start), this.orbit(this.end)], { color: HEX.ice, width: 1.1, opacity: 0.3 }));
     this.add(w.line([at(tr.e, tr.n_start, 0.01), at(tr.e, this.end, 0.01)], { color: HEX.ice, width: 1, opacity: 0.22, dashed: true, dash: 7, gap: 7 }));
@@ -279,62 +288,223 @@ export class Sar extends Scene {
       new THREE.MeshBasicMaterial({ color: new THREE.Color(HEX.ice), transparent: true, opacity: 0.075, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })));
     this.fan.frustumCulled = false;
     d.ships.forEach((s) => {                                    // only the ships the captions speak of are named: at this scale the rest would overlap
-      const m = this.add(w.marker('ship', HEX.magenta, 8, 1.4)); m.position.copy(at(s.e, s.n, 0.03));
-      if (s.name === d.chip.ship || d.jammer.ships_hidden.includes(s.name)) this.tag(`Ship ${s.name}`, 'magenta', at(s.e, s.n, 0.03)).dy = s.name === d.chip.ship ? 12 : -16;
+      const m = own(['pass'], this.add(w.marker('ship', HEX.magenta, 8, 1.4))); m.position.copy(at(s.e, s.n, 0.03));
+      if (s.name === d.chip.ship || d.jammer.ships_hidden.includes(s.name)) label(['pass'], `Ship ${s.name}`, 'magenta', at(s.e, s.n, 0.03)).dy = s.name === d.chip.ship ? 12 : -16;
     });
-    const j = this.add(w.marker('site', HEX.sodium, 9, 1.6)); j.position.copy(at(d.jammer.e, d.jammer.n, 0.03));
-    this.jamTag = this.tag(`Jammer<small>${fmt(d.jammer.erp_w / 1000, 0)} kW effective</small>`, 'sodium', at(d.jammer.e, d.jammer.n, 0.03)); this.jamTag.anchor = 'left'; this.jamTag.dx = -118; this.jamTag.dy = 4;
-    this.add(w.ring(d.chip.e, d.chip.n, 7, { color: HEX.ice, width: 1.6, opacity: 0.85 }));
+    const j = own(['pass', 'fakes'], this.add(w.marker('site', HEX.sodium, 9, 1.6))); j.position.copy(at(d.jammer.e, d.jammer.n, 0.03));
+    this.jamTag = label(['pass', 'fakes'], '', 'sodium', at(d.jammer.e, d.jammer.n, 0.03)); this.jamTag.anchor = 'left'; this.jamTag.dx = -118; this.jamTag.dy = 4;
+    own(['pass'], this.add(w.ring(d.chip.e, d.chip.n, 7, { color: HEX.ice, width: 1.6, opacity: 0.85 })));
+    if (!M) return;
+    const S = M.spot, n0 = S.n - S.aperture_km / 2;                     // where the spotlight dwell begins
+    this.n0 = n0; this.mk = {};
+    own(['spot'], this.add(w.ring(S.e, S.n, 4, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
+    label(['spot'], `Ships at anchor<small>${fmt(S.across_m, 0)} m of water</small>`, 'ice', at(S.e, S.n, 0.03)).dy = 14;
+    this.hold = own(['spot'], this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 1.8, gain: 1.6 })));
+    this.began = own(['spot'], this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 1, opacity: 0.5, dashed: true, dash: 5, gap: 5 })));
+    const K = M.wake, kp = at(K.e, K.n, 0.03), hd = K.heading_deg * RAD;
+    const km = own(['wake'], this.add(w.marker('ship', HEX.magenta, 10, 1.5))); km.position.copy(kp);
+    own(['wake'], this.add(w.ring(K.e, K.n, 5, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
+    label(['wake'], `Ship under way<small>${fmt(K.speed_kn, 0)} knots, heading ${String(Math.round(K.heading_deg)).padStart(3, '0')}</small>`, 'magenta', kp).dy = 14;
+    own(['wake'], this.add(w.line([kp, at(K.e + 30 * Math.sin(hd), K.n + 30 * Math.cos(hd), 0.02)], { color: HEX.magenta, width: 1.3, opacity: 0.7, dashed: true, dash: 3, gap: 3 })));
+    const F = M.fakes;
+    own(['fakes'], this.add(w.ring(F.e, F.n, 5, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
+    label(['fakes'], `Close-up<small>${fmt(F.across_m / 1000, 1)} km of open water</small>`, 'ice', at(F.e, F.n, 0.03)).dy = 16;
+    const P = M.height.profile;
+    if (P) own(['height'], this.add(w.line([at(P.e[0], P.n, 0.02), at(P.e[P.e.length - 1], P.n, 0.02)], { color: HEX.bone, width: 1.2, opacity: 0.5, dashed: true, dash: 4, gap: 4 })));
+  }
+
+  get M() { return this.d.more?.[this.v]; }
+  get duration() { if (this.v === 'pass' || !this.d.more) return this.d.duration; this.plan(); return this.mk[this.v].end; }
+  set duration(x) { /* each scenario has its own length */ }
+  get big() { return ['spot', 'wake', 'fakes'].includes(this.v); }             // the close-up is the point: give it room
+  get home() {
+    return { pass: { pos: [-960, 800, 1180], target: [-80, 230, 0] }, spot: { pos: [-760, 610, 1150], target: [6, 150, 231] }, wake: { pos: [-820, 640, 1040], target: [3, 150, 126] },
+      fakes: { pos: [-960, 800, 1180], target: [40, 160, 90] }, height: { pos: [-170, 190, 210], target: [100, 0, -10] } }[this.v];
   }
 
   orbit(n) { return new THREE.Vector3(this.d.track.e, this.d.track.alt_km, -n); }        // true height: the satellite is not stretched like the relief
-  show(on) { super.show(on); if (!on) this.world.radar(null); }
-  ticks() { return [{ t: this.jamAt, cls: 'jam' }, { t: this.d.pass_s, cls: 'track' }]; }
+  show(on) { super.show(on); if (!on) { this.world.radar(null); this.world.fringes(null); this.world.rise(1); } }
+  mark(name) { this.plan(); return this.mk[this.v]?.[name] ?? 0; }      // a moment of the current scenario, by name: its captions set the pace
+  ticks() { this.plan(); return this.v === 'pass' ? [{ t: this.jamAt, cls: 'jam' }, { t: this.d.pass_s, cls: 'track' }] : Object.entries(this.mk[this.v] ?? {}).filter(([k]) => k !== 'end' && k !== 'n0' && k !== 'dwell').map(([k, t]) => ({ t, cls: k === 'noise' ? 'jam' : 'track' })); }
   frameAt(t) { const d = this.d; return t < d.pass_s + 3 ? 0 : Math.min(d.chip.frames.length - 1, Math.floor((t - d.pass_s - 3) / 8.5)); }
+  spotFrame(t) { const K = this.mk.spot, u = (t - K.dwellAt) / K.dwell; return u < 0.45 ? 0 : u < 0.72 ? 1 : 2; }
 
   update(t) {
-    const d = this.d, tr = d.track, sw = d.swath, over = t < d.pass_s, n = tr.n_start + Math.min(t, d.pass_s) * tr.speed_kms, p = this.orbit(n);
-    this.sat.position.copy(p); this.satTag.pos.copy(p);
-    const a = at(sw.e0, n, 0.02), b = at(sw.e1, n, 0.02);
-    setSeg(this.plumb, p, at(tr.e, n, 0.01)); setSeg(this.front, a, b); setSeg(this.rays[0], p, a); setSeg(this.rays[1], p, b);
-    const v = this.fan.geometry.attributes.position; v.setXYZ(0, p.x, p.y, p.z); v.setXYZ(1, a.x, a.y, a.z); v.setXYZ(2, b.x, b.y, b.z); v.needsUpdate = true;
-    for (const o of [this.front, this.fan, ...this.rays]) o.visible = over;
-    this.world.radar(this.assets.image.tex, sw.e0, sw.e1, over ? n : 1e6);
+    const d = this.d, v = this.v, tr = d.track, sw = d.swath, W = this.world, M = d.more, A = this.assets.more ?? {}, step = this.step(t);
+    for (const list of Object.values(this.only)) for (const o of list) o.visible = false;
+    for (const o of this.only[v]) o.visible = true;
+    for (const [keys, tag] of this.labels) tag.show = keys.includes(v);
+    let n, over, front, image = this.assets.image.tex, dwell = false;
+    const K = this.mk[v], kms = tr.speed_kms;
+    if (v === 'spot') { dwell = t >= K.dwellAt; over = t < K.dwellAt + K.dwell; n = dwell ? this.n0 + M.spot.aperture_km * clamp((t - K.dwellAt) / K.dwell, 0, 1) : this.n0 - (K.dwellAt - t) * kms; front = n; }
+    else if (v === 'height') { over = t >= K.second && t < K.second + d.pass_s; n = tr.n_start + clamp(t - K.second, 0, d.pass_s) * kms; front = 1e6; image = A.clean?.tex ?? image; }
+    else if (v === 'wake' || v === 'fakes') { n = Math.min(K.n0 + t * kms, this.end); over = n < this.end; front = over ? n : 1e6; }
+    else { over = t < d.pass_s; n = tr.n_start + Math.min(t, d.pass_s) * kms; front = over ? n : 1e6; }
+    const p = this.orbit(n), a = at(sw.e0, n, 0.02), b = at(sw.e1, n, 0.02), fan = this.fan.geometry.attributes.position;
+    this.sat.position.copy(p); this.satTag.pos.copy(p); setSeg(this.plumb, p, at(tr.e, n, 0.01));
+    if (dwell) {
+      const q = at(M.spot.e, M.spot.n, 0.03), p0 = this.orbit(this.n0); setSeg(this.hold, p, q); setSeg(this.began, p0, q);
+      fan.setXYZ(0, q.x, q.y, q.z); fan.setXYZ(1, p0.x, p0.y, p0.z); fan.setXYZ(2, p.x, p.y, p.z);
+    } else { setSeg(this.front, a, b); setSeg(this.rays[0], p, a); setSeg(this.rays[1], p, b); fan.setXYZ(0, p.x, p.y, p.z); fan.setXYZ(1, a.x, a.y, a.z); fan.setXYZ(2, b.x, b.y, b.z); }
+    fan.needsUpdate = true;
+    for (const o of [this.front, ...this.rays]) o.visible = over && !dwell;
+    this.fan.visible = over || dwell;
+    if (this.hold) this.hold.visible = this.began.visible = v === 'spot' && dwell;
+    W.radar(image, sw.e0, sw.e1, front);
+    if (v === 'height') { W.fringes(A.fringes?.tex ?? null, t < K.second ? -1e6 : t < K.second + d.pass_s ? n : 1e6); W.rise(smooth(clamp((t - K.rise) / 24, 0, 1))); } else { W.fringes(null); W.rise(1); }
+    this.satTag.set(v === 'height' ? `Second pass<small>${fmt(M.height.baselines_m[M.height.baselines_m.length - 1], 1)} m to the side</small>` : v === 'spot' && dwell ? 'Radar satellite<small>holding its beam on the ships</small>' : 'Radar satellite');
+    if (v === 'fakes') {
+      const F = M.fakes;
+      this.jamTag.set(step < 1 ? 'Jammer site<small>silent</small>' : step < 2 ? `Noise jammer<small>${fmt(F.noise_w / 1000, 0)} kW effective</small>` : `Repeater<small>${fmt(F.repeater_w * 1000, 0)} mW for each false ship</small>`);
+    } else this.jamTag.set(`Jammer<small>${fmt(d.jammer.erp_w / 1000, 0)} kW effective</small>`);
   }
 
-  caption(t) {
-    const d = this.d, c = d.chip, j = d.jammer, sw = d.swath;
-    return this.lay(t, [
+  caps() {
+    const d = this.d, c = d.chip, j = d.jammer, sw = d.swath, M = d.more, v = this.v;
+    if (v === 'spot') {
+      const S = M.spot, dwell = 84;
+      const c0 = ['A strip pass gives every place the same short look.', `Here the beam\u2019s footprint is ${fmt(S.strip_km, 1)} km wide, so a ship is lit for ${fmt(S.strip_dwell_s, 2)} s. That fixes the detail at ${fmt(S.limit_m, 0)} m along the track. A ship is a blob.`];
+      const c1 = ['A spotlight pass turns the beam to stay on one patch.', `The satellite holds its antenna on these ships for ${fmt(S.dwell_s, 1)} s while it flies ${fmt(S.aperture_km, 0)} km. Seen from the ships it swings through ${fmt(S.angle_deg, 1)}\u00b0. The dwell is shown slowed down.`];
+      const c2 = [`${fmt(S.aperture_km, 0)} km of flight resolves ${fmt(S.detail_m, 1)} m.`, `With ${fmt(S.bandwidth_mhz, 0)} MHz of bandwidth the range detail is ${fmt(S.range_m, 1)} m. Measured on a mooring buoy: <b>${fmt(S.measured.along_m, 2)} m</b> along the track and <b>${fmt(S.measured.range_m, 2)} m</b> in range. Hatch covers, cranes and rows of containers come apart.`];
+      const t1 = this.read(c0), t2 = t1 + dwell * 0.72;
+      this.mk.spot = { dwellAt: t1, sharp: t2, dwell, end: Math.max(t1 + dwell, t2 + this.read(c2)) + 6 };
+      return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }];
+    }
+    if (v === 'wake') {
+      const K = M.wake, off = fmt(Math.abs(K.shift_m), 0);
+      const c0 = ['The radar places each echo along its track by its Doppler shift.', 'A point on the ground closes on the satellite and then opens. Its echo is filed under the moment the shift crosses zero: the moment the point is abeam.'];
+      const c1 = [`A ship making ${fmt(K.speed_kn, 0)} knots has a Doppler shift of its own.`, `Its range opens at ${fmt(K.range_rate_ms, 1)} m/s, so its echo crosses zero ${fmt(K.early_ms, 0)} ms early and the radar draws the ship <b>${off} m</b> back along the track. The wake is water, which is going nowhere, so it stays where it is.`];
+      const c2 = ['The gap between a ship and its wake gives its speed.', `Measured in the picture: ${fmt(Math.abs(K.found_shift_m), 0)} m. Times the satellite\u2019s speed over the range, that is ${fmt(K.found_rate_ms, 2)} m/s along the line of sight, or <b>${fmt(K.found_speed_kn, 1)} knots</b> along the wake. The ship is making ${fmt(K.speed_kn, 0)}.`];
+      const t1 = this.read(c0), t2 = t1 + this.read(c1);
+      this.mk.wake = { abeam: t1, speed: t2, n0: K.n - (t1 + 3) * d.track.speed_kms, end: t2 + this.read(c2) + 6 };
+      return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }];
+    }
+    if (v === 'fakes') {
+      const F = M.fakes, copies = F.blobs.filter((b) => !b.real), short = copies.map((b) => b.short_km);
+      const c0 = ['Two ships lie off a coast as the radar comes over.', `The close-up is ${fmt(F.across_m / 1000, 1)} km across, in a wide mode with ${fmt(F.detail_m, 0)} m of detail. So far nothing interferes.`];
+      const c1 = ['Noise hides ships, and says a jammer is here.', `${fmt(F.noise_w / 1000, 0)} kW of noise leaves a large ship only ${fmt(-F.noise_js_db, 1)} dB above the hiss, and paints a stripe across the whole swath that points straight back at its source.`];
+      const c2 = ['A repeater hides nothing. It adds ships.', `On another pass the site answers each pulse ${fmt(F.delay_us[0], 0)} to ${fmt(F.delay_us[1], 0)} \u00b5s late, turning in phase, so the radar draws the copies ${fmt(F.east_km[0], 1)} to ${fmt(F.east_km[1], 1)} km farther out and up and down the track. A copy gets all the gain a real echo gets, so <b>${fmt(F.repeater_w * 1000, 0)} mW</b> passes for a ${fmt(F.rcs_m2, 0)} m\u00b2 ship.`];
+      const c3 = ['A second antenna shows where each echo came from.', `Mounted ${fmt(F.baseline_m, 0)} m to the side, it finds each real ship arriving from where it is drawn. The ${copies.length} copies all arrive from the repeater\u2019s range, ${fmt(Math.min(...short), 1)} to ${fmt(Math.max(...short), 1)} km short of where they are drawn.`];
+      const t1 = this.read(c0), t2 = t1 + this.read(c1), t3 = t2 + this.read(c2);
+      this.mk.fakes = { noise: t1, repeater: t2, antenna: t3, n0: F.jammer.n - (t1 + 4) * d.track.speed_kms, end: t3 + this.read(c3) + 6 };
+      return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }, { from: t3, cap: c3 }];
+    }
+    if (v === 'height') {
+      const H = M.height, B = H.baselines_m;
+      const c0 = ['A radar image is flat. It has no heights.', 'Each echo is filed by its range and its place along the track. A peak and a plain at the same range land on one spot.'];
+      const c1 = [`A second pass, ${fmt(B[B.length - 1], 1)} m to the side, turns height into colour.`, `From two places a few metres apart, the path to each hill differs by a fraction of the ${fmt(H.wavelength_cm, 1)} cm wavelength. One turn of the colours is <b>${fmt(H.fringe_m, 0)} m</b> of height. The sea does not hold still between passes, so it shows none.`];
+      const c2 = ['Counting the turns gives the relief.', H.rms_m === null ? 'This sheet has no land in the swath.' : `A closer pair of passes, ${fmt(B[0], 1)} m apart, says which turn is which. With ${H.looks} samples averaged in each cell the heights come back to within <b>${fmt(H.rms_m, 0)} m</b>, on mountains ${fmt(H.peak_m, 0)} m high.`];
+      const t1 = this.read(c0), t2 = t1 + Math.max(this.read(c1), d.pass_s + 2);
+      this.mk.height = { second: t1, rise: t2, end: t2 + Math.max(this.read(c2), 30) + 6 };
+      return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }];
+    }
+    return [
       { cap: [`A radar satellite images the strait in ${fmt(d.pass_s, 0)} seconds.`, `From ${fmt(d.track.alt_km, 0)} km up it looks sideways across a ${fmt(sw.far_km - sw.near_km, 0)} km swath. The picture is computed from the real relief: slopes that face the radar are bright, and the sea is dark.`] },
-      { from: this.jamAt - 3, cap: ['One small jammer paints a stripe from coast to coast.', `Its noise travels one way; the echoes go there and back. So ${fmt(j.erp_w / 1000, 0)} kW of effective power lands <b>${fmt(j.js_db, 0)} dB</b> above the echo from land${j.ships_hidden.length ? `, and ship ${j.ships_hidden.join(', ')} is under the stripe` : ''}.`] },
+      { from: this.jamAt - 3, cap: ['One small jammer paints a stripe from coast to coast.', `Its noise travels one way; the echoes go there and back. So ${fmt(j.erp_w / 1000, 0)} kW of effective power lands <b>${fmt(j.js_db, 0)} dB</b> above the echo from land${j.ships_hidden.length ? `, and ship ${j.ships_hidden.join(', ')} is lost in it` : ''}. But the stripe is only ${fmt(j.lobe_km, 1)} km wide: the beam passes the jammer in a moment.`] },
       { from: d.pass_s + 3, cap: ['One echo cannot say where along the track a ship is.', `At ${fmt(c.range_km, 0)} km the beam lights a footprint ${fmt(c.aperture_km, 1)} km wide. Every scatterer on ship ${c.ship} lands in the same blur.`] },
-      { from: d.pass_s + 30, cap: [`${fmt(c.aperture_km, 1)} km of flight, added in phase, resolves ${fmt(c.limit_m, 0)} m.`, `That is ${c.pulses} echoes in ${fmt(c.dwell_s, 2)} s. Measured on a lone reflector: <b>${fmt(c.measured.along_m, 1)} m</b> along the track and <b>${fmt(c.measured.range_m, 1)} m</b> in range, against ${fmt(c.theory.along_m, 1)} m and ${fmt(c.theory.range_m, 1)} m in theory.`] }]);
+      { from: d.pass_s + 30, cap: [`${fmt(c.aperture_km, 1)} km of flight, added in phase, resolves ${fmt(c.limit_m, 0)} m.`, `That is ${c.pulses} echoes in ${fmt(c.dwell_s, 2)} s. Measured on a lone reflector: <b>${fmt(c.measured.along_m, 1)} m</b> along the track and <b>${fmt(c.measured.range_m, 1)} m</b> in range, against ${fmt(c.theory.along_m, 1)} m and ${fmt(c.theory.range_m, 1)} m in theory.`] }];
   }
+  plan() { return this.plans[this.v] ??= this.caps(); }
+  caption(t) { return this.lay(t, this.plan()); }
+  step(t) { return this.which(t, this.plan()); }
   get film() {
-    const d = this.d, c = d.chip;
-    return { pass: [`A radar satellite images the strait in ${fmt(d.pass_s, 0)} seconds.`, 'The picture is computed from the real relief. One small jammer paints a stripe from coast to coast.'],
+    const d = this.d, c = d.chip, M = d.more ?? {}, S = M.spot, K = M.wake, F = M.fakes, H = M.height;
+    const out = { pass: [`A radar satellite images the strait in ${fmt(d.pass_s, 0)} seconds.`, 'The picture is computed from the real relief. One small jammer paints a stripe from coast to coast.'],
       focus: [`${fmt(c.aperture_km, 1)} km of flight, added in phase, resolves ${fmt(c.limit_m, 0)} m.`, `One echo smears a ship across the whole footprint. ${c.pulses} of them, lined up in phase, draw its hull.`] };
+    if (!S) return out;
+    return { ...out,
+      spot: [`Holding the beam on one patch resolves ${fmt(S.detail_m, 1)} m.`, `The strip pass lights each ship for ${fmt(S.strip_dwell_s, 1)} s. A spotlight dwell of ${fmt(S.dwell_s, 0)} s, over ${fmt(S.aperture_km, 0)} km of flight, pulls hatches and cranes apart.`],
+      wake: [`A moving ship is drawn ${fmt(Math.abs(K.shift_m), 0)} m off its own wake.`, `Its motion shifts its echo in Doppler, and the radar places echoes by Doppler. The gap gives its speed: ${fmt(K.found_speed_kn, 0)} knots.`],
+      noise: ['Noise hides ships, and says a jammer is here.', `${fmt(F.noise_w / 1000, 0)} kW of noise buries the small echoes and stripes the whole swath.`],
+      fakes: [`${fmt(F.repeater_w * 1000, 0)} milliwatts each buys five ships that are not there.`, 'A repeater sends each pulse back late. A second antenna gives it away: every copy arrives from the repeater\u2019s range.'],
+      height: ['Two passes a few metres apart turn height into colour.', H.rms_m === null ? '' : `One turn of the colours is ${fmt(H.fringe_m, 0)} m. Counting the turns stands the relief back up, to within ${fmt(H.rms_m, 0)} m.`],
+      pass1: [`It images the strait in ${fmt(d.pass_s, 0)} seconds.`, 'One small jammer paints a stripe from coast to coast.'],
+      spot1: [`Holding the beam on one patch resolves ${fmt(S.detail_m, 1)} m.`, 'Hatch covers and cranes come apart.'],
+      wake1: [`A moving ship is drawn ${fmt(Math.abs(K.shift_m), 0)} m off its own wake.`, `The gap gives its speed: ${fmt(K.found_speed_kn, 0)} knots.`],
+      noise1: ['Noise hides ships, and gives the jammer away.', ''],
+      fakes1: [`${fmt(F.repeater_w * 1000, 0)} milliwatts each buys five ships that are not there.`, 'A second antenna gives them away: all five arrive from the repeater\u2019s range.'],
+      height1: ['Two passes a few metres apart turn height into colour.', H.rms_m === null ? '' : `Counting the turns stands the relief back up, to within ${fmt(H.rms_m, 0)} m.`] };
   }
 
-  get title() { return `Ship ${this.d.chip.ship} from ${fmt(this.d.chip.range_km, 0)} km, as the aperture grows`; }
-  note() { return 'The picture is 400 m across. The track runs left to right, range runs up. The dot at upper left is a lone reflector.'; }
+  get title() {
+    const M = this.M;
+    return { pass: `Ship ${this.d.chip.ship} from ${fmt(this.d.chip.range_km, 0)} km, as the aperture grows`, spot: M && `Ships at anchor from ${fmt(M.range_km, 0)} km`, wake: M && `A ship under way, from ${fmt(M.range_km, 0)} km`,
+      fakes: 'Open water beyond the jammer site', height: 'A slice through the mountains' }[this.v];
+  }
+  note() {
+    const M = this.M;
+    return { pass: 'The picture is 400 m across. The track runs left to right, range runs up. The dot at upper left is a lone reflector.',
+      spot: M && `North is up; ${fmt(M.across_m, 0)} m across. The satellite flies north, off the left edge. Invented ships.`,
+      wake: M && `North is up; ${fmt(M.across_m / 1000, 2)} km across. The V is the wake. The bright mark below it is the ship.`,
+      fakes: M && `North is up; ${fmt(M.across_m / 1000, 1)} km across. A ring\u2019s number is the angle a second antenna measures: near zero arrives from where it is drawn.`,
+      height: 'The relief along the dashed line, coloured the way the fringes colour it. Dots: the heights worked back from the fringes.' }[this.v];
+  }
 
   readout(t) {
-    const d = this.d, c = d.chip, f = c.frames[this.frameAt(t)];
+    const d = this.d, c = d.chip, M = this.M, v = this.v;
+    if (v === 'spot') { const f = M.frames[t < this.mk.spot.dwellAt ? 0 : this.spotFrame(t)]; return [['Aperture', `${fmt(f.aperture_km, 1)} km`], ['Time on the ships', `${fmt(f.dwell_s, 2)} s`], ['Detail along the track', `${fmt(f.detail_m, 1)} m`, 'ice'], ['Detail in range', `${fmt(f.range_m, 1)} m`], ['Measured on a buoy', `${fmt(M.measured.along_m, 2)} m by ${fmt(M.measured.range_m, 2)} m`]]; }
+    if (v === 'wake') return [['Ship\u2019s speed', `${fmt(M.speed_kn, 0)} kn`], ['Its range opens at', `${fmt(M.range_rate_ms, 2)} m/s`], ['Drawn off its wake by', `${fmt(Math.abs(M.shift_m), 0)} m`, 'ice'], ['Measured in the picture', `${fmt(Math.abs(M.found_shift_m), 0)} m`], ['Speed from the picture', `${fmt(M.found_speed_kn, 1)} kn`, 'ice']];
+    if (v === 'fakes') { const flagged = M.blobs.filter((b) => b.flag).length; return [['Noise jammer', `${fmt(M.noise_w / 1000, 0)} kW`], ['Large ship over the noise', `${fmt(-M.noise_js_db, 1)} dB`], ['Repeater, for each false ship', `${fmt(M.repeater_w * 1000, 0)} mW`, 'sodium'], ['Phase for each km out of place', `${fmt(M.phase_per_km_deg, 1)}\u00b0`], ['Marked as copies', `${flagged} of ${M.blobs.length}`, 'sodium']]; }
+    if (v === 'height') { const B = M.baselines_m; return [['Passes apart', B.map((x) => `${fmt(x, 1)} m`).reverse().join(' and ')], ['One turn of colour', `${fmt(M.fringe_m, 0)} m`, 'ice'], ['Phase noise', `${fmt(M.phase_noise_deg, 1)}\u00b0`], ['Height error', M.rms_m === null ? 'no land' : `${fmt(M.rms_m, 1)} m`, 'ice'], ['Highest ground', `${fmt(M.peak_m, 0)} m`]]; }
+    const f = c.frames[this.frameAt(t)];
     return [['Echoes added', `${f.pulses} of ${c.pulses}`], ['Aperture so far', `${fmt(f.aperture_km, 2)} km`], ['Detail along the track', f.pulses > 1 ? `${fmt(f.detail_m, 0)} m` : `${fmt(f.detail_m / 1000, 1)} km`, 'ice'],
       ['Detail in range', `${fmt(c.slant_res_m / Math.sin(c.incidence_deg * RAD), 1)} m`], ['Measured on the reflector', `${fmt(c.measured.along_m, 1)} m by ${fmt(c.measured.range_m, 1)} m`],
       ['Jamming over land echo', `${fmt(d.jammer.js_db, 1)} dB`, 'sodium']];
   }
 
+  extra(el, refresh) {
+    if (!this.d.more) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="pick" role="group" aria-label="Which radar scenario to play">${SAR_ORDER.map((key) => `<button type="button" data-k="${key}" aria-pressed="${key === this.v}">${SAR_NAMES[key]}</button>`).join('')}</div>`;
+    el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.v = b.dataset.k; this.extra(el, refresh); refresh(true); }));
+  }
+
   draw(g, S, t) {
     this.frameCanvas(g, S);
-    const c = this.d.chip, k = this.frameAt(t), f = c.frames[k], m = 30, box = S - 2 * m;
-    g.imageSmoothingEnabled = k > 0; g.drawImage(this.assets.chip.canvas, k * c.size, 0, c.size, c.size, m, m, box, box);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = '#BDEFFF'; g.fillRect(m, m, box, box); g.globalCompositeOperation = 'source-over';
-    g.strokeStyle = 'rgba(234,227,210,.35)'; g.lineWidth = 1.5; g.strokeRect(m, m, box, box);
-    g.fillStyle = '#EAE3D2'; g.font = '500 24px "Barlow Condensed", sans-serif';
-    g.fillText(k ? `${fmt(f.aperture_km, 2)} km of aperture` : 'one echo', m + 12, m + 30);
-    const bar = box * (f.pulses / c.pulses); g.fillStyle = 'rgba(234,227,210,.18)'; g.fillRect(m, S - m + 8, box, 5); g.fillStyle = '#BDEFFF'; g.fillRect(m, S - m + 8, Math.max(3, bar), 5);
+    const v = this.v, m = 30, box = S - 2 * m, A = this.assets.more ?? {}, M = this.M, step = this.step(t);
+    const picture = (sheet, k, size) => {
+      if (!sheet) { g.fillStyle = 'rgba(234,227,210,.6)'; g.font = '500 24px "Barlow Condensed", sans-serif'; g.fillText('loading the picture', m + 12, m + 30); return false; }
+      g.imageSmoothingEnabled = true; g.drawImage(sheet.canvas, k * size, 0, size, size, m, m, box, box);
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = '#BDEFFF'; g.fillRect(m, m, box, box); g.globalCompositeOperation = 'source-over';
+      g.strokeStyle = 'rgba(234,227,210,.35)'; g.lineWidth = 1.5; g.strokeRect(m, m, box, box); return true;
+    };
+    const text = (s, x, y, color = '#EAE3D2', size = 24, align = 'left') => { g.save(); g.shadowColor = '#04101F'; g.shadowBlur = 7; g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(s, x, y); g.fillText(s, x, y); g.restore(); };
+    const ring = ([fx, fy], r, color, width = 3) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.arc(m + fx * box, m + fy * box, r, 0, 7); g.stroke(); };
+    const bar = (f) => { g.fillStyle = 'rgba(234,227,210,.18)'; g.fillRect(m, S - m + 8, box, 5); g.fillStyle = '#BDEFFF'; g.fillRect(m, S - m + 8, Math.max(3, box * f), 5); };
+    if (v === 'spot') {
+      const k = t < this.mk.spot.dwellAt ? 0 : this.spotFrame(t), f = M.frames[k];
+      if (picture(A.spot, k, M.size)) { text(k ? `${fmt(f.aperture_km, 1)} km of aperture: ${fmt(f.detail_m, 1)} m` : `the strip pass: ${fmt(f.detail_m, 0)} m`, m + 12, m + 30); bar(f.pulses / M.pulses); }
+    } else if (v === 'wake') {
+      if (picture(A.wake, 0, M.size) && step >= 1) {
+        const [sx, sy] = M.marks.ship, [ix, iy] = M.marks.image, X = (f) => m + f * box;
+        ring(M.marks.ship, 17, '#EAE3D2', 2.5); ring(M.marks.image, 30, '#BDEFFF');
+        text('the ship is here', X(sx) + 26, X(sy) + 6); text('the radar draws it here', X(ix) + 40, X(iy) + 8, '#BDEFFF');
+        const x = X(Math.min(sx, ix)) - 46; g.strokeStyle = '#BDEFFF'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, X(sy)); g.lineTo(x, X(iy)); g.moveTo(x - 7, X(sy)); g.lineTo(x + 7, X(sy)); g.moveTo(x - 7, X(iy)); g.lineTo(x + 7, X(iy)); g.stroke();
+        text(`${fmt(Math.abs(M.found_shift_m), 0)} m`, x - 10, (X(sy) + X(iy)) / 2 + 8, '#BDEFFF', 26, 'right');
+      }
+    } else if (v === 'fakes') {
+      const k = Math.min(step, 2);
+      if (picture(A.fakes, k, M.size)) {
+        text(['two ships', `under ${fmt(M.noise_w / 1000, 0)} kW of noise`, 'five more ships', 'what the second antenna says'][step], m + 12, m + 30);
+        if (step >= 3) for (const b of M.blobs) { const c = b.flag ? '#FFC53A' : '#BDEFFF'; ring(b.at, 24, c); text(`${fmt(Math.abs(b.phase_deg), 0)}\u00b0`, m + b.at[0] * box + 30, m + b.at[1] * box - 14, c, 22); }
+      }
+    } else if (v === 'height') {
+      const P = M.profile; if (!P) return;
+      const x0 = m + 50, x1 = S - m - 6, y0 = S - m - 26, y1 = m + 40, top = Math.ceil(M.peak_m / 1000) * 1000, n = P.e.length, X = (i) => x0 + (x1 - x0) * i / (n - 1), Y = (h) => y0 - (y0 - y1) * h / top;
+      for (let h = 0; h <= top; h += 1000) { g.strokeStyle = 'rgba(234,227,210,.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, Y(h)); g.lineTo(x1, Y(h)); g.stroke(); text(`${fmt(h, 0)}`, x0 - 8, Y(h) + 7, 'rgba(234,227,210,.75)', 20, 'right'); }
+      text('m', x0 - 8, y1 - 16, 'rgba(234,227,210,.75)', 20, 'right');
+      for (let i = 0; i < n - 1; i++) if (P.true[i] > 0) { g.fillStyle = step < 1 ? 'rgba(234,227,210,.5)' : wheel(P.true[i] / M.fringe_m); g.fillRect(X(i), Y(P.true[i]), X(i + 1) - X(i) + 0.7, y0 - Y(P.true[i])); }
+      g.strokeStyle = 'rgba(234,227,210,.5)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0); g.stroke();
+      if (step >= 2) { g.fillStyle = '#F6F2E6'; g.strokeStyle = '#04101F'; g.lineWidth = 1.5; for (let i = 0; i < n; i += 3) if (P.got[i] !== null) { g.beginPath(); g.arc(X(i), Y(P.got[i]), 3.4, 0, 7); g.fill(); g.stroke(); } }
+      text(`${fmt(P.e[0], 0)} km east`, x0, S - m + 6, 'rgba(234,227,210,.75)', 20); text(`${fmt(P.e[n - 1], 0)} km`, x1, S - m + 6, 'rgba(234,227,210,.75)', 20, 'right');
+    } else {
+      const c = this.d.chip, k = this.frameAt(t), f = c.frames[k];
+      g.imageSmoothingEnabled = k > 0; g.drawImage(this.assets.chip.canvas, k * c.size, 0, c.size, c.size, m, m, box, box);
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = '#BDEFFF'; g.fillRect(m, m, box, box); g.globalCompositeOperation = 'source-over';
+      g.strokeStyle = 'rgba(234,227,210,.35)'; g.lineWidth = 1.5; g.strokeRect(m, m, box, box);
+      g.fillStyle = '#EAE3D2'; g.font = '500 24px "Barlow Condensed", sans-serif';
+      g.fillText(k ? `${fmt(f.aperture_km, 2)} km of aperture` : 'one echo', m + 12, m + 30);
+      bar(f.pulses / c.pulses);
+    }
   }
 }
 
@@ -349,7 +519,7 @@ export class Ops extends Scene {
 
   constructor(world, data, coast, assets) {
     super(world, data);
-    const d = data, w = world; this.v = 'protected'; this.coast = coast; this.assets = assets; this.units = {}; this.segs = {}; this.plans = {};
+    const d = data, w = world; this.v = 'protected'; this.domes = true; this.coast = coast; this.assets = assets; this.units = {}; this.segs = {}; this.plans = {};
     const tone = (u) => (u.role === 'gnss' || u.role === 'jammer' ? 'sodium' : u.side === 'blue' ? 'ice' : 'magenta');
     for (const u of d.units) {
       const o = this.units[u.id] = { u, p: new THREE.Vector3(), tone: tone(u) };
@@ -358,12 +528,13 @@ export class Ops extends Scene {
       if (['S1', 'J', 'A', 'B1', 'B2', 'R1', 'R2', 'C', 'G'].includes(u.id)) o.tag = this.tag(u.name, o.tone, o.p);
       if (u.radar?.role === 'search') o.sweep = this.add(w.sweep(u.e ?? 0, u.n ?? 0, u.radar.reach_km, { beamwidthDeg: 3, glow: 0.16, ring: 50, gain: 0.9 }));
       if (u.radar?.role === 'fire') o.ring = this.add(w.ring(u.e, u.n, u.radar.engage_km, { color: HEX.magenta, width: 1.3, opacity: 0.45, dashed: true, dash: 4, gap: 4 }));
+      if (u.radar) o.dome = this.add(w.dome(u.e ?? 0, u.n ?? 0, { color: HEX.magenta, gain: u.radar.role === 'fire' ? 0.8 : u.flies ? 0.3 : 0.42 }));
     }
     const U = this.units, g = U.G.u;
     this.denied = this.add(w.ring(g.e, g.n, d.rules.gnss_denied_km, { color: HEX.sodium, width: 1.2, opacity: 0.55, dashed: true, dash: 2.5, gap: 2.5 }));
     this.relay = this.add(w.marker('sat', HEX.magenta, 11, 1.3)); this.relay.position.set(105, 175, -235);
     this.relayTag = this.tag('Relay satellite<small>not to scale</small>', 'magenta', this.relay.position);
-    for (const id of ['R1', 'R2']) this.add(w.line([U[id].p, U.C.p], { color: HEX.magenta, width: 1, opacity: 0.2 }));
+    for (const u of d.units) if (u.radar?.role === 'search' && !u.flies && !d.variants[d.order[0]].link[u.id]) this.add(w.line([U[u.id].p, U.C.p], { color: HEX.magenta, width: 1, opacity: 0.2 }));   // land lines
     this.routes = Object.fromEntries(Object.entries(d.routes).map(([key, r]) => [key, this.add(w.line(r.S1.e.map((e, i) => at(e, r.S1.n[i], r.S1.alt[i])).filter((_, i) => i % 6 === 0), { color: HEX.ice, width: 1.1, opacity: 0.3, dashed: true, dash: 3, gap: 3 }))]));
     this.shots = [0, 1, 2, 3, 4, 5].map(() => ({ m: this.add(w.marker('aircraft', HEX.ice, 8, 2.2)), trail: this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 2, gain: 1.8 })) }));
     this.fixes = { B1: this.add(w.marker('fix', HEX.ice, 9)), B2: this.add(w.marker('fix', HEX.ice, 9)) };
@@ -399,12 +570,19 @@ export class Ops extends Scene {
       o.m.material.opacity = o.dead ? 0.22 : 1;
       if (u.role === 'decoy') o.m.visible = !!V.flags.emcon && within(V.radiating[u.id], k);
       if (u.role === 'gnss') { o.m.visible = !!V.flags.gnss; o.tag.show = o.m.visible; }
+      if (o.ring) o.ring.material.opacity = o.dead ? 0.08 : o.on ? 0.5 : 0.18;
       if (o.sweep) {
         const un = o.sweep.material.uniforms; o.sweep.visible = o.on;
-        un.uAz.value = wall * 0.55 + u.id.charCodeAt(0); un.uR.value = Math.max(V.reach[u.id][Math.min(Math.floor(t / d.reach_dt), V.reach[u.id].length - 1)], 0.5);
+        un.uAz.value = wall * 0.55 + u.id.charCodeAt(0); un.uR.value = Math.max(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0.5);
         if (u.flies) o.sweep.position.set(o.p.x, 0.05, o.p.z);
       }
-      if (o.ring) o.ring.material.opacity = o.dead ? 0.08 : o.on ? 0.5 : 0.18;
+      if (o.dome) {                                  // what it covers: its reach all round, less toward the jammer, and no lower than the relief lets it see
+        o.dome.visible = this.domes && o.on && !o.dead; if (!o.dome.visible) continue;
+        if (u.flies) o.dome.position.set(o.p.x, 0, o.p.z);
+        if (u.radar.role === 'fire') { o.dome.shape(u.radar.engage_km, u.floors); continue; }
+        const i = Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1), r = Math.max(V.cover[u.id][i], 1), jp = U.J.p;
+        o.dome.shape(r, u.floors ?? null, V.flags.jam && V.notch[u.id][i] < r - 1 ? { deg: bearing(jp.x - o.p.x, o.p.z - jp.z), r: V.notch[u.id][i], width: 5 } : null);
+      }
     }
     this.denied.visible = !!V.flags.gnss;
     this.world.radar(V.flags.gnss ? this.assets.gnss.tex : null, this.coast.window.e0, this.coast.window.e1, 1e6, HEX.sodium);   // where a receiver 150 m up loses satellite navigation
@@ -418,9 +596,12 @@ export class Ops extends Scene {
       const line = this.seg(`J|${id}`, { color: HEX.sodium, width: 1.6, gain: 1.4, opacity: 0.6, dashed: true, dash: 3, gap: 3 }); used.add(`J|${id}`);
       setSeg(line, U.J.p, U[id].p); line.material.dashOffset = -wall * 9;
     }
-    const link = (V.link.A ?? []).find(([a, b]) => k >= a && k < b)?.[2] ?? 3, thin = { color: HEX.magenta, width: 1.2, opacity: 0.55 };
-    if (link === 2) { setSeg(this.seg('A|C', thin), U.A.p, U.C.p); used.add('A|C'); } else for (const [key, a, b] of [['A|X', U.A.p, this.relay.position], ['X|C', this.relay.position, U.C.p]]) { setSeg(this.seg(key, { ...thin, dashed: true, dash: 5, gap: 4 }), a, b); used.add(key); }
-    this.link = link;
+    const thin = { color: HEX.magenta, width: 1.2, opacity: 0.55 }; this.links = {};
+    for (const [id, runs] of Object.entries(V.link)) {                // a sensor with a radio: straight to the command post when it can, else up to the relay satellite and down
+      const mode = this.links[id] = runs.find(([a, b]) => k >= a && k < b)?.[2] ?? 3;
+      if (mode === 2) { setSeg(this.seg(`${id}|C`, thin), U[id].p, U.C.p); used.add(`${id}|C`); } else for (const [key, a, b] of [[`${id}|X`, U[id].p, this.relay.position], ['X|C', this.relay.position, U.C.p]]) { setSeg(this.seg(key, { ...thin, dashed: true, dash: 5, gap: 4 }), a, b); used.add(key); }
+    }
+    const link = this.link = this.links.A ?? 2;
     for (const [key, line] of Object.entries(this.segs)) line.visible = used.has(key);
     this.shots.forEach((s, i) => {
       const m = V.missiles[i], live = !!m && t >= m.t0 && t <= m.t1 + 10; s.m.visible = s.trail.visible = live; if (!live) return;
@@ -432,7 +613,7 @@ export class Ops extends Scene {
       const fix = (V.fixes[id] ?? []).filter((q) => q[0] <= t).pop(); mk.visible = !!fix && t - fix[0] < 45 && !U[id].dead;
       if (mk.visible) mk.position.copy(at(fix[1], fix[2], U[id].u.alt + 0.02));
     }
-    for (const id of ['R1', 'R2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].on ? `sees ${fmt(V.reach[id][Math.min(Math.floor(t / d.reach_dt), V.reach[id].length - 1)], 0)} km` : 'off the air'}</small>`);
+    for (const id of ['R1', 'R2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].on ? `sees ${fmt(V.cover[id][Math.min(Math.floor(t / d.reach_dt), V.cover[id].length - 1)], 0)} km` : 'off the air'}</small>`);
     for (const id of ['B1', 'B2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].dead ? 'destroyed' : !U[id].on ? 'dark' : held[id] ? `locked on ${held[id]}` : 'searching'}</small>`);
     U.J.tag.set(`Stand-off jammer<small>${V.flags.jam ? 'noise on the search radars' : 'silent'}</small>`);
     U.A.tag.set(`Early-warning aircraft<small>${link === 2 ? 'linked by radio' : 'linked by satellite'}</small>`);
@@ -452,10 +633,10 @@ export class Ops extends Scene {
 
   plan() {
     const d = this.d, V = this.V, S = V.summary, all = d.variants, ev = (kind) => V.events.find((e) => e.kind === kind), mins = (x) => fmt(x / 60, 0), sec = (key) => fmt(all[key].summary.exposure_s, 0);
-    const seen = all.jammed.reach.R1.filter((x) => x > 0).sort((a, b) => a - b), reach = seen[Math.floor(seen.length / 2)];
-    const intro = { alone: ['A strike package flies in at height, with nothing to help it.', 'Four strikers and two escorts cross an invented coast toward a point behind the range. Two search radars, an early-warning aircraft and two batteries share one picture of them.'],
-      masked: ['The same package comes in low, through the pass.', 'Line abreast over the sea, in trail through the mountains. The relief now stands between the aircraft and most of the radars.'],
-      jammed: ['A stand-off jammer fills the search radars with noise.', `It orbits over the sea and reaches them through their sidelobes. A radar that saw a small aircraft at ${fmt(d.units.find((u) => u.id === 'R1').radar.detect_km, 0)} km now sees it at about ${fmt(reach, 0)} km.`],
+    const seen = all.jammed.cover.R1.filter((x) => x > 0).sort((a, b) => a - b), reach = seen[Math.floor(seen.length / 2)];
+    const intro = { alone: ['A strike package flies in at height, with nothing to help it.', 'Four strikers and two escorts cross an invented coast toward a command post behind the range. Two search radars, an early-warning aircraft and the two batteries that guard it share one picture. Each dome is what a radar covers.'],
+      masked: ['The same package comes in low, through the pass.', 'Line abreast over the sea, in trail through the mountains. The relief now stands between the aircraft and most of the radars: a dome\u2019s lower edge lifts wherever hills block the view.'],
+      jammed: ['A stand-off jammer fills the search radars with noise.', `It orbits over the sea and reaches them through their sidelobes. A radar that saw a small aircraft at ${fmt(d.units.find((u) => u.id === 'R1').radar.detect_km, 0)} km now sees it at about ${fmt(reach, 0)} km: the domes shrink, with a bite toward the jammer where no sidelobe protects them.`],
       sead: ['The escorts carry anti-radiation missiles.', 'They listen for the batteries\u2019 radars, cross two bearings to place them, and fire at whichever locks on. The missile homes on the radar\u2019s own signal.'],
       protected: ['The defender protects itself.', `Sidelobe cancellers win back ${d.rules.canceller_db} dB against the jammer. A battery that sees a missile coming goes dark and lights a decoy. A ${fmt(d.rules.gnss_erp_w, 0)} W jammer denies satellite navigation within ${fmt(d.rules.gnss_denied_km, 0)} km, where the relief does not shadow it.`] }[this.v];
     const caps = [{ cap: intro }], w = ev('warning'), l = ev('lock'), m = V.missiles;
@@ -477,7 +658,7 @@ export class Ops extends Scene {
     const parts = [decoy && count(decoy, 'takes a decoy', 'take decoys'), dark && count(dark, 'misses a radar that has gone dark', 'miss a radar that has gone dark'),
       hit.length && `${count(hit.length, 'lands', 'land')} ${fmt(hit[0].miss_m, 0)} m from its radar and destroys it`].filter(Boolean);
     const told = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}.` : `${parts[0]}.`;
-    return { net: ['A defender\u2019s network waits behind the range.', 'Two search radars, an early-warning aircraft and two batteries share one picture. A stand-off jammer takes most of their warning away.'],
+    return { net: ['A defender\u2019s network waits behind the range.', 'Each dome is what a radar covers. A stand-off jammer shrinks the search radars\u2019 domes and takes most of their warning away.'],
       shots: [`${count(P.length, 'missile', 'missiles').replace(/^./, (c) => c.toUpperCase())}, one battery.`, told.replace(/^./, (c) => c.toUpperCase())] };
   }
 
@@ -497,8 +678,8 @@ export class Ops extends Scene {
         ['Satellite navigation', within(V.denied[u.id], k) ? 'jammed' : 'working', within(V.denied[u.id], k) ? 'sodium' : '']);
       if (u.arms) rows.push(['Missiles left', `${u.arms - V.missiles.filter((m) => m.shooter === u.id && m.t0 <= t).length} of ${u.arms}`]);
     } else if (u.radar?.role === 'search') {
-      const tracks = Object.keys(V.track).filter((key) => key.startsWith(`${u.id}|`) && within(V.track[key], k)).length, link = u.id === 'A' ? (this.link === 2 ? 'radio' : 'relay satellite') : 'land line';
-      rows.push(['Radiating', yes(o.on)], ['Sees a small aircraft at', `${fmt(V.reach[u.id][Math.min(Math.floor(t / d.reach_dt), V.reach[u.id].length - 1)], 0)} km`, V.flags.jam ? 'sodium' : ''], ['Tracks it holds', String(tracks)], ['Reaches the command post by', link]);
+      const tracks = Object.keys(V.track).filter((key) => key.startsWith(`${u.id}|`) && within(V.track[key], k)).length, link = this.links[u.id] ? (this.links[u.id] === 2 ? 'radio' : 'relay satellite') : 'land line';
+      rows.push(['Radiating', yes(o.on)], ['Sees a small aircraft at', `${fmt(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0)} km`, V.flags.jam ? 'sodium' : ''], ['Tracks it holds', String(tracks)], ['Reaches the command post by', link]);
     } else if (u.radar?.role === 'fire') {
       const on = Object.keys(V.lock).filter((key) => key.startsWith(`${u.id}|`) && within(V.lock[key], k)).map((key) => name(key.split('|')[1]));
       rows.push(['Radar', o.dead ? 'destroyed' : o.on ? 'radiating' : 'dark', o.on ? 'magenta' : ''], ['Locked on', on.join(', ') || 'nothing'], ['Missiles on their way to it', String(V.missiles.filter((m) => m.target === u.id && m.t0 <= t && t < m.t1).length), 'ice']);
@@ -518,7 +699,9 @@ export class Ops extends Scene {
   extra(el, refresh) {
     const d = this.d, max = Math.max(...d.order.map((key) => d.variants[key].summary.exposure_s));
     el.innerHTML = `<div class="pick" role="group" aria-label="Which run to play">${d.order.map((key) => `<button type="button" data-k="${key}" aria-pressed="${key === this.v}">${SHORT[key]}</button>`).join('')}</div>
+      <label class="check"><input type="checkbox"${this.domes ? ' checked' : ''}> Show what each radar covers</label>
       <h3>Exposure, aircraft-seconds</h3><div class="bars">${d.order.map((key) => `<span>${SHORT[key]}</span><span class="b${key === this.v ? ' best' : ''}" style="width:${Math.max(1, d.variants[key].summary.exposure_s / max * 100).toFixed(1)}%"></span><span class="v">${fmt(d.variants[key].summary.exposure_s, 0)}</span>`).join('')}</div>`;
+    el.querySelector('input').addEventListener('change', (ev) => { this.domes = ev.target.checked; });
     el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.v = b.dataset.k; this.extra(el, refresh); refresh(); }));
   }
 
@@ -558,7 +741,7 @@ export class Run extends Scene {
     this.planeTag = this.tag('Aircraft', 'ice');
     this.radars = d.radars.map((r) => {
       const mesh = this.add(w.marker('site', HEX.magenta, 9, 1.5)); mesh.position.copy(at(r.e, r.n, 0.03));
-      return { r, mesh, sweep: this.add(w.sweep(r.e, r.n, r.reach_km, { beamwidthDeg: r.beamwidth_deg, glow: 0.34, ring: 10, gain: 2.0 })),
+      return { r, mesh, sweep: this.add(w.sweep(r.e, r.n, r.reach_km, { beamwidthDeg: r.beamwidth_deg, glow: 0.34, ring: 10, gain: 2.0 })), dome: this.add(w.dome(r.e, r.n, { gain: 0.3 })),
         lock: this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.magenta, width: 2.4, gain: 2.2 })),
         jam: this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.sodium, width: 2.2, gain: 1.9, dashed: true, dash: 2.2, gap: 2.2 })),
         tag: this.tag(`Radar ${r.name}`, 'magenta', at(r.e, r.n, 0.5)) };
@@ -599,6 +782,7 @@ export class Run extends Scene {
       u.uStare.value = r.mode; u.uAz.value = (r.mode ? r.brg : 360 * (t / o.r.scan_s + o.r.phase)) * RAD;
       u.uStrobe.value = r.strobe; u.uStrobeAz.value = r.brg * RAD; u.uBurn.value = r.range < 85 ? r.burn : 0; u.uTime.value = wall;
       o.lock.visible = r.mode === 1; if (r.mode) setSeg(o.lock, site, p);
+      o.dome.shape(o.r.reach_km, null, r.burn && r.range < 110 ? { deg: r.brg, r: r.burn, width: 6 } : null);   // jammed, it sees the aircraft only inside the burn-through range: a bite out of what it covers
       o.jam.visible = r.level > 0 && r.range < 110;
       if (o.jam.visible) { setSeg(o.jam, p, site); o.jam.material.dashOffset = -wall * 14; o.jam.material.opacity = 0.55 + 0.4 * Math.sin(wall * 31 + i); }
       o.tag.set(`Radar ${o.r.name}<small>${r.mode ? 'tracking' : r.strobe ? 'strobe only' : 'searching'}</small>`);

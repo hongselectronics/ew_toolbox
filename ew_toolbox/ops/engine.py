@@ -190,8 +190,11 @@ class Engine:
     def _range_km(p, q):
         return np.sqrt((p[..., 0] - q[..., 0]) ** 2 + (p[..., 1] - q[..., 1]) ** 2 + ((p[..., 2] - q[..., 2]) / 1e3) ** 2)
 
-    def _jam_over_noise(self, radar_unit, target, k, jammers, rng_km, missile=False, extra_db: float = 0.0) -> float:
-        """Total jamming over receiver noise at a radar looking at a target, as a ratio."""
+    def _jam_over_noise(self, radar_unit, target, k, jammers, rng_km, missile=False, extra_db: float = 0.0, in_beam=None) -> float:
+        """Total jamming over receiver noise at a radar looking at a target, as a ratio.
+
+        ``in_beam`` True takes every stand-off jammer as in the beam, False as outside it; left alone, the geometry decides.
+        """
         r, total = radar_unit.radar, 0.0
         rp, tp = radar_unit.path[k], target if missile else target.path[k]
         to_target = np.degrees(np.arctan2(tp[0] - rp[0], tp[1] - rp[1]))
@@ -205,7 +208,7 @@ class Engine:
             js = jammer_to_signal_ratio_db(jm.erp_dbw, r.erp_dbw, 1.0, r.freq_hz, rng_km * 1e3, float(self._range_km(rp, jp)) * 1e3)
             js += min(0.0, 10 * np.log10(r.bandwidth_hz / jm.bandwidth_hz))
             off = abs((np.degrees(np.arctan2(jp[0] - rp[0], jp[1] - rp[1])) - to_target + 180) % 360 - 180)
-            if jm.standoff and off > 1.5 * r.beamwidth_deg:
+            if jm.standoff and (off > 1.5 * r.beamwidth_deg if in_beam is None else not in_beam):
                 js -= r.sidelobe_db + extra_db
             total += 10 ** ((js + r.snr_db(rng_km, 1.0)) / 10.0)            # J/S for 1 m^2 times S/N for 1 m^2: the jamming over noise
         return total
@@ -234,7 +237,7 @@ class Engine:
         S = {"radiating": {u.id: np.zeros(K, bool) for u in self.red_radars + list(decoys.values())},
              "track": {key: np.zeros(K, bool) for key in tracked}, "picture": {a.id: np.zeros(K, bool) for a in self.blue_air},
              "lock": {key: np.zeros(K, bool) for key in locked}, "link": {u.id: np.zeros(K, int) for u in search},
-             "reach": {u.id: np.zeros(K) for u in search}, "denied": {a.id: np.zeros(K, bool) for a in self.blue_air},
+             "reach": {u.id: np.zeros(K) for u in search}, "notch": {u.id: np.zeros(K) for u in search}, "cover": {u.id: np.zeros(K) for u in search}, "denied": {a.id: np.zeros(K, bool) for a in self.blue_air},
              "hear": {(e.id, r.id): np.zeros(K, bool) for e in escorts for r in self.red_radars}}
         first_seen, lead = None, self.blue_air[0]
         hold = int(round(R.link_hold_s / dt))                                 # a radio link is used once it has held this long, so it does not flicker
@@ -281,6 +284,9 @@ class Engine:
                     rk = float(self._range_km(s.path[k], lead.path[k]))
                     jn = self._jam_over_noise(s, lead, k, [j for j in jammers if j.jammer.standoff and alive(j)], rk, extra_db=extra)
                     S["reach"][s.id][k] = min(r.detect_km * (1.0 + jn) ** -0.25, r.reach_km)
+                    for key, beam in (("cover", False), ("notch", True)):       # its reach all round, and toward the jammer itself, where no sidelobe protects it
+                        jb = self._jam_over_noise(s, lead, k, [j for j in jammers if j.jammer.standoff and alive(j)], rk, extra_db=extra, in_beam=beam)
+                        S[key][s.id][k] = min(r.detect_km * (1.0 + jb) ** -0.25, r.reach_km)
                 if not on[s.id] or k % max(1, int(round(r.scan_s / dt))) != (sum(map(ord, s.id)) % max(1, int(round(r.scan_s / dt)))):
                     for a in self.blue_air:
                         S["track"][(s.id, a.id)][k] = tracked[(s.id, a.id)] and on[s.id]
@@ -443,4 +449,4 @@ class Engine:
                             "off_air_s": {u.id: round(float(np.sum(~S["radiating"][u.id]) * dt), 1) for u in fire}},
                 "events": events, "missiles": missiles, "dead_at": {u: td for u, td in dead_at.items() if np.isfinite(td)},
                 "radiating": runs(S["radiating"]), "track": runs(S["track"]), "picture": runs(S["picture"]), "lock": runs(S["lock"]), "link": link_runs,
-                "denied": runs(S["denied"]), "hear": runs(S["hear"]), "exposure_t": np.round(exposure_t[::4]).astype(int).tolist(), "reach": {sid: np.round(v[::4], 1).tolist() for sid, v in S["reach"].items()}, "fixes": fixes}
+                "denied": runs(S["denied"]), "hear": runs(S["hear"]), "exposure_t": np.round(exposure_t[::4]).astype(int).tolist(), "notch": {sid: np.round(v[::4], 1).tolist() for sid, v in S["notch"].items()}, "cover": {sid: np.round(v[::4], 1).tolist() for sid, v in S["cover"].items()}, "reach": {sid: np.round(v[::4], 1).tolist() for sid, v in S["reach"].items()}, "fixes": fixes}

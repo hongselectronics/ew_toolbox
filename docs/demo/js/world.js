@@ -22,12 +22,12 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const LIFT = { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -8 };
 
 const TERRAIN_VERT = /* glsl */`
-uniform sampler2D uH; uniform vec4 uWin; uniform float uVex;
+uniform sampler2D uH; uniform vec4 uWin; uniform float uVex, uRise;
 varying vec2 vUv;
 void main() {
   vec3 p = position;
   vUv = vec2((p.x - uWin.x) * uWin.z, (uWin.y + p.z) * uWin.w);
-  p.y = max(texture2D(uH, vUv).r, 0.0) * uVex;
+  p.y = max(texture2D(uH, vUv).r, 0.0) * uVex * uRise;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
@@ -35,6 +35,7 @@ const TERRAIN_FRAG = /* glsl */`
 uniform sampler2D uH; uniform vec2 uTexel; uniform vec2 uSize; uniform float uStep;
 uniform vec3 uBone, uLow, uShadow, uShelf, uDeep, uAbyss, uCoast;
 uniform sampler2D uSar; uniform vec2 uSarBox; uniform float uSarFront, uSarMix, uSarSolid; uniform vec3 uSarTint;   // a picture laid over the sheet, south of a moving front
+uniform sampler2D uFringe; uniform float uFringeFront, uFringeMix;                                                  // a phase, drawn as a turn of colour where it is not zero
 varying vec2 vUv;
 float land(vec2 uv) { return max(texture2D(uH, uv).r, 0.0); }
 float isobath(float d, float level, float w) { return 1.0 - smoothstep(0.0, 1.3 * w, abs(d - level)); }
@@ -66,6 +67,13 @@ void main() {
   col = mix(col, mix(vec3(0.006, 0.016, 0.040), vec3(0.80, 0.95, 1.0) * 1.08, echo * echo), 0.96 * shown * uSarSolid);   // a radar image replaces the chart
   col = mix(col, uSarTint, 0.46 * echo * shown * (1.0 - uSarSolid));                                                     // a footprint only tints it
   col += vec3(0.74, 0.93, 1.0) * 1.5 * swath * uSarSolid * (1.0 - smoothstep(0.0, 0.0035, abs(vUv.y - uSarFront)));
+  float phase = texture2D(uFringe, vUv).r, inBox = step(uSarBox.x, vUv.x) * step(vUv.x, uSarBox.y) * uFringeMix;
+  float turn = clamp((phase * 255.0 - 1.0) / 254.0, 0.0, 1.0) * 3.0;
+  vec3 ice = vec3(0.50, 0.86, 1.0), rose = vec3(1.0, 0.05, 0.35), amber = vec3(1.0, 0.56, 0.04);
+  vec3 wheel = mix(mix(ice, rose, clamp(turn, 0.0, 1.0)), mix(amber, ice, clamp(turn - 2.0, 0.0, 1.0)), step(2.0, turn));
+  wheel = mix(wheel, mix(rose, amber, clamp(turn - 1.0, 0.0, 1.0)), step(1.0, turn) * (1.0 - step(2.0, turn)));
+  col = mix(col, wheel * (0.30 + 0.80 * lit + 0.16 * sky), 0.93 * inBox * step(uFringeFront, vUv.y) * step(0.002, phase));
+  col += vec3(1.0, 0.45, 0.75) * 1.3 * inBox * (1.0 - smoothstep(0.0, 0.0035, abs(vUv.y - uFringeFront)));
   float line = 1.0 - smoothstep(0.55, 0.95, edge);
   line = max(line, (1.0 - smoothstep(0.0, 0.25, abs(edge - 6.0))) * 0.55);
   col = mix(col, uBone * 0.72, line);
@@ -145,6 +153,23 @@ varying vec2 vP; varying vec3 vPos;
 void main() { vP = vec2(position.x, -position.z); vPos = (modelMatrix * vec4(position, 1.0)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
+// A coverage dome: a thin shell, brighter where it is seen edge-on and along its lower edge.
+const DOME_VERT = /* glsl */`
+attribute float lat; varying float vLat; varying vec3 vN, vV;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vN = normalize(position + vec3(0.0, 1e-4, 0.0)); vV = normalize(cameraPosition - wp.xyz); vLat = lat;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const DOME_FRAG = /* glsl */`
+uniform vec3 uColor; uniform float uGain; varying float vLat; varying vec3 vN, vV;
+void main() {
+  float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+  float edge = 1.0 - smoothstep(0.0, 0.022, vLat);
+  float band = (1.0 - smoothstep(0.0, 0.012, abs(fract(vLat * 4.0 + 0.5) - 0.5))) * 0.03;
+  gl_FragColor = vec4(uColor * uGain * (0.018 + 0.20 * f * f * f + 0.85 * edge + band), 1.0);
+}`;
+
 export class World {
   constructor(canvas, labelsEl) {
     this.canvas = canvas; this.labelsEl = labelsEl; this.tags = []; this.sized = []; this.tween = null; this.clock = 0;
@@ -208,8 +233,9 @@ export class World {
         uTexel: { value: new THREE.Vector2(1 / win.w, 1 / win.h) }, uSize: { value: new THREE.Vector2(we, hn) }, uStep: { value: win.step },
         uBone: lin('#E6DFCD', 0.86), uLow: lin('#A9AD9F', 0.8), uShadow: lin('#1B3A6B'), uShelf: lin('#1A4C78'), uDeep: lin('#0C2548'),
         uAbyss: lin('#061229'), uCoast: lin('#F3EEDF'), uSar: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) },
-        uSarBox: { value: new THREE.Vector2(0, 0) }, uSarFront: { value: 2 }, uSarMix: { value: 0 }, uSarSolid: { value: 1 }, uSarTint: lin(HEX.sodium, 0.9) } }));
-    sheet.material.uniforms.uSar.value.needsUpdate = true;
+        uSarBox: { value: new THREE.Vector2(0, 0) }, uSarFront: { value: 2 }, uSarMix: { value: 0 }, uSarSolid: { value: 1 }, uSarTint: lin(HEX.sodium, 0.9),
+        uRise: { value: 1 }, uFringe: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uFringeFront: { value: 2 }, uFringeMix: { value: 0 } } }));
+    sheet.material.uniforms.uSar.value.needsUpdate = true; sheet.material.uniforms.uFringe.value.needsUpdate = true;
     sheet.frustumCulled = false; group.add(sheet);
     if (!this.table) {
       this.table = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, -2.5, 0), new THREE.ShaderMaterial({ vertexShader: DISC_VERT, fragmentShader: TABLE_FRAG }));
@@ -236,14 +262,14 @@ export class World {
   }
 
   // An 8-bit grey picture as a texture on the sheet's own grid (row 0 at the north edge), and as a bitmap for the panel.
-  async gray(url) {
+  async gray(url, nearest = false) {
     const bitmap = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const cv = document.createElement('canvas'); cv.width = bitmap.width; cv.height = bitmap.height;
     const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bitmap, 0, 0);
     const px = g.getImageData(0, 0, cv.width, cv.height).data, red = new Uint8Array(cv.width * cv.height);
     for (let i = 0; i < red.length; i++) red[i] = px[4 * i];
     const tex = new THREE.DataTexture(red, cv.width, cv.height, THREE.RedFormat, THREE.UnsignedByteType);
-    tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    tex.minFilter = tex.magFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter; tex.needsUpdate = true;   // a phase must not be blended across its wrap
     return { tex, canvas: cv };
   }
 
@@ -255,6 +281,15 @@ export class World {
     u.uSarSolid.value = tint ? 0 : 1; if (tint) u.uSarTint.value.copy(hdr(tint, 0.9));
     u.uSar.value = tex; u.uSarBox.value.set((e0 - w.e0) / (w.e1 - w.e0), (e1 - w.e0) / (w.e1 - w.e0)); u.uSarFront.value = (w.n1 - front) / (w.n1 - w.n0);
   }
+
+  // Fringes over the picture's swath, south of 'front': a phase picture (0 where there is none). Call with no picture to remove them.
+  fringes(tex, front = 0) {
+    const u = this.sheet.material.uniforms, w = this.geo.window;
+    u.uFringeMix.value = tex ? 1 : 0; if (!tex) return;
+    u.uFringe.value = tex; u.uFringeFront.value = (w.n1 - front) / (w.n1 - w.n0);
+  }
+
+  rise(x) { this.sheet.material.uniforms.uRise.value = x; }   // 0 lays the relief flat, 1 stands it up
 
   heightAt(e, n) {                                   // land height in km at a point, 0 at sea
     const w = this.geo.window, x = clamp((e - w.e0) / w.step - 0.5, 0, w.w - 1.001), y = clamp((w.n1 - n) / w.step - 0.5, 0, w.h - 1.001);
@@ -309,6 +344,42 @@ export class World {
       uniforms: { ...uniforms, uH: { value: null }, uWin: { value: new THREE.Vector4() }, uVex: { value: VEX }, uLift: { value: h * VEX + 0.03 } } }));
     mesh.position.copy(at(e, n, 0)); mesh.renderOrder = 2; mesh.frustumCulled = false;
     (this.draped ??= []).push(mesh.material); if (this.sheet) this.drape(mesh.material);
+    return mesh;
+  }
+
+  // A coverage dome at (e, n). shape(r, floors, notch) sets it: r is the reach in km; floors, if given, is the lowest height the radar sees
+  // on circles of range along compass bearings ({ rings_km, km }), and lifts the dome's lower edge; notch ({ deg, r, width }) pulls the reach in
+  // around one bearing. The dome is as tall as it is wide on the chart, which stretches heights by VEX: its top is at r / VEX km.
+  dome(e, n, { color = HEX.magenta, gain = 1, bearings = 144, bands = 14 } = {}) {
+    const row = bands + 1, pos = new Float32Array((bearings + 1) * row * 3), lat = new Float32Array((bearings + 1) * row), idx = [];
+    for (let i = 0; i <= bearings; i++) for (let j = 0; j <= bands; j++) lat[i * row + j] = j / bands;
+    for (let i = 0; i < bearings; i++) for (let j = 0; j < bands; j++) { const a = i * row + j, b = a + row; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('lat', new THREE.BufferAttribute(lat, 1)); geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, uniforms: { uColor: { value: hdr(color) }, uGain: { value: gain } } }));
+    mesh.position.copy(at(e, n, 0)); mesh.frustumCulled = false; mesh.renderOrder = 2;
+    let last = '';
+    mesh.shape = (r, floors = null, notch = null) => {
+      const key = `${r.toFixed(1)}|${notch ? `${notch.deg.toFixed(1)}|${notch.r.toFixed(1)}` : ''}`; if (key === last) return; last = key;
+      const F = floors?.km, rings = floors?.rings_km;
+      for (let i = 0; i <= bearings; i++) {
+        const deg = (i % bearings) * 360 / bearings, az = deg * Math.PI / 180;
+        let R = r, floor = 0;
+        if (notch) { const off = ((deg - notch.deg + 540) % 360) - 180; R = r - (r - Math.min(r, notch.r)) * Math.exp(-((off / notch.width) ** 2)); }
+        if (F) {
+          const fb = deg / 360 * F.length, b0 = Math.floor(fb) % F.length, b1 = (b0 + 1) % F.length, tb = fb - Math.floor(fb);
+          let q = rings.findIndex((x) => x >= R); if (q < 0) q = rings.length - 1;
+          const r0 = q ? rings[q - 1] : 0, tr = clamp((R - r0) / (rings[q] - r0), 0, 1), val = (b) => lerp(q ? F[b][q - 1] : 0, F[b][q], tr);
+          floor = lerp(val(b0), val(b1), tb);
+        }
+        const phi0 = Math.asin(Math.min(0.92, floor * VEX / Math.max(R, 1e-3)));
+        for (let j = 0; j <= bands; j++) {
+          const phi = phi0 + (Math.PI / 2 - phi0) * (j / bands), c = Math.cos(phi) * R, k = (i * row + j) * 3;
+          pos[k] = c * Math.sin(az); pos[k + 1] = Math.sin(phi) * R; pos[k + 2] = -c * Math.cos(az);
+        }
+      }
+      geo.attributes.position.needsUpdate = true;
+    };
     return mesh;
   }
 

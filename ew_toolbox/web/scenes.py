@@ -3,7 +3,8 @@
 ``hunt``   two aircraft locate a ship's emitter from time and Doppler differences, look by look
 ``scan``   three shore receivers locate ships from the timing of their rotating radar beams
 ``run``    an aircraft with a noise jammer flies past four search-and-track radars
-``sar``    a radar satellite images the sheet's relief, a jammer stripes the image, and one ship is brought into focus
+``sar``    a radar satellite images the sheet's relief, a jammer stripes the image, and one ship is brought into focus;
+           four more scenarios come from :mod:`.radar`
 
 Each function runs the same code as the toolbox's own demos from a fixed seed and returns a
 dictionary: positions in local east/north kilometres on the chart, the fixes and their ellipses,
@@ -261,7 +262,7 @@ def run(chart: Chart = STRAIT, episodes: int = 300, seed: int = 1, flights: int 
 def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float = -420.0, altitude_km: float = 600.0,
         speed_kms: float = 7.5, swath_km=(220.0, 620.0), wavelength_m: float = 0.0555, bandwidth_hz: float = 50e6,
         antenna_m: float = 10.0, ships_km=((60.0, 30.0), (80.0, 70.0), (50.0, 55.0), (5.0, 20.0)),
-        jammer_km=(20.0, 56.0), jammer_erp_w: float = 1e3) -> dict:
+        jammer_km=(20.0, 56.0), jammer_erp_w: float = 1e3, more: bool = True, detail: float = 1.0) -> dict:
     """A radar satellite passes west of the sheet, looking east, and images it.
 
     ``heights_m`` is the sheet's relief (:meth:`Chart.heights`, row 0 at the north edge); without
@@ -270,6 +271,10 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
     :func:`ew_toolbox.sar.jamming_to_signal_db` gives. The close-up of the first ship is formed from
     simulated echoes by backprojection, and kept at six aperture lengths. The two images are
     returned under ``images`` as 8-bit arrays; everything else is plain numbers.
+
+    With ``more``, four further scenarios from :mod:`ew_toolbox.web.radar` come under that key, with
+    their pictures: a spotlight dwell, a moving ship, a repeater's false ships and height from fringes.
+    ``detail`` below 1 coarsens their pixels.
     """
     from .. import sar as model
 
@@ -345,7 +350,7 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
               for k in counts]
     margin = 20.0
     pass_s = (chart.n1 - chart.n0 + 2 * margin) / speed_kms
-    return {"id": "sar", "duration": round(pass_s + 72.0, 1), "pass_s": round(pass_s, 2),
+    out = {"id": "sar", "duration": round(pass_s + 72.0, 1), "pass_s": round(pass_s, 2),
             "track": {"e": track_e_km, "n_start": chart.n0 - margin, "alt_km": altitude_km, "speed_kms": speed_kms},
             "swath": {"e0": chart.e0 + c0 * step, "e1": chart.e0 + c1 * step, "near_km": swath_km[0], "far_km": swath_km[1]},
             "radar": {"wavelength_cm": round(wavelength_m * 100, 2), "bandwidth_mhz": bandwidth_hz / 1e6, "antenna_m": antenna_m,
@@ -362,12 +367,22 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
                      "measured": measured, "limit_m": model.stripmap_limit(antenna_m), "px_m": px, "size": len(g), "across_m": 2 * half,
                      "frames": frames, "file": "sar_chip.png"},
             "file": "sar.png", "images": {"sar.png": wide_img, "sar_chip.png": sprite}}
+    if more:
+        from . import radar
+
+        extra = radar.more(chart, heights_m, detail)
+        clean_img = np.zeros((h, w), np.uint8)                                            # the same pass with the jammer off, for the scenarios it has no part in
+        clean_img[:, c0:c1] = np.round(255 * to_byte(clean) ** 1.15)
+        out["images"].update(extra.pop("images"), **{"sar_clean.png": clean_img})
+        out["more"], out["clean_file"] = extra, "sar_clean.png"
+    return out
 
 
-def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None) -> dict:
-    """Run the scenes and write ``hunt.json``, ``scan.json``, ``run.json``, ``sar.json`` (with its two images) and ``ops.json`` (with its invented sheet) into ``out_dir``.
+def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 1.0) -> dict:
+    """Run the scenes and write ``hunt.json``, ``scan.json``, ``run.json``, ``sar.json`` (with its pictures) and ``ops.json`` (with its invented sheet) into ``out_dir``.
 
     The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
+    ``detail`` below 1 coarsens the radar close-ups, which take most of the time.
     """
     from .chart import unpack_heights
 
@@ -377,7 +392,7 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None) -> dict:
     heights = unpack_heights(baked) if os.path.exists(baked) else None
     if heights is not None and heights.shape != chart.size[::-1]:
         heights = None
-    for build in (hunt, scan, run, lambda c: sar(c, heights)):
+    for build in (hunt, scan, run, lambda c: sar(c, heights, detail=detail)):
         data = build(chart)
         for name, pixels in data.pop("images", {}).items():
             from PIL import Image

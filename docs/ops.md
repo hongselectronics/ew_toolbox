@@ -37,9 +37,10 @@ sees another over the relief and the curve of the Earth.
 
 ## The mission, five ways
 
-A package of four strikers, two escorts and a stand-off jammer crosses the coast to a point behind the
-range and comes back. Two search radars on coastal hills, an early-warning aircraft behind the range,
-a command post and two batteries on the plain wait for it. Each run adds one thing.
+A package of four strikers, two escorts and a stand-off jammer crosses the coast to a command post behind
+the range and comes back. Two search radars on coastal hills, an early-warning aircraft behind the range,
+and two batteries on the plain, standing between the coast and the command post, wait for it. Each run
+adds one thing.
 
 | Run | What is added | Warning | Exposure |
 | --- | --- | --- | --- |
@@ -64,8 +65,14 @@ What the runs show:
   is not guarding anything.
 - **Navigation jamming** is line of sight. The 10 W jammer's 40 km circle is 38 % shadow for a receiver
   150 m up: the relief hides it. The missile's navigation drifts only while it is inside the lit part.
-- **The link**: the early-warning aircraft reaches the command post by radio only when the pass lines
-  up, for 1,156 s of the 2,640. The relay satellite carries the rest.
+- **The links**: the West search radar has a land line. The early-warning aircraft, overhead, reaches the
+  command post by radio. The East search radar has the range in the way, so its tracks go up to the relay
+  satellite and down again.
+- **What a radar covers**: `Sheet.floors` gives the lowest height a site can see along each bearing, from
+  the line that grazes the highest ground so far over a 4/3 Earth. A battery on the plain sees down to a
+  few hundred metres over open ground and not below 3.8 km at 70 km behind the range, which is the room
+  the low run uses. Each run also keeps a search radar's reach all round (`cover`) and toward the jammer
+  itself, where no sidelobe protects it (`notch`). The demo draws all three as a dome.
 
 The numbers come from one seed. Another seed moves them; the tests check the order of the results,
 not their values.

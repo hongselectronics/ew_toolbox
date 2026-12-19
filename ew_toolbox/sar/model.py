@@ -69,21 +69,36 @@ class History:
     dr: float                     # range bin spacing, metres
     wavelength_m: float
     resolution_m: float           # slant-range resolution c / 2B
+    receivers: np.ndarray | None = None   # receive phase centre at each pulse, where it is not the transmitter's
 
 
 def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz: float, margin_m: float = 60.0,
-           oversample: float = 1.5, noise: float = 0.0, jam=0.0, seed: int = 0) -> History:
+           oversample: float = 1.5, noise: float = 0.0, jam=0.0, seed: int = 0, velocities=None, times=None,
+           range_offset_m=0.0, doppler_hz=0.0, receivers=None) -> History:
     """Range-compressed echoes of point scatterers, seen from each radar position.
 
     ``scatterers`` is (n, 3) and ``positions`` (n_pulses, 3), in metres. ``amplitudes`` may be
     complex. ``noise`` is the standard deviation of receiver noise per sample; ``jam`` is the same
     for a noise jammer, a number or one value per pulse (zero while the jammer is out of the beam).
+
+    Three things make a scatterer other than a fixed point. ``velocities`` (n, 3), in m/s, with the
+    time of each pulse in ``times``, move it. ``range_offset_m`` and ``doppler_hz``, one value each
+    or one per scatterer, turn it into a repeater's copy: the pulse comes back from the repeater's
+    place, later by the offset and turning in phase at the Doppler rate. ``receivers`` gives a
+    receive antenna somewhere other than the transmitter, one position per pulse.
     """
     sc, pos = np.atleast_2d(np.asarray(scatterers, float)), np.atleast_2d(np.asarray(positions, float))
     amp = np.broadcast_to(np.asarray(amplitudes, complex), (len(sc),))
     res, half = range_resolution(bandwidth_hz), 8
     dr = res / oversample
-    dist = np.linalg.norm(pos[:, None, :] - sc[None, :, :], axis=2)                      # (pulses, scatterers)
+    when = np.zeros(len(pos)) if times is None else np.asarray(times, float)
+    where = sc[None, :, :] if velocities is None else sc[None, :, :] + when[:, None, None] * np.broadcast_to(np.asarray(velocities, float), sc.shape)[None, :, :]
+    dist = np.linalg.norm(pos[:, None, :] - where, axis=2)                               # (pulses, scatterers)
+    rx = None if receivers is None else np.atleast_2d(np.asarray(receivers, float))
+    if rx is not None:
+        dist = 0.5 * (dist + np.linalg.norm(rx[:, None, :] - where, axis=2))             # out from one antenna, back to the other
+    dist = dist + np.broadcast_to(np.asarray(range_offset_m, float), (len(sc),))[None, :]
+    turn = np.exp(2j * np.pi * np.broadcast_to(np.asarray(doppler_hz, float), (len(sc),))[None, :] * when[:, None])
     r0 = float(dist.min() - margin_m)
     n_bins = int(np.ceil((dist.max() + margin_m - r0) / dr)) + 1
     out = np.zeros(len(pos) * n_bins, complex)
@@ -93,7 +108,7 @@ def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz:
         d = dist[a:a + block]
         u = (d - r0) / dr
         bins = np.floor(u).astype(int)[..., None] + k                                    # (pulses, scatterers, taps)
-        value = (amp[None, :] * np.exp(-4j * np.pi * d / wavelength_m))[..., None] * np.sinc((bins - u[..., None]) * dr / res)
+        value = (amp[None, :] * turn[a:a + block] * np.exp(-4j * np.pi * d / wavelength_m))[..., None] * np.sinc((bins - u[..., None]) * dr / res)
         ok = (bins >= 0) & (bins < n_bins)
         flat = (np.arange(a, a + len(d))[:, None, None] * n_bins + bins)[ok]
         out += np.bincount(flat, value.real[ok], len(out)) + 1j * np.bincount(flat, value.imag[ok], len(out))
@@ -102,7 +117,7 @@ def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz:
     level = np.hypot(noise, np.broadcast_to(np.asarray(jam, float), (len(pos),)))[:, None] / np.sqrt(2.0)
     if np.any(level > 0):
         pulses = pulses + level * (rng.standard_normal(pulses.shape) + 1j * rng.standard_normal(pulses.shape))
-    return History(pulses, pos, r0, dr, wavelength_m, res)
+    return History(pulses, pos, r0, dr, wavelength_m, res, rx)
 
 
 def backproject(history: History, x, y, z=0.0, snapshots=None, upsample: int = 8):
@@ -125,6 +140,9 @@ def backproject(history: History, x, y, z=0.0, snapshots=None, upsample: int = 8
     for p in range(n_p):
         px, py, pz = h.positions[p]
         d = np.sqrt((gx - px) ** 2 + (gy - py) ** 2 + (gz - pz) ** 2)
+        if h.receivers is not None:
+            qx, qy, qz = h.receivers[p]
+            d = 0.5 * (d + np.sqrt((gx - qx) ** 2 + (gy - qy) ** 2 + (gz - qz) ** 2))
         u = np.clip((d - h.r0) / h.dr * upsample, 0, last)
         i = u.astype(int)
         f = u - i
@@ -201,3 +219,84 @@ def relief_image(heights_m, step_m: float, altitude_m: float, near_m: float, loo
     rng = np.random.default_rng(seed)
     power = (power.reshape(rows, cols) + 10 ** (noise_db / 10.0)) * rng.gamma(looks, 1.0 / looks, (rows, cols))
     return power, visible
+
+
+def azimuth_shift_m(range_m: float, range_rate_ms: float, platform_speed_ms: float) -> float:
+    """How far along the track a moving scatterer is drawn from where it is: ``-R v_r / V``.
+
+    The radar files an echo under the moment its Doppler shift passes through zero. A range rate
+    ``v_r`` (positive opening) moves that moment, so the scatterer is drawn that far back along the track.
+    """
+    return -range_m * range_rate_ms / platform_speed_ms
+
+
+def doppler_for_shift_hz(shift_m: float, range_m: float, platform_speed_ms: float, wavelength_m: float) -> float:
+    """The Doppler shift a repeater adds to have its copy drawn ``shift_m`` along the track from itself."""
+    return 2.0 * platform_speed_ms * shift_m / (wavelength_m * range_m)
+
+
+def repeater_erp_w(rcs_m2: float, range_m: float, peak_power_w: float, antenna_gain_db: float) -> float:
+    """Effective radiated power a repeater needs for its copy to pass for a target of ``rcs_m2``.
+
+    The copy is the radar's own pulse, so it gains everything the processing gives a real echo. It
+    only has to match what the target would scatter back: ``P G sigma / (4 pi R^2)``.
+    """
+    return peak_power_w * 10 ** (antenna_gain_db / 10.0) * rcs_m2 / (4 * np.pi * range_m ** 2)
+
+
+def height_of_ambiguity(wavelength_m: float, range_m, off_nadir_rad, baseline_m: float, passes: int = 2):
+    """Height that turns the phase between two passes through one cycle: ``lambda R sin(theta) / (p B)``.
+
+    ``baseline_m`` is the distance between the passes at right angles to the line of sight. ``passes``
+    is 2 when each pass transmits and receives for itself, 1 when one transmits and both receive.
+    """
+    return wavelength_m * np.asarray(range_m, float) * np.sin(off_nadir_rad) / (passes * baseline_m)
+
+
+def phase_noise_rad(coherence, looks: int):
+    """Standard deviation of interferometric phase for a given coherence and number of looks (the Cramer-Rao bound)."""
+    g = np.clip(np.asarray(coherence, float), 1e-3, 1.0)
+    return np.sqrt((1.0 - g ** 2) / (2.0 * looks * g ** 2))
+
+
+def interferogram(heights_m, step_m: float, altitude_m: float, near_m: float, wavelength_m: float, baseline_m: float,
+                  looks: int = 16, coherence: float = 0.85, seed: int = 0):
+    """Wrapped phase between two passes ``baseline_m`` apart, over a relief grid, after the flat-earth part is removed.
+
+    The grid is laid out as for :func:`relief_image`. Returns ``(phase, valid, ambiguity)``: the phase
+    in radians from 0 to 2 pi, a mask, and the height of ambiguity at each cell. The sea does not
+    hold its phase between passes, radar shadow returns nothing, and a slope steeper than the line
+    of sight folds over itself, so those cells are not valid and their phase is random.
+    """
+    z = np.maximum(np.asarray(heights_m, float), 0.0)
+    land = np.asarray(heights_m) > 0
+    rows, cols = z.shape
+    y = near_m + (np.arange(cols) + 0.5) * step_m
+    slant = np.sqrt(y[None, :] ** 2 + (altitude_m - z) ** 2)
+    off_nadir = np.arctan2(y[None, :], altitude_m - z)
+    visible = off_nadir >= np.maximum.accumulate(off_nadir, axis=1) - 1e-12
+    folded = np.gradient(z, step_m, axis=1) >= y[None, :] / (altitude_m - z)             # slant range no longer grows with ground range
+    valid = land & visible & ~folded
+    ambiguity = height_of_ambiguity(wavelength_m, slant, off_nadir, baseline_m)
+    rng = np.random.default_rng(seed)
+    phase = 2 * np.pi * z / ambiguity + phase_noise_rad(coherence, looks) * rng.standard_normal(z.shape)
+    phase = np.where(valid, phase, rng.uniform(0.0, 2 * np.pi, z.shape))
+    return np.mod(phase, 2 * np.pi), valid, ambiguity
+
+
+def heights_from_phases(phases, ambiguities, floor: float = -0.1):
+    """Height at each cell from wrapped phases at several baselines, with no unwrapping across the picture.
+
+    Each pair is a wrapped phase and its height of ambiguity. The coarsest must span the whole relief:
+    it gives a rough height directly (from ``floor`` of a cycle below zero upward). Each finer one
+    then only has to say which of its own cycles that rough height falls in.
+    """
+    pairs = sorted(zip(phases, ambiguities), key=lambda pair: -float(np.mean(pair[1])))
+    height = None
+    for phase, ambiguity in pairs:
+        frac = np.asarray(phase, float) / (2 * np.pi)
+        if height is None:
+            height = (np.mod(frac - floor, 1.0) + floor) * ambiguity
+        else:
+            height = (frac + np.round(height / ambiguity - frac)) * ambiguity
+    return height

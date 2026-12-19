@@ -57,11 +57,83 @@ gain, 100 m cells, time-bandwidth 150, 60 pulses) a jammer of 1 kW effective rad
 away lands 12 dB above the echo from flat land. In the picture it is a stripe across the whole swath, as
 wide along the track as the radar's beam, with the beam's sidelobes either side.
 
+## A moving ship
+
+The radar files each echo along the track under the moment its Doppler shift passes through zero. A
+scatterer whose slant range opens at `v_r` shifts that moment, so it is drawn
+
+```
+shift = -R v_r / V          sar.azimuth_shift_m(R, v_r, V)
+```
+
+along the track from where it is, `V` being the platform's speed. `echoes(..., velocities=, times=)`
+moves the scatterers during the pass. In the demo a ship making 16 knots on heading 070 opens at
+4.64 m/s from 750 km and is drawn 464 m back along the track, while its wake, which is water, stays put.
+Read the other way, the gap gives the range rate, and the wake's direction turns that into 16.0 knots.
+
+## A repeater's false ships
+
+A repeater sends each pulse back late and turning in phase: `echoes(..., range_offset_m=, doppler_hz=)`
+puts such copies at the repeater's place. The radar draws a copy farther out by the extra range and
+along the track by `doppler_for_shift_hz`. Because a copy is the radar's own pulse it gains everything
+the processing gives a real echo, so the power it needs is only what the target would have scattered:
+
+```
+ERP = P G sigma / (4 pi R^2)          sar.repeater_erp_w(sigma, R, P, G)
+```
+
+which is 91 mW for a 5,000 m^2 ship here, against the kilowatt the noise jammer spends. A repeater
+cannot answer before the pulse arrives, so its copies lie beyond it in range.
+
+A second receive antenna a little to the side (`receivers=`, used by `backproject` as well) measures
+the angle each echo arrives from. Formed on both antennas, a real ship has the same phase in the two
+pictures. A copy carries the phase of the repeater's direction, off by
+
+```
+2 pi b cos^2(theta) dy / (lambda R)
+```
+
+for a baseline `b` and a ground distance `dy` between where it is drawn and where it came from: 11.2
+degrees a kilometre for 2 m here. The five copies in the demo read 53 to 84 degrees, which places their
+source 4.7 to 7.5 km short of them: the repeater's range.
+
+## Height from two passes
+
+Two passes a distance `B` apart (at right angles to the line of sight) see a point at height `h` with a
+phase difference of `2 pi h / h_a`, where the height of ambiguity is
+
+```
+h_a = lambda R sin(theta) / (2 B)          sar.height_of_ambiguity(lambda, R, theta, B)
+```
+
+`interferogram` gives that phase, wrapped, over a relief grid, with phase noise from the coherence and
+the number of looks (`phase_noise_rad`, the Cramer-Rao bound). The sea does not hold its phase between
+passes, shadow returns nothing and folded slopes mix heights, so those cells are marked not valid.
+
+`heights_from_phases` takes two or more such pictures. The one with the largest `h_a` must span the
+whole relief and gives a rough height directly; each finer one then only has to say which of its own
+cycles that height falls in. Nothing is unwrapped across the picture, so steep ground that packs the
+fringes closer than two cells does no harm. Over the strait, passes 11.7 m and 2.3 m apart (1,000 m
+and 5,000 m of height a cycle) with 64 looks give the relief back to 9 m on mountains 3,827 m high.
+
+## Spotlight
+
+A strip pass lights each point only while the beam's footprint crosses it, which fixes the detail at
+half the antenna's length. Holding the beam on one patch lengthens the aperture: `aperture_for` gives
+the flight needed, 15 km for 1.4 m from 759 km, a 2 s dwell. The demo forms the same ships at anchor
+with the strip pass (5 m, with a 50 MHz pulse) and with that dwell and 150 MHz; a mooring buoy measures
+1.24 m along the track and 1.43 m in range.
+
 ## What is simplified
 
 Flat earth and a straight track; the radar stands still for each pulse; scatterers are isotropic; no
 range or azimuth ambiguities, no motion errors, no atmosphere. The radar and the jammer are generic:
 the numbers are typical of open textbooks, not of any system.
+
+In the wake picture the dark water astern is added to the image, not simulated, and the wake's direction
+is taken as known when the gap is measured. The repeater is ideal: its copies are exact, and nothing
+limits how many it sends. The fringes leave out the loss of coherence with baseline and slope, the
+atmosphere and errors in the baseline; real height maps are limited by those, not by phase noise.
 
 ## References
 
@@ -69,3 +141,7 @@ the numbers are typical of open textbooks, not of any system.
 - W. G. Carrara, R. S. Goodman and R. M. Majewski, *Spotlight Synthetic Aperture Radar*, Artech House, 1995.
 - L. A. Gorham and L. J. Moore, "SAR image formation toolbox for MATLAB", Proc. SPIE 7699, 2010 (backprojection).
 - D. O. Muhleman, "Radar scattering from Venus and the Moon", *Astronomical Journal* 69, 1964 (the backscatter law).
+- R. K. Raney, "Synthetic aperture imaging radar and moving targets", *IEEE Trans. Aerospace and Electronic Systems* AES-7, 1971.
+- P. A. Rosen and others, "Synthetic aperture radar interferometry", *Proceedings of the IEEE* 88, 2000.
+- R. Bamler and P. Hartl, "Synthetic aperture radar interferometry", *Inverse Problems* 14, 1998.
+- W. W. Goj, *Synthetic Aperture Radar and Electronic Warfare*, Artech House, 1993.

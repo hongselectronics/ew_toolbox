@@ -89,6 +89,22 @@ class Sheet:
         clear = (ground + bulge <= ray)[..., 1:-1].all(axis=-1)
         return bool(clear) if clear.ndim == 0 else clear
 
+    def floors(self, e: float, n: float, antenna_m: float, reach_km: float, bearings: int = 72, rings: int = 8, k_earth: float = 4.0 / 3.0) -> dict:
+        """The lowest height a radar at (e, n) can see, on ``rings`` circles out to ``reach_km`` and along ``bearings`` compass bearings.
+
+        On each bearing the line of sight grazes the highest ground it has met so far, over a 4/3 Earth; a target below it is
+        hidden. Returns the circles' radii and, for each bearing, the floor at each circle, in km above the sea.
+        """
+        az = np.radians(np.arange(bearings) * 360.0 / bearings)
+        r = np.arange(1, int(np.ceil(reach_km / self.step)) + 1) * self.step
+        ground = self.ground_m(e + np.outer(np.sin(az), r), n + np.outer(np.cos(az), r)) / 1e3
+        bulge = r ** 2 / (2 * k_earth * 6371.0)
+        h0 = antenna_m / 1e3
+        graze = np.maximum.accumulate((ground - bulge[None, :] - h0) / r[None, :], axis=1)      # slope of the line that just clears everything nearer
+        floor = np.maximum(h0 + graze * r[None, :] + bulge[None, :], ground)
+        at = np.minimum(np.round(reach_km * (np.arange(rings) + 1) / rings / self.step).astype(int) - 1, len(r) - 1)
+        return {"rings_km": [round(float(x), 1) for x in r[at]], "km": np.round(floor[:, at], 2).tolist()}
+
     def coastline(self, every: int = 5, shortest_km: float = 12.0) -> list:
         """The shoreline as polylines of [east, north], thinned for drawing on a small map."""
         from contourpy import contour_generator
