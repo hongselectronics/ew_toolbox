@@ -133,21 +133,27 @@ def spread(sheet: Sheet | None = None, seeds: int = 20, duration_s: float = 2640
 
     One seed is one story. Every detection and every miss is a draw, so another seed tells another story;
     this says how much of a result belongs to the run and how much to the dice. Returns, for each run,
-    ``{"label", "plays", "home", "arrived", "sams", "exposure_s"}`` with ``mean``, ``min`` and ``max`` in each.
+    the mean, min and max of home, arrived, sams and exposure_s. The count
+    ``plays_with_battery_loss`` includes a play once if any battery was destroyed.
     """
     sheet, rules, out = sheet or invented(), Rules(), {}
     for key, v in (variants or VARIANTS).items():
         units = build(sheet, v["route"], duration_s, dt)
         eng, over = Engine(sheet, units, rules, dt), float(np.argmax(units[0].path[:, 1]) * dt)
         got = {"home": [], "arrived": [], "sams": [], "exposure_s": []}
+        batteries = {u.id for u in units if u.role == "battery"}
+        losses = 0
         for seed in range(seeds):
             res = eng.run(seed=seed, **v["flags"])
             down = res["dead_at"]
+            if not batteries.isdisjoint(down):
+                losses += 1
             got["home"].append(sum(u.role in ("striker", "escort") and u.id not in down for u in units))
             got["arrived"].append(sum(u.role == "striker" and down.get(u.id, np.inf) > over for u in units))
             got["sams"].append(res["summary"]["sams"])
             got["exposure_s"].append(res["summary"]["exposure_s"])
         out[key] = {"label": v["label"], "plays": seeds, **{name: {"mean": round(float(np.mean(x)), 2), "min": float(np.min(x)), "max": float(np.max(x))} for name, x in got.items()}}
+        out[key]["plays_with_battery_loss"] = losses
     return out
 
 

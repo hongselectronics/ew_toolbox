@@ -121,6 +121,20 @@ The order of the runs holds. The run through the pass without help is the one th
 the dice, and link jamming is worth a tenth of an aircraft here, because the decoys and chaff are
 already taking most of the batteries' missiles. The demo marks each of these means on its bars.
 
+### Battery losses in the replay
+
+In **Missiles**, watch Battery 2 at **18:45**. Its marker, label, ring, dome and lock line
+disappear from the chart and the defender's display at the recorded destruction time.
+Rewind to bring it back. In **Protected**, the first missile destroys a decoy at **18:33**.
+Battery 2 stays on the chart even when its radar goes dark.
+
+The panel for these two runs and the `--plays` table show how many plays ended with at least
+one battery destroyed. In the bundled simulation, that happened in 20 of 20 plays for
+**Missiles** and 1 of 20 for **Protected**. Each play counts once, even if both batteries
+are lost. The count comes from battery IDs in `dead_at` and excludes decoy and aircraft losses.
+Divide `plays_with_battery_loss` by `plays` for the observed fraction. It describes the whole
+simulated run. It does not estimate an individual missile's hit probability or real-world performance.
+
 ## What is not modelled
 
 A battery's missile is a point that flies at one speed toward its aircraft and needs its battery's

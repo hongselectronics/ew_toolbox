@@ -456,10 +456,12 @@ def _run_scene_command(args) -> None:
             from .ops import spread
 
             print(f"\nEach run played {args.plays} times with different draws: the mean, and the least and the most")
-            print(f"  {'run':<30}{'over target':>20}{'come home':>20}{'batteries fired':>20}")
+            print(f"  {'run':<30}{'over target':>20}{'come home':>20}{'batteries fired':>20}  plays losing a battery")
             cell = lambda x: f"{x['mean']:.1f} ({x['min']:.0f} to {x['max']:.0f})"                # noqa: E731
             for v in spread(seeds=args.plays).values():
-                print(f"  {v['label']:<30}{cell(v['arrived']):>20}{cell(v['home']):>20}{cell(v['sams']):>20}")
+                losses, plays = v["plays_with_battery_loss"], v["plays"]
+                print(f"  {v['label']:<30}{cell(v['arrived']):>20}{cell(v['home']):>20}{cell(v['sams']):>20}"
+                      f"  {losses}/{plays} ({losses / plays:.0%})")
         if args.run:
             print(f"\nLog of the run '{args.run}':")
             for e in d["variants"][args.run]["events"]:
