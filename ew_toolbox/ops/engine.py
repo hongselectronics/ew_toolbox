@@ -79,6 +79,8 @@ class NoiseJammer:
     bandwidth_hz: float
     bands: tuple                    # the radar bands it covers
     standoff: bool = True           # False: carried by the aircraft it protects, so always in the beam that looks at it
+    on_s: float = 0.0               # when it starts to radiate
+    off_s: float = float("inf")     # and when it stops
 
 
 @dataclass
@@ -200,7 +202,7 @@ class Engine:
         to_target = np.degrees(np.arctan2(tp[0] - rp[0], tp[1] - rp[1]))
         for j in jammers:
             jm = j.jammer
-            if r.band not in jm.bands or not self.sight(radar_unit, j)[k]:
+            if r.band not in jm.bands or not jm.on_s <= k * self.dt < jm.off_s or not self.sight(radar_unit, j)[k]:
                 continue
             if not jm.standoff and (missile or j.id != target.id):
                 continue                                                    # a self-protection jammer covers only its own aircraft
@@ -254,6 +256,12 @@ class Engine:
         for k in range(K):
             t = k * dt
             alive = lambda u: dead_at[u.id] > t                              # noqa: E731
+            for j in jammers:
+                if j.jammer.standoff:
+                    if 0.0 < j.jammer.on_s and abs(t - j.jammer.on_s) < dt / 2:
+                        say(k, "jam", f"{j.name} switches its noise on", j.id)
+                    if abs(t - j.jammer.off_s) < dt / 2:
+                        say(k, "jam", f"{j.name} switches its noise off", j.id)
             for u in fire:                                                   # a radar that went dark for a missile stays dark until that missile is down
                 if abs(dark_until[u.id] - t) < 1e-9 and any(m["target"] == u.id and m["t1"] is None and m["seen"] for m in missiles):
                     dark_until[u.id] = t + dt
@@ -443,7 +451,9 @@ class Engine:
                 m.update(t1=(K - 1) * dt, outcome="flying", miss_m=None, kill=False, end=m["track"][-1])
         runs = lambda d: {("|".join(key) if isinstance(key, tuple) else key): _runs(v) for key, v in d.items() if np.any(v)}   # noqa: E731
         link_runs = {sid: [[a, b, int(v[a])] for mode in (2, 3) for a, b in _runs(v == mode)] for sid, v in S["link"].items() if self.by_id[sid].link == "radio"}
+        noise = [j.jammer for j in jammers if j.jammer.standoff]
         return {"flags": {"jam": jam, "arm": arm, "emcon": emcon, "gnss": gnss, "cancel": cancel, "net": net},
+                "jam_s": [min(j.on_s for j in noise), min(max(j.off_s for j in noise), (K - 1) * dt)] if noise else None,   # when the stand-off noise is on
                 "summary": {"exposure_s": round(sum(exposed.values()), 1), "exposed_s": exposed, "first_seen_s": first_seen, "missiles": len(missiles),
                             "kills": [u for u, td in dead_at.items() if np.isfinite(td)],
                             "off_air_s": {u.id: round(float(np.sum(~S["radiating"][u.id]) * dt), 1) for u in fire}},
