@@ -157,7 +157,7 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     from ew_toolbox.cli import main
 
     out = tmp_path / "data"
-    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out), "--detail", "0.34"])                # also writes the mission and its invented sheet
+    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out), "--detail", "0.34", "--plays", "1"])                # also writes the mission and its invented sheet
     main()
     text = capsys.readouterr().out
     assert "hunt.json" in text and "Saved the demo's data" in text
@@ -172,6 +172,7 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     assert not (out / "terrain.png").exists()                                           # no elevation file given, so no relief
     ops_file = json.loads((out / "ops.json").read_text())
     assert ops_file["order"][0] == "alone" and (out / "coast.png").exists() and json.loads((out / "coast_geo.json").read_text())["coast"]
+    assert len(ops_file["order"]) == 6 and ops_file["spread"]["cut"]["plays"] == 1 and ops_file["spread"]["alone"]["home"]["mean"] == 0.0   # one more play of each run, for the averages
 
 
 def test_sar_scene_images_the_sheet_and_focuses_a_ship():

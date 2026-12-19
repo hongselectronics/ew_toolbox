@@ -13,7 +13,12 @@ two hits in three turns make a track.
 
 **What the network knows.** A track is in the defender's picture when the radar that holds it can
 reach the command post: by land line, by radio when it has a line of sight, or else through a
-relay satellite.
+relay satellite. A link jammer in sight of the command post adds noise at its radio receiver, and
+the radio link fails when that noise comes within a set margin of the sender's signal; the same
+jammer can fill the relay satellite's uplink, where it competes with the sender's terminal at the
+same range. A sensor with both links jammed is cut off: its tracks stay out of the picture, and
+the batteries search alone. Frequency hopping makes the jammer spread over the band the link hops
+in, which is worth a fixed number of decibels.
 
 **What the fire-control radars do.** A battery's radar acquires an aircraft in a few seconds when
 the picture cues it. Searching alone it is slower and sees less far, because it must sweep a
@@ -92,6 +97,15 @@ class NoiseJammer:
 
 
 @dataclass
+class LinkJammer:
+    """Noise on the defender's data links: at radio receivers in its sight, and up to the relay satellite."""
+    erp_dbw: float = 33.0           # toward a radio receiver
+    uplink_dbw: float = 50.0        # toward the relay satellite; None for no uplink jamming
+    on_s: float = 0.0
+    off_s: float = float("inf")
+
+
+@dataclass
 class Unit:
     id: str
     name: str
@@ -101,6 +115,7 @@ class Unit:
     rcs_m2: float = 5.0
     radar: RadarSet | None = None
     jammer: NoiseJammer | None = None
+    linkjam: LinkJammer | None = None
     esm: bool = False
     arms: int = 0
     link: str = ""                  # how its tracks reach the command post: "land", "radio" (else the relay satellite) or ""
@@ -135,6 +150,10 @@ class Rules:
     relay: bool = True               # a relay satellite carries the link when radio cannot
     canceller_db: float = 20.0       # extra isolation a sidelobe canceller gives against a jammer outside the beam
     link_hold_s: float = 20.0        # a radio link is used once it has held this long
+    link_erp_dbw: float = 17.0       # a sensor's radio toward the command post (50 W)
+    relay_erp_dbw: float = 45.0      # and its terminal toward the relay satellite
+    link_need_db: float = 10.0       # signal over jamming that either link needs
+    hop_db: float = 25.0             # what frequency hopping takes off a jammer that cannot follow the hops
     sam_speed_kms: float = 1.0
     sam_after_s: float = 8.0         # a battery fires once it has held an aircraft this long inside its envelope
     sam_reload_s: float = 12.0       # between one battery's shots
@@ -235,11 +254,13 @@ class Engine:
         return total
 
     def run(self, jam: bool = False, arm: bool = False, emcon: bool = False, gnss: bool = False, cancel: bool = False, net: bool = True,
-            shoot: bool = True, cm: bool = False, agile: bool = False, seed: int = 0) -> dict:
+            shoot: bool = True, cm: bool = False, agile: bool = False, linkjam: bool = False, hop: bool = False, seed: int = 0) -> dict:
         R, dt, K, rng = self.rules, self.dt, self.steps, np.random.default_rng(seed)
         extra = R.canceller_db if cancel else 0.0                             # sidelobe cancellers: more isolation against a jammer outside the beam
         self._agile = R.agile_db if agile else 0.0                            # frequency agility: the noise is spread over the band the radar hops in
         jammers = [u for u in self.units if u.jammer and u.side == "blue"] if jam else []
+        cutters = [u for u in self.units if u.linkjam and u.side == "blue"] if linkjam else []
+        allow_db = (R.hop_db if hop else 0.0) - R.link_need_db                # a link holds while jamming over signal stays under this
         search = [u for u in self.red_radars if u.radar.role == "search"]
         fire = [u for u in self.red_radars if u.radar.role == "fire"]
         escorts = [u for u in self.blue_air if u.esm]
@@ -262,7 +283,7 @@ class Engine:
         missiles, events, fixes = [], [], {}
         S = {"radiating": {u.id: np.zeros(K, bool) for u in self.red_radars + list(decoys.values())},
              "track": {key: np.zeros(K, bool) for key in tracked}, "picture": {a.id: np.zeros(K, bool) for a in self.blue_air},
-             "lock": {key: np.zeros(K, bool) for key in locked}, "link": {u.id: np.zeros(K, int) for u in search},
+             "lock": {key: np.zeros(K, bool) for key in locked}, "link": {u.id: np.zeros(K, int) for u in search}, "link_js": {u.id: np.full(K, np.nan) for u in search if u.link == "radio"},
              "reach": {u.id: np.zeros(K) for u in search}, "notch": {u.id: np.zeros(K) for u in search}, "cover": {u.id: np.zeros(K) for u in search}, "denied": {a.id: np.zeros(K, bool) for a in self.blue_air},
              "hear": {(e.id, r.id): np.zeros(K, bool) for e in escorts for r in self.red_radars}}
         first_seen, lead = None, self.blue_air[0]
@@ -300,13 +321,33 @@ class Engine:
             for rid, d in decoys.items():
                 S["radiating"][d.id][k] = alive(d) and alive(self.by_id[rid]) and not on[rid]
 
-            # links from the sensors to the command post: 1 land line, 2 radio in sight, 3 relay satellite
+            # links from the sensors to the command post: 1 land line, 2 radio in sight, 3 relay satellite, 4 jammed (nothing gets through)
+            cutting = [j for j in cutters if alive(j) and j.linkjam.on_s <= t < j.linkjam.off_s]
+            for j in cutters:
+                for at, word in ((j.linkjam.on_s, "starts to jam the links"), (j.linkjam.off_s, "stops jamming the links")):
+                    if abs(t - at) < dt / 2:
+                        say(k, "linkjam", f"{j.name} {word}", j.id)
+            up_js = max((j.linkjam.uplink_dbw for j in cutting if j.linkjam.uplink_dbw is not None), default=-np.inf) - R.relay_erp_dbw
             for s in search:
                 mode = 0
                 if net and self.command is not None and alive(s):
-                    mode = 1 if s.link == "land" else 2 if s.link == "radio" and steady[s.id][k] else 3 if s.link == "radio" and R.relay else 0
+                    if s.link == "land":
+                        mode = 1
+                    elif s.link == "radio":
+                        radio, relay, cut = bool(steady[s.id][k]), R.relay, False
+                        here = [j for j in cutting if self.sight(j, self.command)[k]]
+                        if here:                                             # jamming over this sender's signal at the command post's receiver: powers, and the two ranges squared
+                            rs = max(float(self._range_km(s.path[k], self.command.path[k])), 0.1)
+                            js = max(j.linkjam.erp_dbw - 20 * np.log10(float(self._range_km(j.path[k], self.command.path[k])) / rs) for j in here) - R.link_erp_dbw
+                            S["link_js"][s.id][k] = js
+                            if radio and js > allow_db:
+                                radio, cut = False, True
+                        if not radio and relay and up_js > allow_db:
+                            relay, cut = False, True
+                        mode = 2 if radio else 3 if relay else 4 if cut else 0
                 if k and mode != S["link"][s.id][k - 1] and s.link == "radio" and mode:
-                    say(k, "link", f"{s.name} reaches the command post {'by radio' if mode == 2 else 'through the relay satellite'}", s.id)
+                    say(k, "cut" if mode == 4 else "link", f"{s.name} is cut off from the command post: its links are jammed" if mode == 4 else
+                        f"{s.name} reaches the command post {'by radio' if mode == 2 else 'through the relay satellite'}", s.id)
                 S["link"][s.id][k] = mode
 
             # search radars: one look a turn
@@ -338,11 +379,11 @@ class Engine:
                     tracked[key] = sum(h) >= 2 if not was else any(h)
                     S["track"][key][k] = tracked[key]
             for a in self.blue_air:
-                seen = any(tracked[(s.id, a.id)] and S["link"][s.id][k] > 0 for s in search)
+                seen = any(tracked[(s.id, a.id)] and 0 < S["link"][s.id][k] < 4 for s in search)
                 S["picture"][a.id][k] = seen
                 if seen and first_seen is None and a.role != "jammer":
                     first_seen = t
-                    holder = next(s for s in search if tracked[(s.id, a.id)] and S["link"][s.id][k] > 0)
+                    holder = next(s for s in search if tracked[(s.id, a.id)] and 0 < S["link"][s.id][k] < 4)
                     say(k, "warning", f"{holder.name} puts {a.name} in the defender's picture", holder.id, a.id)
 
             # fire-control radars: acquire, lock, count exposure
@@ -529,11 +570,15 @@ class Engine:
             if m["t1"] is None:
                 m.update(t1=(K - 1) * dt, outcome="flying", miss_m=None, kill=False, end=m["track"][-1])
         runs = lambda d: {("|".join(key) if isinstance(key, tuple) else key): _runs(v) for key, v in d.items() if np.any(v)}   # noqa: E731
-        link_runs = {sid: [[a, b, int(v[a])] for mode in (2, 3) for a, b in _runs(v == mode)] for sid, v in S["link"].items() if self.by_id[sid].link == "radio"}
+        link_runs = {sid: [[a, b, int(v[a])] for mode in (2, 3, 4) for a, b in _runs(v == mode)] for sid, v in S["link"].items() if self.by_id[sid].link == "radio"}
         noise = [j.jammer for j in jammers if j.jammer.standoff]
+        ups = [j.linkjam.uplink_dbw for j in cutters if j.linkjam.uplink_dbw is not None]
         blue = {a.id for a in self.blue_air}
-        return {"flags": {"jam": jam, "arm": arm, "emcon": emcon, "gnss": gnss, "cancel": cancel, "net": net, "shoot": shoot, "cm": cm, "agile": agile},
+        return {"flags": {"jam": jam, "arm": arm, "emcon": emcon, "gnss": gnss, "cancel": cancel, "net": net, "shoot": shoot, "cm": cm, "agile": agile, "linkjam": linkjam, "hop": hop},
                 "jam_s": [min(j.on_s for j in noise), min(max(j.off_s for j in noise), (K - 1) * dt)] if noise else None,   # when the stand-off noise is on
+                "linkjam_s": [min(j.linkjam.on_s for j in cutters), min(max(j.linkjam.off_s for j in cutters), (K - 1) * dt)] if cutters else None,
+                "link_js": {sid: [None if np.isnan(x) else round(float(x), 1) for x in v[::4]] for sid, v in S["link_js"].items()} if cutters else {},
+                "uplink_js_db": round(max(ups) - R.relay_erp_dbw, 1) if ups else None,
                 "summary": {"exposure_s": round(sum(exposed.values()), 1), "exposed_s": exposed, "first_seen_s": first_seen, "missiles": sum(m["kind"] == "arm" for m in missiles),
                             "sams": sum(m["kind"] == "sam" for m in missiles), "lost": [u for u, td in dead_at.items() if np.isfinite(td) and u in blue],
                             "kills": [u for u, td in dead_at.items() if np.isfinite(td) and u not in blue],

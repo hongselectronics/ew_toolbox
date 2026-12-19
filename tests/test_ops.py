@@ -1,4 +1,4 @@
-"""The invented coast, the scenario engine and the mission run five ways."""
+"""The invented coast, the scenario engine and the mission run six ways."""
 
 import json
 
@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 
 from ew_toolbox.ops import (
+    VARIANTS,
     Engine,
+    LinkJammer,
     NoiseJammer,
     RadarSet,
     Rules,
@@ -18,6 +20,7 @@ from ew_toolbox.ops import (
     gnss_js_db,
     invented,
     mission,
+    spread,
 )
 from ew_toolbox.ops.coast import OFFSET_M
 
@@ -98,6 +101,37 @@ def test_a_cue_from_the_picture_lets_a_battery_lock_sooner_and_farther_out():
     assert first(cued["lock"], "B|T") + 60 < first(alone["lock"], "B|T")
     assert cued["summary"]["exposure_s"] > alone["summary"]["exposure_s"] > 0 and not alone["picture"]
     assert any(e["kind"] == "lock" and "cued" in e["text"] for e in cued["events"]) and any("alone" in e["text"] for e in alone["events"])
+
+
+def test_link_jamming_cuts_a_sensor_off_until_it_is_close_or_its_link_hops():
+    steps = 900
+
+    def net(flags=None, **jammer):
+        units = [Unit("T", "Target", "blue", "striker", inbound(200, 320, 110, 6000, steps), rcs_m2=3.0),
+                 Unit("A", "Early-warning aircraft", "red", "aew", inbound(200, 20, 96, 5000, steps), rcs_m2=40.0, radar=RadarSet(**SEARCH), link="radio"),   # it flies toward the command post
+                 Unit("C", "Post", "red", "command", still(200, 100, 10, steps)), Unit("B", "Battery", "red", "battery", still(205, 100, 15, steps), radar=RadarSet(**FIRE)),
+                 Unit("J", "Jammer", "blue", "jammer", still(200, 360, 9000, steps), rcs_m2=20.0, linkjam=LinkJammer(on_s=30.0, **jammer))]
+        return Engine(SEA, units).run(seed=2, **(flags or {}))
+
+    lock = lambda r: next(e for e in r["events"] if e["kind"] == "lock")                       # noqa: E731
+    clear, cut = net(), net({"linkjam": True})
+    assert clear["link"]["A"] == [[20, 900, 2], [0, 20, 3]] and clear["linkjam_s"] is None and clear["link_js"] == {}     # by radio once the link has held 20 s; the relay until then
+    js = np.array(cut["link_js"]["A"], dtype=float)                                              # nothing until the jammer comes on
+    rs = np.hypot(100.0 - np.linspace(20, 96, steps)[::4], 5.0 - 0.01)                           # the aircraft's range from the post, and the jammer's 260 km
+    assert np.isnan(js[:8].astype(float)).all() and np.allclose(js[8:].astype(float), (33.0 - 17.0 - 20 * np.log10(np.hypot(260.0, 9.0 - 0.01) / rs))[8:], atol=0.06)
+    a = cut["link"]["A"][1][0]
+    assert cut["link"]["A"] == [[20, 30, 2], [a, 900, 2], [0, 20, 3], [30, a, 4]] and cut["uplink_js_db"] == 5.0 and cut["linkjam_s"] == [30.0, 899.0]   # cut off, radio and relay both, until its radio burns through
+    assert js[a // 4 - 1] > -10.0 >= js[a // 4 + 1] and 12.0 < rs[a // 4] < 14.0                   # which is where jamming falls 10 dB under its signal: 13 km out
+    assert cut["track"]["A|T"] == clear["track"]["A|T"] and clear["picture"]["T"][0][0] < 200     # it sees as well as ever,
+    assert cut["picture"]["T"] == [[a, 900]] and cut["summary"]["first_seen_s"] == float(a)     # and nobody hears of it until then
+    assert [e["kind"] for e in cut["events"] if e["kind"] in ("linkjam", "cut", "link")] == ["link", "linkjam", "cut", "link"]
+    assert "cued" in lock(clear)["text"] and "alone" in lock(cut)["text"] and lock(cut)["t"] > lock(clear)["t"] + 200    # the battery finds it alone, minutes later
+    at_lock = lambda r: 320.0 - lock(r)["t"] * 210.0 / (steps - 1) - 100.0                    # noqa: E731
+    assert at_lock(clear) > 2 * at_lock(cut) > 60                                               # and at less than half the range
+    relay = net({"linkjam": True}, uplink_dbw=None)                                             # a jammer that cannot reach the satellite: the relay carries it
+    assert relay["link"]["A"] == [[20, 30, 2], [a, 900, 2], [0, 20, 3], [30, a, 3]] and relay["picture"]["T"] == clear["picture"]["T"] and relay["uplink_js_db"] is None
+    hop = net({"linkjam": True, "hop": True})                                                   # 25 dB of hopping: jamming may now be 15 dB over the signal
+    assert hop["link"]["A"] == clear["link"]["A"] and 5.0 < max(x for x in hop["link_js"]["A"] if x is not None) < 15.0 and lock(hop)["t"] == lock(clear)["t"]
 
 
 def duel(emcon=False, decoy=False, gnss=False, rules=None, sams=0):
@@ -207,18 +241,18 @@ def test_navigation_jamming_budget_and_crossed_bearings():
     assert np.allclose(cross_bearings(sites, brg), emitter) and np.allclose(cross_bearings(sites[:2], brg[:2]), emitter)
 
 
-def test_the_mission_runs_five_ways_and_each_step_does_what_it_should():
+def test_the_mission_runs_six_ways_and_each_step_does_what_it_should():
     coast = invented()
     d = mission(coast)
     v = d["variants"]
     assert d.pop("images")["ops_gnss.png"].shape == (340, 420) and 0 < d["rules"]["gnss_shadow_pct"] < 80
-    assert d["order"] == ["alone", "masked", "jammed", "sead", "protected"] and json.loads(json.dumps(d))["id"] == "ops"
+    assert d["order"] == ["alone", "masked", "jammed", "cut", "sead", "protected"] and json.loads(json.dumps(d))["id"] == "ops"
     ex = {k: v[k]["summary"]["exposure_s"] for k in v}
     warn = {k: v[k]["summary"]["warning_s"] for k in v}
     home, over = {k: v[k]["summary"]["home"] for k in v}, {k: v[k]["summary"]["arrived"] for k in v}
     shot = lambda key: [m["outcome"] for m in v[key]["missiles"] if m["kind"] == "sam"]            # noqa: E731
     assert home["alone"] == over["alone"] == 0 and len(v["alone"]["summary"]["lost"]) == 6          # at height nothing breaks a lock
-    assert 0 < home["masked"] < home["jammed"] < home["sead"] == 6 and over["masked"] < over["jammed"] == 4   # the relief, then the decoys, then the escorts' missiles
+    assert 0 < home["masked"] < home["jammed"] <= home["cut"] < home["sead"] == 6 and over["masked"] < over["jammed"] == 4   # the relief, then the decoys, then the escorts' missiles
     assert not {"towed", "chaff"} & set(shot("masked")) and {"towed", "chaff"} <= set(shot("jammed"))
     assert "unguided" in shot("masked")                             # low, the relief breaks a lock with a missile in the air
     assert v["sead"]["summary"]["sams"] < v["jammed"]["summary"]["sams"] and v["sead"]["summary"]["lost"] == []   # a destroyed battery fires no more
@@ -229,13 +263,27 @@ def test_the_mission_runs_five_ways_and_each_step_does_what_it_should():
     assert warn["jammed"] < 0.5 * warn["masked"]                    # jamming the search radars costs the defender most of its warning
     assert warn["protected"] > 2 * warn["jammed"]                   # and sidelobe cancellers win it back
     assert v["sead"]["summary"]["kills"] and ex["sead"] < 0.3 * ex["jammed"]
+    links, first_lock = v["cut"], lambda run: next(e for e in run["events"] if e["kind"] == "lock")           # noqa: E731
+    assert warn["cut"] is None and warn["sead"] is None and set(links["picture"]) <= {"J"}            # with the links jammed the command post never sees the package
+    assert links["linkjam_s"] == [60.0, 2610.0] and links["uplink_js_db"] == 5.0 and v["jammed"]["linkjam_s"] is None
+    assert [mode for a, b, mode in links["link"]["R2"] if a <= 1000 < b] == [4]                       # the radar beyond the range: its relay's uplink is jammed
+    through = [(a, b) for a, b, mode in links["link"]["A"] if mode == 2 and a > 60 and b < 2610]
+    post, orbit = next(u for u in d["units"] if u["id"] == "C"), d["routes"]["masked"]["A"]
+    flight = np.c_[orbit["e"], orbit["n"], orbit["alt"]]             # where the early-warning aircraft is, every other second
+    for a, b in through:                                             # its radio gets through only while it is near the command post
+        assert np.linalg.norm(flight[a // 2:b // 2] - [post["e"], post["n"], post["alt"]], axis=1).max() < 16.0
+    assert through and "alone" in first_lock(links)["text"] and "cued" in first_lock(v["jammed"])["text"] and first_lock(links)["t"] > first_lock(v["jammed"])["t"]
+    assert ex["cut"] < 0.8 * ex["jammed"]                           # alone, the batteries hold aircraft under lock for less time
     p = v["protected"]
+    assert p["flags"]["hop"] and all(mode != 4 for runs in p["link"].values() for _, _, mode in runs) and warn["protected"] > 600   # links that hop get through
     assert p["summary"]["missiles"] > v["sead"]["summary"]["missiles"] and any(m["outcome"] == "decoy" for m in p["missiles"])
     assert sum(p["summary"]["off_air_s"].values()) > 60 and ex["protected"] < ex["jammed"]          # going dark is suppression too
     assert shot("protected").count("unguided") >= 3 and home["protected"] < home["sead"]             # dark, a battery drops its own missiles; back on the air, it shoots again
     assert any(mode == 2 for _, _, mode in p["link"]["A"]) and all(mode == 3 for _, _, mode in p["link"]["R2"])  # the aircraft by radio; the radar beyond the range through the satellite
     by = {u["id"]: u for u in d["units"]}
     assert by["B1"]["sams"] == 8 and by["S1"]["towed"] == 1 and by["E2"]["chaff"] == 2 and d["rules"]["sam_lethal_m"] == 15.0
+    assert by["J"]["linkjam"] == {"erp_dbw": 33.0, "uplink_dbw": 50.0} and by["A"]["link"] == "radio" and by["R1"]["link"] == "land" and by["B1"]["radar"]["alone_s"] == 45.0
+    assert d["rules"]["link_need_db"] == 10.0 and d["rules"]["hop_db"] == 25.0
     for b in ("B1", "B2"):                                           # the batteries stand guard over the command post
         assert np.hypot(by[b]["e"] - by["C"]["e"], by[b]["n"] - by["C"]["n"]) < by[b]["radar"]["engage_km"]
     floors = np.array(by["B1"]["floors"]["km"])                      # what a battery on the plain cannot see under: least over open ground, most behind the range
@@ -258,7 +306,17 @@ def test_the_mission_runs_five_ways_and_each_step_does_what_it_should():
     assert mission(coast)["variants"]["protected"]["events"] == p["events"]                          # the same seed, the same story
 
 
-def test_ops_mission_command_prints_the_five_runs(monkeypatch, capsys):
+def test_played_many_times_a_run_has_a_mean_and_a_range():
+    coast = invented()
+    two = spread(coast, seeds=3, variants={key: VARIANTS[key] for key in ("alone", "sead")})
+    assert list(two) == ["alone", "sead"] and two["sead"]["label"] == "With missiles" and two["alone"]["plays"] == 3
+    assert two["alone"]["home"] == {"mean": 0.0, "min": 0.0, "max": 0.0} and two["alone"]["arrived"]["max"] == 0.0     # at height, whatever the dice
+    home = two["sead"]["home"]
+    assert home["min"] <= home["mean"] <= home["max"] <= 6.0 and home["mean"] > 5.0 and two["sead"]["sams"]["mean"] < two["alone"]["sams"]["mean"]
+    assert spread(coast, seeds=1, variants={"sead": VARIANTS["sead"]})["sead"]["exposure_s"]["mean"] > 0
+
+
+def test_ops_mission_command_prints_the_six_runs(monkeypatch, capsys):
     import sys
 
     from ew_toolbox.cli import main
@@ -269,6 +327,11 @@ def test_ops_mission_command_prints_the_five_runs(monkeypatch, capsys):
     assert all(label in text for label in ("Alone, at height", "With jamming", "Against a protected defender")) and "Battery 2" in text
     assert "fires an anti-radiation missile" in text and "reaches the command post" not in text      # the log leaves the link's comings and goings out
     assert "come home" in text and "6 of 6" in text and "0 of 4" in text and "takes Escort 1's towed decoy" in text
+    assert "With the links jammed" in text and "none" in text and "is cut off from the command post" in text and "played" not in text
+    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "ops-mission", "--plays", "1"])
+    main()
+    text = capsys.readouterr().out
+    assert "Each run played 1 times" in text and "0.0 (0 to 0)" in text
 
 
 def test_the_floor_of_a_radars_view():

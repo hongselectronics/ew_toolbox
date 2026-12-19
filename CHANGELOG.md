@@ -7,7 +7,7 @@
 - **Scenarios on an invented coast** (`ew_toolbox/ops/`, `ops-mission`). A game-level engine for search
   and fire-control radars, noise jamming through sidelobes, a networked picture with radio and relay
   links, anti-radiation missiles, emission control, decoys and navigation jamming, on relief generated
-  from a seed. One mission is run five ways. It is the demo's fifth scene, with
+  from a seed. One mission is run six ways. It is the demo's fifth scene, with
   a picker for the run and a card for any unit clicked on the chart; `--acmi` writes a run for Tacview. Notional throughout; see `docs/ops.md`.
 - **Synthetic aperture radar** (`ew_toolbox/sar/`). Range-compressed echoes of point scatterers, image
   formation by backprojection with snapshots as the aperture grows, a relief image with layover, shadow
@@ -56,6 +56,15 @@
   which widens the miss of the next; a frequency-agile radar takes 10 dB off a noise jammer (`Engine.run(shoot=,
   cm=, agile=)`, `Unit.sams`, `towed`, `chaff`). Tacview recordings show the batteries' missiles and take a
   shot-down aircraft off the map.
+- **Link jamming, and a sixth run of the mission** (`ew_toolbox/ops/`). A `LinkJammer` adds noise at the command
+  post's radio receiver and in the relay satellite's uplink; a link fails when jamming comes within 10 dB of its
+  signal, a sensor with both links jammed is cut off from the picture, and links that hop take 25 dB off the
+  jamming (`Engine.run(linkjam=, hop=)`). The new run, between jamming and missiles, takes the defender's last
+  four minutes of warning and leaves the batteries to search alone. The demo draws the jamming and the cut links,
+  and the film has a shot of it.
+- **Every run, played many times** (`ops.spread`, `ops-mission --plays N`, `web-data --plays N`): the mean and the
+  range of strikers over the target, aircraft home and missiles fired over N seeds. The demo marks the mean of
+  twenty plays on each run's bar.
 - **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
   Edge already installed, steps it one frame at a time on the graphics card and writes an MP4 at any
   size; `--hero` also cuts the README's animation. `pip install -e ".[film]"` brings what it needs.

@@ -13,6 +13,7 @@ missile or place.
 ```
 ew-toolbox ops-mission --run protected
 ew-toolbox ops-mission --run sead --acmi mission.acmi      # the same run as a Tacview recording
+ew-toolbox ops-mission --plays 20                          # every run twenty times: means and ranges
 ```
 
 ## The coast
@@ -29,6 +30,7 @@ sees another over the relief and the curve of the Earth.
 | Search radars | One look a turn at every aircraft in line of sight. The echo follows the radar equation from a reference range; detection is a draw against North's curve; two hits in three turns make a track |
 | Noise jamming | A jammer in the radar's band adds to its noise: through the sidelobes (28 dB down) unless it lies in the beam. A sidelobe canceller adds 20 dB of isolation, and nothing against a jammer in the beam. Frequency agility takes 10 dB off the noise wherever it comes from, because the jammer has to cover the whole band the radar hops in |
 | The picture | A track counts when the radar that holds it can reach the command post: by land line, by radio in line of sight, or through a relay satellite |
+| Link jamming | A link jammer in sight of the command post adds noise at its radio receiver. Jamming over signal there is the two radiated powers (33 dBW against a sensor's 17) less 20 log of the two ranges, and the radio fails when it rises above −10 dB. The same jammer fills the relay satellite's uplink, where both are at the same range: 50 dBW against a terminal's 45. A sensor with both links jammed is cut off: it still tracks, and nothing it tracks reaches the picture. Links that hop take 25 dB off the jamming |
 | Fire-control radars | Cued by the picture, a battery's radar locks in 6 s. Searching alone it takes 45 s and loses 12 dB, because it sweeps a sector instead of staring. Seconds an aircraft spends locked inside the 70 km envelope are *exposure* |
 | Batteries | A battery fires at an aircraft it has held for 8 s inside its envelope: one missile in the air for each aircraft, 12 s between its own shots, eight rounds. The missile flies at 1 km/s and needs the battery's lock all the way. If the lock breaks, the radar goes dark or it is destroyed, the missile flies wide. With the lock held to the end the miss is drawn from a spread of 8 m, and 15 m or less brings the aircraft down |
 | Towed decoy and chaff | An aircraft that carries them gives its towed decoy to the first missile that arrives. Chaff and a hard turn make the spread of the next misses three times wider, one bundle a missile |
@@ -37,7 +39,7 @@ sees another over the relief and the curve of the Earth.
 | Emission control | A radar that sees the missile coming goes dark until it lands, at least 60 s, and its decoy comes on. A decoy draws the missile |
 | Navigation jamming | A receiver in sight of the jammer loses satellite navigation where jamming exceeds the signal by 40 dB: 40 km for 10 W. A 25 dB anti-jam antenna would shrink that to 2.3 km. `gnss_footprint` maps where that happens over the relief |
 
-## The mission, five ways
+## The mission, six ways
 
 A package of four strikers, two escorts and a stand-off jammer crosses the coast to a command post behind
 the range and comes back. Two search radars on coastal hills, an early-warning aircraft behind the range,
@@ -49,8 +51,9 @@ battery has eight missiles. Each run adds one thing.
 | Alone, at height | nothing: straight in at 6,000 m | 21.9 min | 0 of 4 | 0 of 6 | 6 |
 | Low, through the pass | the relief, and a formation that closes into trail through the mountains | 19.8 min | 2 of 4 | 2 of 6 | 8 |
 | With jamming and decoys | noise on the search radars and the early-warning radar; a towed decoy and two bundles of chaff on each aircraft | 3.9 min | 4 of 4 | 5 of 6 | 9 |
-| With missiles | the escorts fire at a battery that locks on | 3.9 min | 4 of 4 | 6 of 6 | 3 |
-| Against a protected defender | sidelobe cancellers, frequency agility, emission control, decoys, navigation jamming | 16.4 min | 4 of 4 | 5 of 6 | 9 |
+| With the links jammed | noise at the command post's radio receiver and in the relay satellite's uplink | none | 4 of 4 | 5 of 6 | 9 |
+| With missiles | the escorts fire at a battery that locks on | none | 4 of 4 | 6 of 6 | 3 |
+| Against a protected defender | sidelobe cancellers, frequency agility, links that hop, emission control, decoys, navigation jamming | 16.4 min | 4 of 4 | 5 of 6 | 9 |
 
 *Warning* is how long the defender has had the package in its picture when it reaches its target.
 What the runs show:
@@ -65,9 +68,20 @@ What the runs show:
 - **Towed decoys and chaff** are what the batteries' missiles are spent on: of nine, four take a decoy
   and three are thrown off by chaff. The one aircraft lost is an escort that had used its decoy and
   both bundles.
-- **One missile** ends it: it lands 12 m from the radar, 33 s after the radar first locked on. The
+- **Link jamming** takes the rest of the warning. The East search radar and the early-warning aircraft
+  still track, but the relay's uplink is 5 dB under the jamming where it needs to be 10 dB over, and the
+  aircraft's radio up to 8 dB under. The command post never sees the package. The aircraft's radio does
+  get through for about two minutes each time its orbit brings it within 13 km of the command post,
+  where its own signal wins; it has nothing to report then, because noise still hides the package from
+  its radar. The batteries find the package themselves, 9 s later than with a cue, and take 45 s over
+  each new lock instead of 6, so aircraft spend 37 % less time under lock. The losses are the same:
+  through the pass, the relief decides when a battery can see, not the cue. On open ground it is the
+  other way round. A test on an open sea has a cued battery lock an aircraft at 6,000 m from 108 km,
+  and a battery whose cue is jammed from 44 km.
+- **One missile** ends it: it lands 11 m from the radar, 30 s after the radar first locked on. The
   battery had a missile of its own in the air, which flies wide. All six aircraft come home.
-- **A protected defender** makes the attacker spend all four missiles. One takes a decoy and three
+- **A protected defender** hops its links, so both get through 25 dB more jamming and the picture comes
+  back. It makes the attacker spend all four missiles. One takes a decoy and three
   miss a radar that has gone dark, by 50 to 86 m. The radar survives, but it was dark for four
   minutes, and the first time it went dark it dropped the missile it was guiding. It comes back on
   each time, and a towed decoy works once: a striker is lost late, with its decoy gone, to a missile
@@ -88,14 +102,34 @@ What the runs show:
 The numbers come from one seed. Another seed moves them; the tests check the order of the results,
 not their values.
 
+### Played twenty times
+
+Every detection and every miss is a draw, so one play is one story. `spread` plays each run with
+twenty different seeds (`ew-toolbox ops-mission --plays 20`), and gives the mean with the least and
+the most:
+
+| Run | Strikers over the target | Aircraft home | Batteries fired |
+| --- | --- | --- | --- |
+| Alone, at height | 0.0 (0 to 0) | 0.0 (0 to 0) | 7.2 (6 to 10) |
+| Low, through the pass | 2.3 (2 to 4) | 2.1 (1 to 5) | 8.1 (8 to 9) |
+| With jamming and decoys | 4.0 (3 to 4) | 4.8 (4 to 5) | 8.9 (8 to 9) |
+| With the links jammed | 4.0 (4 to 4) | 5.0 (4 to 5) | 9.0 (9 to 9) |
+| With missiles | 4.0 (4 to 4) | 6.0 (6 to 6) | 3.0 (3 to 3) |
+| Against a protected defender | 4.0 (4 to 4) | 5.6 (5 to 6) | 8.7 (2 to 9) |
+
+The order of the runs holds. The run through the pass without help is the one that depends most on
+the dice, and link jamming is worth a tenth of an aircraft here, because the decoys and chaff are
+already taking most of the batteries' missiles. The demo marks each of these means on its bars.
+
 ## What is not modelled
 
 A battery's missile is a point that flies at one speed toward its aircraft and needs its battery's
 lock throughout: it has no seeker of its own, and its envelope is one range whatever the height or
 the aspect. The towed decoy, the chaff and frequency agility are one rule each, not models of what a
 radar does about them. There is no home-on-jam, no clutter or ambiguities, and no fuel or weapons
-load. The anti-radiation missile is a point that flies straight. The relay satellite is a link that
-is up or down, and nothing jams the links. *Exposure*, the seconds aircraft spend locked inside an
+load. The anti-radiation missile is a point that flies straight. A link is a threshold on jamming
+over signal at one receiver: there is no data rate, no error coding, and no antenna pattern on
+either end, and the relay satellite is a single uplink at one range. *Exposure*, the seconds aircraft spend locked inside an
 envelope, is still in each run's summary; it stops counting for an aircraft that is shot down, so it
 no longer orders the runs.
 
@@ -112,6 +146,8 @@ print(s["arrived"], s["home"], s["lost"], [(m["kind"], m["outcome"]) for m in ru
 `play(run="sead")` returns the sheet, the units and one run's record; `ew_toolbox.tacview.scenes.record_mission`
 turns that into a Tacview recording, with the invented coast laid down in mid-ocean and its shoreline drawn.
 
-`Engine(sheet, units, rules).run(jam=..., arm=..., emcon=..., gnss=..., cancel=..., net=..., shoot=..., cm=..., agile=...)`
+`Engine(sheet, units, rules).run(jam=..., arm=..., emcon=..., gnss=..., cancel=..., net=..., shoot=..., cm=..., agile=..., linkjam=..., hop=...)`
 plays any set of `Unit` objects; `tests/test_ops.py` has small examples on an open sea. A battery shoots
-when its `Unit` has `sams`, and an aircraft uses its `towed` and `chaff` when the run has `cm=True`.
+when its `Unit` has `sams`, an aircraft uses its `towed` and `chaff` when the run has `cm=True`, and a unit
+with a `LinkJammer` jams the links when the run has `linkjam=True`. `spread(sheet, seeds=20)` plays every
+run that many times and returns the mean and the range of how each ends.
