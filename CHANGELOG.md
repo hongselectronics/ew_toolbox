@@ -40,7 +40,11 @@
   the power they need; a second receive antenna that shows where each echo came from; fringes between two passes
   over a relief grid, and the heights back from two pairs of passes without unwrapping; and a spotlight dwell
   against the strip pass. The demo's Radar image scene plays them from a picker, and a one-minute clip shows them.
-- **Coverage domes** in the demo's Operations and Jammer run scenes. A dome's radius is the radar's reach, its
+- **Standing off** (`ew_toolbox/engage/standoff.py`). A radar's reach under noise and its burn-through range, the
+  crossing of jammed radars' bearings with its ellipse, a range tracker walked off by a repeater (and a
+  leading-edge tracker that is not), and the gain and power of a decoy's repeater. The demo's new Stand-off scene
+  plays them in four acts and takes the place of Jammer run, where an aircraft flew a noise jammer past the ships.
+- **Coverage domes** in the demo's Operations and Stand-off scenes. A dome's radius is the radar's reach, its
   lower edge the lowest height the relief lets it see (`Sheet.floors`), and under jamming it shrinks, with a bite
   toward the jammer (`cover` and `notch` in each run).
 - **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
