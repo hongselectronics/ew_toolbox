@@ -14,14 +14,9 @@ Electronic warfare, worked out in Python and drawn on a chart.
 install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
 two minutes.
 
-<details>
-<summary>Watch the 16-second demo preview with spectrum and waterfall views</summary>
+[![Doppler and pulse spectra with waterfalls, a ship coming into focus in SAR, the effect of noise jamming on two ships, and the Operations replay](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
 
-[![Emitter hunt shows a shifting Doppler peak and Beam timing shows pulses in the waterfall, followed by radar imaging and Operations](docs/demo/hero.gif)](https://hongselectronics.github.io/ew_toolbox/demo/)
-
-In [Emitter hunt](https://hongselectronics.github.io/ew_toolbox/demo/#hunt) or [Beam timing](https://hongselectronics.github.io/ew_toolbox/demo/#scan), select **Spectrum** to switch receivers and compare the cyan trace with the gold **Max hold** trace. The waterfall shows the newest samples at the top.
-
-</details>
+Select **Spectrum** in [Emitter hunt](https://hongselectronics.github.io/ew_toolbox/demo/#hunt) or [Beam timing](https://hongselectronics.github.io/ew_toolbox/demo/#scan) to compare the cyan trace with the gold **Max hold** trace. In [Radar image](https://hongselectronics.github.io/ew_toolbox/demo/#sar), watch Ship A come into focus or select **Fakes** to see how noise obscures two ships.
 
 The demo plays six scenes that this package computes from fixed seeds:
 
