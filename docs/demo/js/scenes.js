@@ -665,12 +665,17 @@ export class Ops extends Scene {
         if (P.e[i + 1] !== P.e[i] || P.n[i + 1] !== P.n[i]) o.m.rotation.y = -Math.atan2(P.e[i + 1] - P.e[i], P.n[i + 1] - P.n[i]);
       }
       o.dead = V.dead_at[u.id] !== undefined && t >= V.dead_at[u.id];
-      o.on = !!u.radar && within(V.radiating[u.id], k);
+      o.on = !!u.radar && !o.dead && within(V.radiating[u.id], k);
       o.m.material.opacity = o.dead ? 0.22 : 1;
       if (this.lost[u.id]) { const mk = this.lost[u.id]; o.m.visible = !o.dead; mk.visible = o.dead; mk.position.copy(o.p); }
       if (u.role === 'decoy') o.m.visible = !!V.flags.emcon && within(V.radiating[u.id], k);
       if (u.role === 'gnss') { o.m.visible = !!V.flags.gnss; o.tag.show = o.m.visible; }
-      if (o.ring) o.ring.material.opacity = o.dead ? 0.08 : o.on ? 0.5 : 0.18;
+      if (u.role === 'battery') {
+        // Use the recorded casualty, not the missile's intended target. A decoy can take the hit.
+        o.m.visible = o.tag.show = o.ring.visible = !o.dead;
+        o.ring.material.opacity = o.on ? 0.5 : 0.18;
+        if (o.dead && this.sel === u.id) this.sel = null;
+      }
       if (o.sweep) {
         const un = o.sweep.material.uniforms; o.sweep.visible = o.on;
         un.uAz.value = wall * 0.55 + u.id.charCodeAt(0); un.uR.value = Math.max(this.reachOf(o, u, V, t, wall), 0.5);
@@ -687,9 +692,13 @@ export class Ops extends Scene {
     this.denied.visible = !!V.flags.gnss;
     this.world.radar(V.flags.gnss ? this.assets.gnss.tex : null, this.coast.window.e0, this.coast.window.e1, 1e6, HEX.sodium);   // where a receiver 150 m up loses satellite navigation
     const used = new Set(), held = { B1: 0, B2: 0 };
+    this.activeLocks = [];
     for (const [key, runs] of Object.entries(V.lock)) {
       if (!within(runs, k)) continue;
-      const [b, a] = key.split('|'); held[b] += 1; used.add(key);
+      const [b, a] = key.split('|');
+      if (U[b].dead) continue;           // a recorded lock interval can include the impact frame
+      this.activeLocks.push([b, a]);
+      held[b] += 1; used.add(key);
       setSeg(this.seg(key, { color: HEX.magenta, width: 2, gain: 1.9 }), U[b].p, U[a].p);
     }
     if (jamming) for (const id of ['R1', 'R2', 'A']) if (U[id].on) {
@@ -708,7 +717,9 @@ export class Ops extends Scene {
     const heard = this.heard = d.units.filter((u) => u.radar?.role === 'search' && (this.links[u.id] ?? 1) !== 4 && !(V.dead_at[u.id] <= t));
     for (const [key, line] of Object.entries(this.segs)) line.visible = used.has(key);
     const fly = (s, m) => {                          // a missile along its track: every point a step apart, and the last where it ended
-      const live = !!m && t >= m.t0 && t <= m.t1 + (m.kind === 'sam' ? 2 : 10); s.m.visible = s.trail.visible = live; if (!live) return;
+      const live = !!m && t >= m.t0 && t <= m.t1 + (m.kind === 'sam' ? 2 : 10);
+      s.m.visible = s.trail.visible = live && !(m.kind !== 'sam' && t >= m.t1 && U[m.target].dead);
+      if (!s.m.visible) return;
       const n = m.track.length, last = m.t0 + (n - 2) * m.step_s, x = (t - m.t0) / m.step_s;
       const j = t >= last ? n - 2 : Math.floor(x), f = t >= m.t1 ? 1 : t >= last ? (t - last) / Math.max(m.t1 - last, 1e-6) : x - j, a = m.track[j], b = m.track[j + 1];
       const p = at(lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)); s.m.position.copy(p); s.m.rotation.y = -Math.atan2(b[0] - a[0], b[1] - a[1]);
@@ -723,8 +734,9 @@ export class Ops extends Scene {
     for (const id of ['R1', 'R2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].on ? `sees ${fmt(V.cover[id][Math.min(Math.floor(t / d.reach_dt), V.cover[id].length - 1)], 0)} km` : 'off the air'}${this.links[id] === 4 ? ', cut off' : ''}</small>`);
     U.C.tag.set(`Command post${heard.length < 3 ? `<small>hears ${num(heard.length)} of three sensors</small>` : ''}`);
     for (const id of ['B1', 'B2']) {
+      if (U[id].dead) continue;
       const left = U[id].u.sams - sams.filter((m) => m.shooter === id && m.t0 <= t).length;
-      U[id].tag.set(`${U[id].u.name}<small>${U[id].dead ? 'destroyed' : `${!U[id].on ? 'dark' : held[id] ? `locked on ${held[id]}` : 'searching'}, ${left} missiles left`}</small>`);
+      U[id].tag.set(`${U[id].u.name}<small>${!U[id].on ? 'dark' : held[id] ? `locked on ${held[id]}` : 'searching'}, ${left} missiles left</small>`);
     }
     U.J.tag.set(`Stand-off jammer<small>${jamming ? (cutting ? 'noise on the radars and the links' : 'noise on the search radars') : V.flags.jam ? 'holding its noise' : 'silent'}</small>`);
     U.A.tag.set(`Early-warning aircraft<small>${link === 2 ? 'linked by radio' : link === 4 ? 'cut off: its links are jammed' : 'linked by satellite'}</small>`);
@@ -817,7 +829,7 @@ export class Ops extends Scene {
     const d = this.d, V = this.V, U = this.units, o = U[this.sel], u = o.u, k = t, name = (id) => U[id].u.name, yes = (x) => (x ? 'yes' : 'no');
     const rows = [[u.name, o.dead ? (u.flies ? 'shot down' : 'destroyed') : u.side === 'blue' ? 'attacker' : 'defender', o.tone]], { sams } = this.kinds;
     if (u.side === 'blue') {
-      const by = Object.keys(V.lock).filter((key) => key.endsWith(`|${u.id}`) && within(V.lock[key], k)).map((key) => name(key.split('|')[0]));
+      const by = this.activeLocks.filter(([, a]) => a === u.id).map(([b]) => name(b));
       const under = Object.entries(V.lock).filter(([key]) => key.endsWith(`|${u.id}`)).reduce((sum, [, runs]) => sum + runs.reduce((x, [a, b]) => x + Math.max(0, Math.min(b, k) - a), 0), 0);
       rows.push(['In the defender\u2019s picture', yes(within(V.picture[u.id], k))], ['Locked by', by.join(', ') || 'nobody', by.length ? 'magenta' : ''], ['Seconds under lock so far', fmt(under, 0)],
         ['Satellite navigation', within(V.denied[u.id], k) ? 'jammed' : 'working', within(V.denied[u.id], k) ? 'sodium' : '']);
@@ -828,7 +840,7 @@ export class Ops extends Scene {
       const tracks = Object.keys(V.track).filter((key) => key.startsWith(`${u.id}|`) && within(V.track[key], k)).length, link = this.links[u.id] ? (this.links[u.id] === 2 ? 'radio' : this.links[u.id] === 4 ? 'nothing: its links are jammed' : 'relay satellite') : 'land line';
       rows.push(['Radiating', yes(o.on)], ['Sees a small aircraft at', `${fmt(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0)} km`, this.jamming ? 'sodium' : ''], ['Tracks it holds', String(tracks)], ['Reaches the command post by', link, this.links[u.id] === 4 ? 'sodium' : '']);
     } else if (u.radar?.role === 'fire') {
-      const on = Object.keys(V.lock).filter((key) => key.startsWith(`${u.id}|`) && within(V.lock[key], k)).map((key) => name(key.split('|')[1]));
+      const on = this.activeLocks.filter(([b]) => b === u.id).map(([, a]) => name(a));
       rows.push(['Radar', o.dead ? 'destroyed' : o.on ? 'radiating' : 'dark', o.on ? 'magenta' : ''], ['Locked on', on.join(', ') || 'nothing'], ['Its own missiles left', `${u.sams - sams.filter((m) => m.shooter === u.id && m.t0 <= t).length} of ${u.sams}`], ['Missiles on their way to it', String(V.missiles.filter((m) => m.target === u.id && m.t0 <= t && t < m.t1).length), 'ice']);
     } else if (u.role === 'decoy') rows.push(['Radiating', yes(within(V.radiating[u.id], k))], ['Stands in for', name(u.guards)]);
     else if (u.role === 'gnss') rows.push(['Radiated power', `${fmt(d.rules.gnss_erp_w, 0)} W`], ['Denies navigation within', `${fmt(d.rules.gnss_denied_km, 0)} km`, 'sodium'], ['Shadowed by the relief', `${d.rules.gnss_shadow_pct} % of that circle`], ['Against an anti-jam antenna', `${fmt(d.rules.gnss_denied_antijam_km, 1)} km`]);
@@ -855,6 +867,14 @@ export class Ops extends Scene {
     el.innerHTML = `<div class="pick${d.order.length > 5 ? ' rows' : ''}" role="group" aria-label="Which run to play">${d.order.map((key) => `<button type="button" data-k="${key}" aria-pressed="${key === this.v}">${SHORT[key]}</button>`).join('')}</div>
       <label class="check"><input type="checkbox"${this.domes ? ' checked' : ''}> Show what each radar covers</label>
       <h3>Aircraft that come home, of six</h3><div class="bars">${d.order.map(row).join('')}</div>${sp ? `<p class="fine">Bar: this play. Tick and small figure: the mean of ${Object.values(sp)[0].plays} plays with other draws.</p>` : ''}`;
+    const tally = sp?.[this.v];
+    if (this.V.flags.arm && tally?.plays > 0 && tally.plays_with_battery_loss !== undefined) {
+      const losses = tally.plays_with_battery_loss;
+      const line = document.createElement('p');
+      line.className = 'fine';
+      line.textContent = `At least one battery destroyed in ${losses} of ${tally.plays} simulated plays (${fmt(100 * losses / tally.plays, 0)}%).`;
+      el.appendChild(line);
+    }
     el.querySelector('input').addEventListener('change', (ev) => { this.domes = ev.target.checked; });
     el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.v = b.dataset.k; this.extra(el, refresh); refresh(); }));
   }
@@ -865,12 +885,12 @@ export class Ops extends Scene {
     const P = (o) => [X(o.p.x), Y(-o.p.z)];
     g.strokeStyle = 'rgba(234,227,210,.34)'; g.lineWidth = 1.2;
     for (const line of this.coast.coast) { g.beginPath(); line.forEach(([e, n], i) => (i ? g.lineTo(X(e), Y(n)) : g.moveTo(X(e), Y(n)))); g.stroke(); }
-    for (const id of ['B1', 'B2']) { const o = U[id], [x, y] = P(o); g.strokeStyle = o.dead ? 'rgba(255,61,158,.12)' : o.on ? 'rgba(255,61,158,.55)' : 'rgba(255,61,158,.25)'; g.setLineDash(o.on ? [] : [6, 6]); g.beginPath(); g.arc(x, y, o.u.radar.engage_km * sc, 0, 7); g.stroke(); g.setLineDash([]); }
+    for (const id of ['B1', 'B2']) { const o = U[id]; if (!o.ring.visible) continue; const [x, y] = P(o); g.strokeStyle = o.on ? 'rgba(255,61,158,.55)' : 'rgba(255,61,158,.25)'; g.setLineDash(o.on ? [] : [6, 6]); g.beginPath(); g.arc(x, y, o.u.radar.engage_km * sc, 0, 7); g.stroke(); g.setLineDash([]); }
     g.strokeStyle = '#FF3D9E'; g.lineWidth = 2;
-    for (const [key, runs] of Object.entries(V.lock)) if (within(runs, k)) { const [b, a] = key.split('|'), [x0, y0] = P(U[b]), [x1, y1] = P(U[a]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+    for (const [b, a] of this.activeLocks) { const [x0, y0] = P(U[b]), [x1, y1] = P(U[a]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
     for (const o of Object.values(U)) {
       const u = o.u, [x, y] = P(o);
-      if (u.side === 'red') { if (u.role === 'decoy' || (u.role === 'gnss' && !V.flags.gnss)) continue; g.fillStyle = o.dead ? 'rgba(255,61,158,.25)' : u.role === 'gnss' ? '#FFC53A' : '#FF3D9E'; g.fillRect(x - 4, y - 4, 8, 8); continue; }
+      if (u.side === 'red') { if (u.role === 'decoy' || !o.m.visible) continue; g.fillStyle = o.dead ? 'rgba(255,61,158,.25)' : u.role === 'gnss' ? '#FFC53A' : '#FF3D9E'; g.fillRect(x - 4, y - 4, 8, 8); continue; }
       if (o.dead) { g.strokeStyle = 'rgba(189,239,255,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); continue; }
       const seen = within(V.picture[u.id], k);
       g.beginPath(); g.arc(x, y, u.role === 'jammer' ? 6 : 5, 0, 7);

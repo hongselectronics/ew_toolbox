@@ -310,10 +310,22 @@ def test_played_many_times_a_run_has_a_mean_and_a_range():
     coast = invented()
     two = spread(coast, seeds=3, variants={key: VARIANTS[key] for key in ("alone", "sead")})
     assert list(two) == ["alone", "sead"] and two["sead"]["label"] == "With missiles" and two["alone"]["plays"] == 3
+    assert two["alone"]["plays_with_battery_loss"] == 0 and two["sead"]["plays_with_battery_loss"] == 3
     assert two["alone"]["home"] == {"mean": 0.0, "min": 0.0, "max": 0.0} and two["alone"]["arrived"]["max"] == 0.0     # at height, whatever the dice
     home = two["sead"]["home"]
     assert home["min"] <= home["mean"] <= home["max"] <= 6.0 and home["mean"] > 5.0 and two["sead"]["sams"]["mean"] < two["alone"]["sams"]["mean"]
     assert spread(coast, seeds=1, variants={"sead": VARIANTS["sead"]})["sead"]["exposure_s"]["mean"] > 0
+
+
+def test_battery_loss_counts_plays_and_excludes_decoys(monkeypatch):
+    outcomes = [{"D2": 10, "S1": 12}, {"B1": 15, "B2": 20}, {}]
+
+    def replay(self, seed, **flags):
+        return {"dead_at": outcomes[seed], "summary": {"sams": 0, "exposure_s": 0}}
+
+    monkeypatch.setattr(Engine, "run", replay)
+    stats = spread(seeds=len(outcomes), variants={"protected": VARIANTS["protected"]})["protected"]
+    assert stats["plays_with_battery_loss"] == 1 and stats["plays"] == 3
 
 
 def test_ops_mission_command_prints_the_six_runs(monkeypatch, capsys):
@@ -332,6 +344,7 @@ def test_ops_mission_command_prints_the_six_runs(monkeypatch, capsys):
     main()
     text = capsys.readouterr().out
     assert "Each run played 1 times" in text and "0.0 (0 to 0)" in text
+    assert "plays losing a battery" in text and "1/1 (100%)" in text
 
 
 def test_the_floor_of_a_radars_view():
