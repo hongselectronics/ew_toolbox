@@ -414,9 +414,11 @@ def _add_scene_commands(sub) -> None:
     ts.add_argument("--speed", type=float, default=1.0, help="Playback speed (10 = ten times faster than real time)")
     ts.add_argument("--repeat", type=int, default=1, help="Serve this many connections, one after another")
 
-    om = sub.add_parser("ops-mission", help="Run the mission on the invented coast five ways and print what each added thing bought")
-    om.add_argument("--run", default=None, choices=["alone", "masked", "jammed", "sead", "protected"], help="Also print this run's log")
+    om = sub.add_parser("ops-mission", help="Run the mission on the invented coast six ways and print what each added thing bought")
+    om.add_argument("--run", default=None, choices=["alone", "masked", "jammed", "cut", "sead", "protected"], help="Also print this run's log")
     om.add_argument("--seed", type=int, default=5)
+    om.add_argument("--plays", type=int, default=0, metavar="N", help="Also play every run N times with different draws and print the mean and "
+                                                                       "the range of how it ends (20 takes about two minutes)")
     om.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of one run: the one --run names, or the protected one")
 
     wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the five scenes, "
@@ -427,6 +429,7 @@ def _add_scene_commands(sub) -> None:
     wd.add_argument("--fetch-terrain", default=None, metavar="NPZ", help="First download the chart's elevation tiles into "
                                                                          "this file (about 15 MB, public, no account)")
     wd.add_argument("--detail", type=float, default=1.0, help="Pixel detail of the radar close-ups; below 1 is coarser and quicker (default 1)")
+    wd.add_argument("--plays", type=int, default=20, help="How many times each run of the mission is played for its averages; fewer is quicker, 0 leaves them out (default 20)")
 
 
 def _save_acmi(rec, path) -> None:
@@ -440,14 +443,23 @@ def _run_scene_command(args) -> None:
         from .ops import mission
 
         d = mission(seed=args.seed)
-        print("One mission on an invented coast, run five ways (notional parameters). Four strikers and two escorts go in;")
+        print("One mission on an invented coast, run six ways (notional parameters). Four strikers and two escorts go in;")
         print("the batteries fire at what they lock, and the escorts fire at the batteries' radars.")
         print(f"  {'run':<30}{'warning':>10}{'over target':>13}{'come home':>11}{'batteries fired':>17}{'escorts fired':>15}  radars destroyed")
         for key in d["order"]:
             v = d["variants"][key]
             s = v["summary"]
             lost = ", ".join(u["name"] for u in d["units"] if u["id"] in s["kills"] and u["role"] == "battery") or "none"
-            print(f"  {v['label']:<30}{s['warning_s'] / 60:>7.1f} min{s['arrived']:>8} of 4{s['home']:>6} of 6{s['sams']:>17}{s['missiles']:>15}  {lost}")
+            warning = "none" if s["warning_s"] is None else f"{s['warning_s'] / 60:.1f} min"
+            print(f"  {v['label']:<30}{warning:>10}{s['arrived']:>8} of 4{s['home']:>6} of 6{s['sams']:>17}{s['missiles']:>15}  {lost}")
+        if args.plays:
+            from .ops import spread
+
+            print(f"\nEach run played {args.plays} times with different draws: the mean, and the least and the most")
+            print(f"  {'run':<30}{'over target':>20}{'come home':>20}{'batteries fired':>20}")
+            cell = lambda x: f"{x['mean']:.1f} ({x['min']:.0f} to {x['max']:.0f})"                # noqa: E731
+            for v in spread(seeds=args.plays).values():
+                print(f"  {v['label']:<30}{cell(v['arrived']):>20}{cell(v['home']):>20}{cell(v['sams']):>20}")
         if args.run:
             print(f"\nLog of the run '{args.run}':")
             for e in d["variants"][args.run]["events"]:
@@ -471,8 +483,8 @@ def _run_scene_command(args) -> None:
             meta = STRAIT.bake(terrain, args.out)
             print(f"Baked the relief: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, "
                   f"deepest {meta['deepest_m']} m")
-        print("Running the five scenes (about twenty seconds)...", flush=True)
-        write_scenes(args.out, STRAIT, log=print, detail=args.detail)
+        print("Running the five scenes (about two minutes; most of it is the mission's averages, which --plays shortens)...", flush=True)
+        write_scenes(args.out, STRAIT, log=print, detail=args.detail, plays=args.plays)
         print(f"Saved the demo's data to {args.out}")
         return
     if args.cmd == "tacview-stream":

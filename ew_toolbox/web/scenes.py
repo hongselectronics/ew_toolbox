@@ -393,11 +393,12 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
     return out
 
 
-def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 1.0) -> dict:
+def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 1.0, plays: int = 20) -> dict:
     """Run the scenes and write ``hunt.json``, ``scan.json``, ``standoff.json``, ``sar.json`` (with its pictures) and ``ops.json`` (with its invented sheet) into ``out_dir``.
 
     The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
-    ``detail`` below 1 coarsens the radar close-ups, which take most of the time.
+    ``detail`` below 1 coarsens the radar close-ups. ``plays`` is how many times each run of the mission is played with
+    different draws for the averages beside its results; that takes most of the time, and 0 leaves them out.
     """
     from .chart import unpack_heights
 
@@ -424,12 +425,14 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 
         sizes[data["id"]] = os.path.getsize(path)
         if log:
             log(f"  {data['id']}.json  {sizes[data['id']] / 1e3:.0f} kB")
-    from ..ops import invented, mission  # the mission on the invented coast brings its own sheet
+    from ..ops import invented, mission, spread  # the mission on the invented coast brings its own sheet
 
     coast = invented()
     coast.bake(out_dir)
     path = os.path.join(out_dir, "ops.json")
     data = mission(coast)
+    if plays:
+        data["spread"] = spread(coast, plays)
     for name, pixels in data.pop("images").items():
         from PIL import Image
 

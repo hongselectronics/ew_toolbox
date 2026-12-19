@@ -1,17 +1,18 @@
-"""One connected mission on the invented coast, run five ways.
+"""One connected mission on the invented coast, run six ways.
 
 A strike package (four strikers in formation, two escorts with receivers and anti-radiation
 missiles, a stand-off jammer over the sea) crosses the coast to a point inland and comes back. A
 defender's network waits for it: two search radars on the range, an early-warning aircraft behind
 it linked by radio or through a relay satellite, a command post, and two batteries whose
-fire-control radars guard the pass and whose missiles follow the radars' locks. The five runs add
+fire-control radars guard the pass and whose missiles follow the radars' locks. The six runs add
 one thing at a time:
 
 ``alone``      the package flies straight in at height, with nothing to help it
 ``masked``     it comes in low and through the pass, with the relief between it and the radars
 ``jammed``     the stand-off jammer is switched on, and each aircraft has a towed decoy and chaff (soft kill)
+``cut``        the jammer also fills the defender's radio link and the relay satellite's uplink with noise
 ``sead``       the escorts fire at the fire-control radars that lock on (hard kill)
-``protected``  the defender answers: sidelobe cancellers, frequency agility, emission control, decoys, navigation jamming
+``protected``  the defender answers: sidelobe cancellers, frequency agility, hopping links, emission control, decoys, navigation jamming
 
 The result of each run is how many of the six aircraft come home, and how many strikers were still
 flying over the target. *Exposure*, the seconds each aircraft spends locked by a fire-control radar
@@ -24,15 +25,16 @@ from __future__ import annotations
 import numpy as np
 
 from .coast import Sheet, invented
-from .engine import Engine, NoiseJammer, RadarSet, Rules, Unit, gnss_denied_km, gnss_footprint
+from .engine import Engine, LinkJammer, NoiseJammer, RadarSet, Rules, Unit, gnss_denied_km, gnss_footprint
 
 VARIANTS = {
     "alone": {"label": "Alone, at height", "route": "direct", "flags": {}},
     "masked": {"label": "Low, through the pass", "route": "masked", "flags": {}},
     "jammed": {"label": "With jamming and decoys", "route": "masked", "flags": {"jam": True, "cm": True}},
-    "sead": {"label": "With missiles", "route": "masked", "flags": {"jam": True, "cm": True, "arm": True}},
+    "cut": {"label": "With the links jammed", "route": "masked", "flags": {"jam": True, "cm": True, "linkjam": True}},
+    "sead": {"label": "With missiles", "route": "masked", "flags": {"jam": True, "cm": True, "linkjam": True, "arm": True}},
     "protected": {"label": "Against a protected defender", "route": "masked",
-                  "flags": {"jam": True, "cm": True, "arm": True, "emcon": True, "gnss": True, "cancel": True, "agile": True}},
+                  "flags": {"jam": True, "cm": True, "linkjam": True, "arm": True, "emcon": True, "gnss": True, "cancel": True, "agile": True, "hop": True}},
 }
 
 
@@ -97,7 +99,8 @@ def build(sheet: Sheet, route: str = "masked", duration_s: float = 2640.0, dt: f
     units = [Unit(f"S{i}", f"Striker {i}", "blue", "striker", pack["paths"][f"S{i}"], rcs_m2=3.0, towed=1, chaff=2) for i in (1, 2, 3, 4)]
     units += [Unit(f"E{i}", f"Escort {i}", "blue", "escort", pack["paths"][f"E{i}"], rcs_m2=3.0, esm=True, arms=2, towed=1, chaff=2) for i in (1, 2)]
     units.append(Unit("J", "Stand-off jammer", "blue", "jammer", _racetrack((250, 52), 34.0, 9000.0, 210.0, steps, dt), rcs_m2=25.0,
-                      jammer=NoiseJammer(erp_dbw=33.0, bandwidth_hz=300e6, bands=("L", "S"), on_s=60.0, off_s=(steps - 1) * dt - 30.0)))   # on before the package can be seen, off once it is away
+                      jammer=NoiseJammer(erp_dbw=33.0, bandwidth_hz=300e6, bands=("L", "S"), on_s=60.0, off_s=(steps - 1) * dt - 30.0),
+                      linkjam=LinkJammer(erp_dbw=33.0, uplink_dbw=50.0, on_s=60.0, off_s=(steps - 1) * dt - 30.0)))   # on before the package can be seen, off once it is away
     e1, e2, cp = site(150, 170, 5.0), site(345, 168, 5.0), (268.0, 314.0)             # the search radars on coastal hills, the command post where the package is going
     b1, b2 = (222.0, 276.0), (276.0, 298.0)                                                # the batteries on the plain behind the range, between the coast and what they guard
     units += [Unit("R1", "Search radar West", "red", "search", here(*e1, 30.0), radar=RadarSet(**search), link="land"),
@@ -123,6 +126,29 @@ def play(sheet: Sheet | None = None, run: str = "protected", seed: int = 5, dura
     result = Engine(sheet, units, Rules(), dt).run(seed=seed, **v["flags"])
     result.update(label=v["label"], route=v["route"], dt=dt)
     return sheet, units, result
+
+
+def spread(sheet: Sheet | None = None, seeds: int = 20, duration_s: float = 2640.0, dt: float = 1.0, variants=None) -> dict:
+    """Each run played ``seeds`` times with different draws: the mean and the range of how it ends.
+
+    One seed is one story. Every detection and every miss is a draw, so another seed tells another story;
+    this says how much of a result belongs to the run and how much to the dice. Returns, for each run,
+    ``{"label", "plays", "home", "arrived", "sams", "exposure_s"}`` with ``mean``, ``min`` and ``max`` in each.
+    """
+    sheet, rules, out = sheet or invented(), Rules(), {}
+    for key, v in (variants or VARIANTS).items():
+        units = build(sheet, v["route"], duration_s, dt)
+        eng, over = Engine(sheet, units, rules, dt), float(np.argmax(units[0].path[:, 1]) * dt)
+        got = {"home": [], "arrived": [], "sams": [], "exposure_s": []}
+        for seed in range(seeds):
+            res = eng.run(seed=seed, **v["flags"])
+            down = res["dead_at"]
+            got["home"].append(sum(u.role in ("striker", "escort") and u.id not in down for u in units))
+            got["arrived"].append(sum(u.role == "striker" and down.get(u.id, np.inf) > over for u in units))
+            got["sams"].append(res["summary"]["sams"])
+            got["exposure_s"].append(res["summary"]["exposure_s"])
+        out[key] = {"label": v["label"], "plays": seeds, **{name: {"mean": round(float(np.mean(x)), 2), "min": float(np.min(x)), "max": float(np.max(x))} for name, x in got.items()}}
+    return out
 
 
 def mission(sheet: Sheet | None = None, seed: int = 5, duration_s: float = 2640.0, dt: float = 1.0, variants=None) -> dict:
@@ -154,7 +180,9 @@ def mission(sheet: Sheet | None = None, seed: int = 5, duration_s: float = 2640.
             units_out = [{"id": u.id, "name": u.name, "side": u.side, "role": u.role, "flies": u.flies,
                           **({} if u.flies else {"e": round(float(u.path[0, 0]), 2), "n": round(float(u.path[0, 1]), 2), "alt": round(float(u.path[0, 2]) / 1e3, 3)}),
                           **({"radar": {"role": u.radar.role, "band": u.radar.band, "detect_km": u.radar.detect_km, "reach_km": u.radar.reach_km,
-                                        "engage_km": u.radar.engage_km, "scan_s": u.radar.scan_s, "beamwidth_deg": u.radar.beamwidth_deg}} if u.radar else {}),
+                                        "engage_km": u.radar.engage_km, "scan_s": u.radar.scan_s, "beamwidth_deg": u.radar.beamwidth_deg,
+                                        **({"cue_s": u.radar.cue_s, "alone_s": u.radar.alone_s, "alone_db": u.radar.alone_db} if u.radar.role == "fire" else {})}} if u.radar else {}),
+                          **({"link": u.link} if u.link else {}), **({"linkjam": {"erp_dbw": u.linkjam.erp_dbw, "uplink_dbw": u.linkjam.uplink_dbw}} if u.linkjam else {}),
                           **({"floors": sheet.floors(float(u.path[0, 0]), float(u.path[0, 1]), float(u.path[0, 2]), u.radar.engage_km or u.radar.detect_km)}
                              if u.radar and not u.flies else {}),
                           **({"guards": u.guards} if u.guards else {}), **({"arms": u.arms} if u.arms else {}), **({"sams": u.sams} if u.sams else {}),
@@ -170,6 +198,7 @@ def mission(sheet: Sheet | None = None, seed: int = 5, duration_s: float = 2640.
             "rules": {"arm_range_km": rules.arm_range_km, "arm_speed_kms": rules.arm_speed_kms, "lethal_m": rules.lethal_m, "dark_s": rules.dark_s,
                       "seeker_deg": rules.seeker_deg, "gnss_threshold_db": rules.gnss_threshold_db, "canceller_db": rules.canceller_db, "agile_db": rules.agile_db,
                       "sam_after_s": rules.sam_after_s, "sam_speed_kms": rules.sam_speed_kms, "sam_lethal_m": rules.sam_lethal_m, "chaff_x": rules.chaff_x,
+                      "link_erp_dbw": rules.link_erp_dbw, "relay_erp_dbw": rules.relay_erp_dbw, "link_need_db": rules.link_need_db, "hop_db": rules.hop_db,
                       "gnss_erp_w": round(10 ** (g.erp_dbw / 10.0), 1), "gnss_denied_km": round(denied_km, 1),
                       "gnss_denied_antijam_km": round(gnss_denied_km(g.erp_dbw, rules.gnss_threshold_db + 25.0), 1), "gnss_shadow_pct": round(100 * shadow)},
             "gnss_file": "ops_gnss.png", "images": {"ops_gnss.png": picture}}
