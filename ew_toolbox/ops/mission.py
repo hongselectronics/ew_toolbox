@@ -93,7 +93,7 @@ def build(sheet: Sheet, route: str = "masked", duration_s: float = 2640.0, dt: f
     units = [Unit(f"S{i}", f"Striker {i}", "blue", "striker", pack["paths"][f"S{i}"], rcs_m2=3.0) for i in (1, 2, 3, 4)]
     units += [Unit(f"E{i}", f"Escort {i}", "blue", "escort", pack["paths"][f"E{i}"], rcs_m2=3.0, esm=True, arms=2) for i in (1, 2)]
     units.append(Unit("J", "Stand-off jammer", "blue", "jammer", _racetrack((250, 52), 34.0, 9000.0, 210.0, steps, dt), rcs_m2=25.0,
-                      jammer=NoiseJammer(erp_dbw=33.0, bandwidth_hz=300e6, bands=("L", "S"))))
+                      jammer=NoiseJammer(erp_dbw=33.0, bandwidth_hz=300e6, bands=("L", "S"), on_s=60.0, off_s=(steps - 1) * dt - 30.0)))   # on before the package can be seen, off once it is away
     e1, e2, cp = site(150, 170, 5.0), site(345, 168, 5.0), (268.0, 314.0)             # the search radars on coastal hills, the command post where the package is going
     b1, b2 = (222.0, 276.0), (276.0, 298.0)                                                # the batteries on the plain behind the range, between the coast and what they guard
     units += [Unit("R1", "Search radar West", "red", "search", here(*e1, 30.0), radar=RadarSet(**search), link="land"),

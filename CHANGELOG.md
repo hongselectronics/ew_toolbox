@@ -53,6 +53,8 @@
   coast. The East search radar reaches it through the relay satellite, the early-warning aircraft by radio. The
   mission's warning times and exposures are unchanged.
 - `tools/render_film.py --film sar` renders the radar clip and `--hero-only` draws just the README's animation.
+- **Operations: the stand-off jammer switches on and off** (`NoiseJammer.on_s`, `off_s`), one minute in and as the
+  package leaves, so the search radars' domes are seen to collapse and grow back. The results are unchanged.
 
 ### Fixed
 

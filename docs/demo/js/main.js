@@ -26,7 +26,7 @@ const MAIN = [
   { scene: 'sar', variant: 'height', from: ['rise', -26], to: ['rise', 26], seconds: 12, cap: 'height', a: { pos: [-170, 190, 210], target: [100, 0, -10] }, b: { pos: [-70, 120, 160], target: [112, 8, -22] } },
   { scene: 'run', from: 770, to: 990, seconds: 10, cap: 'deny', a: { pos: [-150, 110, 120], target: [0, 0, -20] }, b: { pos: [-74, 96, 84], target: [14, 0, -40] } },
   { scene: 'run', from: 1500, to: 1698, seconds: 10.5, cap: 'score', a: { pos: [-60, 250, 290], target: [40, 0, -70] }, b: { pos: [-200, 320, 440], target: [18, 0, -20] } },
-  { scene: 'ops', variant: 'jammed', from: 560, to: 1080, seconds: 12, cap: 'net', a: { pos: [30, 340, 215], target: [212, 0, -172] }, b: { pos: [86, 236, 84], target: [232, 0, -204] } },
+  { scene: 'ops', variant: 'jammed', from: 0, to: 720, seconds: 12, cap: 'net', a: { pos: [30, 340, 215], target: [212, 0, -172] }, b: { pos: [86, 236, 84], target: [232, 0, -204] } },
   { scene: 'ops', variant: 'protected', from: 1040, to: 1380, seconds: 11.5, cap: 'shots', a: { pos: [200, 96, -160], target: [266, 0, -282] }, b: { pos: [236, 50, -226], target: [272, 0, -293] } },
   { scene: 'run', from: 1698, to: 1698, seconds: 9, a: { pos: [-200, 320, 440], target: [18, 0, -20] }, b: { pos: [-250, 360, 520], target: [14, 0, -8] },
     caption: ['ew_toolbox', 'Open source, in Python. Every number in this film was computed by the package from a fixed seed. github.com/hongselectronics/ew_toolbox'] },

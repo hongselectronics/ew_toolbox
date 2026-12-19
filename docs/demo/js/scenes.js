@@ -554,8 +554,15 @@ export class Ops extends Scene {
   seg(key, opts) { return this.segs[key] ??= this.add(this.world.line([at(0, 0), at(0, 0, 1)], opts)); }
   ticks() { return this.V.events.filter((e) => ['lock', 'launch', 'kill', 'miss', 'warning'].includes(e.kind)).map((e) => ({ t: e.t, cls: e.kind === 'lock' || e.kind === 'warning' ? 'track' : 'jam' })); }
 
+  // A radar's reach as it is drawn: it follows the computed value over about half a second, so that a change is seen happening.
+  reachOf(o, u, V, t, wall) {
+    const c = V.cover[u.id], want = c[Math.min(Math.floor(t / this.d.reach_dt), c.length - 1)];
+    if (o.reach === undefined) o.reach = want; else if (wall !== o.reachAt) o.reach += (want - o.reach) * (1 - Math.exp(-clamp(wall - o.reachAt, 0, 0.5) / 0.4));
+    o.reachAt = wall; return o.reach;
+  }
+
   update(t, wall) {
-    const d = this.d, V = this.V, R = d.routes[V.route], U = this.units, k = t;
+    const d = this.d, V = this.V, R = d.routes[V.route], U = this.units, k = t, jamming = this.jamming = !!V.jam_s && t >= V.jam_s[0] && t < V.jam_s[1];
     for (const [key, line] of Object.entries(this.routes)) line.visible = key === V.route;
     for (const o of Object.values(U)) {
       const u = o.u;
@@ -573,15 +580,15 @@ export class Ops extends Scene {
       if (o.ring) o.ring.material.opacity = o.dead ? 0.08 : o.on ? 0.5 : 0.18;
       if (o.sweep) {
         const un = o.sweep.material.uniforms; o.sweep.visible = o.on;
-        un.uAz.value = wall * 0.55 + u.id.charCodeAt(0); un.uR.value = Math.max(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0.5);
+        un.uAz.value = wall * 0.55 + u.id.charCodeAt(0); un.uR.value = Math.max(this.reachOf(o, u, V, t, wall), 0.5);
         if (u.flies) o.sweep.position.set(o.p.x, 0.05, o.p.z);
       }
       if (o.dome) {                                  // what it covers: its reach all round, less toward the jammer, and no lower than the relief lets it see
         o.dome.visible = this.domes && o.on && !o.dead; if (!o.dome.visible) continue;
         if (u.flies) o.dome.position.set(o.p.x, 0, o.p.z);
         if (u.radar.role === 'fire') { o.dome.shape(u.radar.engage_km, u.floors); continue; }
-        const i = Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1), r = Math.max(V.cover[u.id][i], 1), jp = U.J.p;
-        o.dome.shape(r, u.floors ?? null, V.flags.jam && V.notch[u.id][i] < r - 1 ? { deg: bearing(jp.x - o.p.x, o.p.z - jp.z), r: V.notch[u.id][i], width: 5 } : null);
+        const i = Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1), r = Math.max(this.reachOf(o, u, V, t, wall), 1), jp = U.J.p;
+        o.dome.shape(r, u.floors ?? null, jamming && V.notch[u.id][i] < r - 1 ? { deg: bearing(jp.x - o.p.x, o.p.z - jp.z), r: V.notch[u.id][i], width: 5 } : null);
       }
     }
     this.denied.visible = !!V.flags.gnss;
@@ -592,7 +599,7 @@ export class Ops extends Scene {
       const [b, a] = key.split('|'); held[b] += 1; used.add(key);
       setSeg(this.seg(key, { color: HEX.magenta, width: 2, gain: 1.9 }), U[b].p, U[a].p);
     }
-    if (V.flags.jam) for (const id of ['R1', 'R2', 'A']) if (U[id].on) {
+    if (jamming) for (const id of ['R1', 'R2', 'A']) if (U[id].on) {
       const line = this.seg(`J|${id}`, { color: HEX.sodium, width: 1.6, gain: 1.4, opacity: 0.6, dashed: true, dash: 3, gap: 3 }); used.add(`J|${id}`);
       setSeg(line, U.J.p, U[id].p); line.material.dashOffset = -wall * 9;
     }
@@ -615,7 +622,7 @@ export class Ops extends Scene {
     }
     for (const id of ['R1', 'R2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].on ? `sees ${fmt(V.cover[id][Math.min(Math.floor(t / d.reach_dt), V.cover[id].length - 1)], 0)} km` : 'off the air'}</small>`);
     for (const id of ['B1', 'B2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].dead ? 'destroyed' : !U[id].on ? 'dark' : held[id] ? `locked on ${held[id]}` : 'searching'}</small>`);
-    U.J.tag.set(`Stand-off jammer<small>${V.flags.jam ? 'noise on the search radars' : 'silent'}</small>`);
+    U.J.tag.set(`Stand-off jammer<small>${jamming ? 'noise on the search radars' : V.flags.jam ? 'holding its noise' : 'silent'}</small>`);
     U.A.tag.set(`Early-warning aircraft<small>${link === 2 ? 'linked by radio' : 'linked by satellite'}</small>`);
     U.S1.tag.set(`Strikers<small>at ${fmt(R.S1.alt[Math.min(Math.floor(t / d.path_dt), R.S1.alt.length - 1)] * 1000, 0)} m</small>`);
     this.held = held;
@@ -679,7 +686,7 @@ export class Ops extends Scene {
       if (u.arms) rows.push(['Missiles left', `${u.arms - V.missiles.filter((m) => m.shooter === u.id && m.t0 <= t).length} of ${u.arms}`]);
     } else if (u.radar?.role === 'search') {
       const tracks = Object.keys(V.track).filter((key) => key.startsWith(`${u.id}|`) && within(V.track[key], k)).length, link = this.links[u.id] ? (this.links[u.id] === 2 ? 'radio' : 'relay satellite') : 'land line';
-      rows.push(['Radiating', yes(o.on)], ['Sees a small aircraft at', `${fmt(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0)} km`, V.flags.jam ? 'sodium' : ''], ['Tracks it holds', String(tracks)], ['Reaches the command post by', link]);
+      rows.push(['Radiating', yes(o.on)], ['Sees a small aircraft at', `${fmt(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0)} km`, this.jamming ? 'sodium' : ''], ['Tracks it holds', String(tracks)], ['Reaches the command post by', link]);
     } else if (u.radar?.role === 'fire') {
       const on = Object.keys(V.lock).filter((key) => key.startsWith(`${u.id}|`) && within(V.lock[key], k)).map((key) => name(key.split('|')[1]));
       rows.push(['Radar', o.dead ? 'destroyed' : o.on ? 'radiating' : 'dark', o.on ? 'magenta' : ''], ['Locked on', on.join(', ') || 'nothing'], ['Missiles on their way to it', String(V.missiles.filter((m) => m.target === u.id && m.t0 <= t && t < m.t1).length), 'ice']);
