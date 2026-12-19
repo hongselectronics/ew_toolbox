@@ -63,6 +63,23 @@ python -m http.server 8765 --directory docs/demo
 then browse to `http://localhost:8765`. `#hunt`, `#scan`, `#run` and `#film` at the end of the address
 open a scene or the film directly.
 
+## Rendering the film
+
+`tools/render_film.py` turns the film into an MP4 on your own computer, drawn by the browser's graphics
+card:
+
+```
+python -m pip install playwright imageio-ffmpeg
+python tools/render_film.py --seconds 5 --out try.mp4
+python tools/render_film.py --out film.mp4 --hero docs/demo/hero.gif
+```
+
+It uses Google Chrome or Microsoft Edge as installed, opens the page with its clock stopped, steps it one
+frame at a time and hands the frames to ffmpeg, so the film comes out the same on any computer. The first
+lines it prints name the browser and the graphics card that draws the frames. `--size 3840x2160` gives 4K,
+`--seconds` renders only the start for a quick try, and `--hero` also cuts the looping animation at the top
+of the README from three of the shots.
+
 ## What is simplified
 
 - The chart is flat: the sheet is a tangent plane, heights are stretched five times, and the Earth's
