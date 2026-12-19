@@ -88,8 +88,20 @@ def test_curves_are_simplified_within_tolerance():
     assert half and all(np.asarray(c)[:, 0].min() > -0.3 for c in half)
 
 
+def test_hunt_also_finds_a_radar_ashore_and_a_radio_relay():
+    d = hunt()
+    radar, relay = d["more"]
+    assert [x["name"] for x in d["more"]] == ["Coast radar", "Radio relay"] and "more" not in radar and d["name"] == "Ship"
+    for x in d["more"]:
+        first, last = x["snaps"][0], x["snaps"][-1]
+        assert last["miss_m"] < 1000 * last["axes_km"][0] and first["axes_km"][0] > 5 * last["axes_km"][0]       # each fix lands inside its ellipse's long axis, which shrinks
+        assert x["kind"] == "site" and x["aircraft"] == d["aircraft"]                                           # the same two aircraft, the same looks
+    assert radar["sigma_tdoa_ns"] < d["sigma_tdoa_ns"] < relay["sigma_tdoa_ns"] and relay["sigma_fdoa_hz"] < d["sigma_fdoa_hz"]
+    assert relay["snaps"][-1]["axes_km"][0] < radar["snaps"][-1]["axes_km"][0]                                   # twelve looks of fine Doppler beat fine timing on a short baseline
+
+
 def test_hunt_scene_curves_pass_through_the_ship():
-    d = hunt(snapshots=5)
+    d = hunt(snapshots=5, more=False)
     json.dumps(d)
     ship, snaps = (d["ship"]["e"], d["ship"]["n"]), d["snaps"]
     assert len(snaps) == 5 and d["duration"] == pytest.approx(48.0) and d["ship"]["lat"] == pytest.approx(24.181, abs=0.002)

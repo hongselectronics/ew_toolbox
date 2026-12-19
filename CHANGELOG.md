@@ -44,6 +44,9 @@
   crossing of jammed radars' bearings with its ellipse, a range tracker walked off by a repeater (and a
   leading-edge tracker that is not), and the gain and power of a decoy's repeater. The demo's new Stand-off scene
   plays them in four acts and takes the place of Jammer run, where an aircraft flew a noise jammer past the ships.
+- **Emitter hunt: a radar ashore and a radio relay** as well as the ship, from a picker or a click on the chart. The
+  same two aircraft and looks; the radar's short pulses time to 50 ns, the relay's narrow signal only to 2 µs but its
+  Doppler to 0.02 Hz, and the fixes differ accordingly.
 - **Coverage domes** in the demo's Operations and Stand-off scenes. A dome's radius is the radar's reach, its
   lower edge the lowest height the relief lets it see (`Sheet.floors`), and under jamming it shrinks, with a bite
   toward the jammer (`cover` and `notch` in each run).

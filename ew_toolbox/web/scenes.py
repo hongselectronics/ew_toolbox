@@ -79,18 +79,26 @@ def contours(e, n, field, level: float, ok=None, tol: float = 0.05, min_km: floa
 
 
 # ---------------------------------------------------------------------------------------------------- hunt
+HUNTED = (                                                               # what else the two aircraft can be set to find: invented, like the ship
+    {"name": "Coast radar", "noun": "radar", "kind": "site", "intro": "An air-search radar on the far coast sweeps on {f} MHz, in short pulses that time well.",
+     "at_km": (109.0, 50.0), "f0": 3.0e9, "sig_t": 50e-9, "sig_f": 0.3, "span_km": 6.4},
+    {"name": "Radio relay", "noun": "relay", "kind": "site", "intro": "A relay on a headland sends a steady, narrow signal on {f} MHz. It times poorly, but its Doppler shift reads to a hair.",
+     "at_km": (-90.0, 79.0), "f0": 0.4e9, "sig_t": 2e-6, "sig_f": 0.02, "span_km": 6.4},
+)
+
+
 def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, seed: int = 3, ship_km=(5.0, 20.0),
-         starts_km=((-40.0, -50.0), (35.0, -55.0)), velocities_ms=((0.0, 220.0), (200.0, 0.0))) -> dict:
+         starts_km=((-40.0, -50.0), (35.0, -55.0)), velocities_ms=((0.0, 220.0), (200.0, 0.0)), f0: float = 1.0e9, sig_t: float = 100e-9,
+         sig_f: float = 0.1, span_km: float = 3.2, what=None, more: bool = True) -> dict:
     from contourpy import contour_generator  # noqa: F401  (matplotlib's own dependency)
 
     from ew_toolbox.geoloc.observables import TDOAFDOA, LinearTrack
     from ew_toolbox.geoloc.solver import locate
 
-    fr, alt_m, f0 = chart.frame, 8000.0, 1.0e9
+    fr, alt_m = chart.frame, 8000.0
     start, vel = [tuple(s) for s in starts_km], [tuple(v) for v in velocities_ms]
     ac = [LinearTrack(fr, (s[0] * 1e3, s[1] * 1e3), v, alt_m) for s, v in zip(start, vel)]
     times = np.arange(snapshots) * spacing_s
-    sig_t, sig_f = 100e-9, 0.1
     full = TDOAFDOA(ac, f0, times, sig_t, sig_f)
     truth = fr.ground(*ship_km)
     z = full.measure(truth, np.random.default_rng(seed))
@@ -98,8 +106,9 @@ def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, se
     n = np.arange(-70.0, 130.01, 0.5)
     ee, nn = np.meshgrid(e, n)
     surface = fr.ground(ee, nn)
-    le = ship_km[0] + np.arange(-1.7, 1.701, 0.02)                   # a close-up grid round the ship, for the inset
-    ln = ship_km[1] + np.arange(-1.7, 1.701, 0.02)
+    half = span_km * 1.7 / 3.2                                         # a close-up grid round the emitter, for the inset
+    le = ship_km[0] + np.linspace(-half, half, 171)
+    ln = ship_km[1] + np.linspace(-half, half, 171)
     lee, lnn = np.meshgrid(le, ln)
     close = fr.ground(lee, lnn)
     snaps = []
@@ -114,17 +123,23 @@ def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, se
         snaps.append({"t": float(times[k]), "tdoa_us": round(tdoa * 1e6, 4), "fdoa_hz": round(fdoa, 3),
                       "tdoa_curve": contours(e, n, field[..., 0] * 1e6, tdoa * 1e6, tol=0.02),
                       "fdoa_curve": contours(e, n, field[..., 1], fdoa, tol=0.02),
-                      "tdoa_near": contours(le, ln, near[..., 0] * 1e6, tdoa * 1e6, tol=0.001, min_km=0.2),
-                      "fdoa_near": contours(le, ln, near[..., 1], fdoa, tol=0.001, min_km=0.2),
+                      "tdoa_near": contours(le, ln, near[..., 0] * 1e6, tdoa * 1e6, tol=0.001 * span_km / 3.2, min_km=0.2 * span_km / 3.2),
+                      "fdoa_near": contours(le, ln, near[..., 1], fdoa, tol=0.001 * span_km / 3.2, min_km=0.2 * span_km / 3.2),
                       "fix": [round(fe, 4), round(fn, 4)], "ellipse": ellipse_en(chart, fix),
                       "axes_km": [round(2 * major / 1e3, 3), round(2 * minor / 1e3, 3)],
                       "miss_m": round(float(np.hypot(*fix.offset_en(truth))), 1)})
     lat, lon = chart.en_to_latlon(*ship_km)
-    return {"id": "hunt", "duration": float(times[-1] + 8.0), "alt_km": alt_m / 1e3, "f0_mhz": f0 / 1e6,
-            "sigma_tdoa_ns": sig_t * 1e9, "sigma_fdoa_hz": sig_f, "spacing_s": spacing_s,
-            "aircraft": [{"name": f"RX{i}", "p0": list(start[i]), "v_ms": list(vel[i])} for i in range(2)],
-            "ship": {"e": ship_km[0], "n": ship_km[1], "lat": round(float(lat), 3), "lon": round(float(lon), 3)},
-            "snaps": snaps}
+    what = what or {"name": "Ship", "noun": "ship", "kind": "ship", "intro": "A ship in mid-strait transmits on {f} MHz."}
+    out = {"id": "hunt", "duration": float(times[-1] + 8.0), "alt_km": alt_m / 1e3, "f0_mhz": f0 / 1e6,
+           "sigma_tdoa_ns": sig_t * 1e9, "sigma_fdoa_hz": sig_f, "spacing_s": spacing_s, "span_km": span_km,
+           "name": what["name"], "noun": what["noun"], "kind": what["kind"], "intro": what["intro"].format(f=f"{f0 / 1e6:,.0f}"),
+           "aircraft": [{"name": f"RX{i}", "p0": list(start[i]), "v_ms": list(vel[i])} for i in range(2)],
+           "ship": {"e": ship_km[0], "n": ship_km[1], "lat": round(float(lat), 3), "lon": round(float(lon), 3)},
+           "snaps": snaps}
+    if more:                                                          # the same two aircraft and the same looks, on other emitters
+        out["more"] = [hunt(chart, snapshots, spacing_s, seed + 1 + i, h["at_km"], starts_km, velocities_ms, h["f0"], h["sig_t"], h["sig_f"], h["span_km"], h, False)
+                       for i, h in enumerate(HUNTED)]
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- scan
