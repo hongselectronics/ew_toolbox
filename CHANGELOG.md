@@ -56,6 +56,11 @@
   which widens the miss of the next; a frequency-agile radar takes 10 dB off a noise jammer (`Engine.run(shoot=,
   cm=, agile=)`, `Unit.sams`, `towed`, `chaff`). Tacview recordings show the batteries' missiles and take a
   shot-down aircraft off the map.
+- **Flying in formation** (`ew_toolbox/engage/formation.py`). What a radar counts from its resolution cell, where a
+  tracker points among echoes it cannot separate (the two-target glint formula, for any number), a homing missile
+  with a lag and a limit flown at two aircraft, and jammers that take turns. A pair 40 to 120 m apart is told apart
+  too late and passed between in about two flights of three; in turns of 1.5 s or less a pair 400 m apart is never
+  hit. The demo's sixth scene, Formation, plays it in three acts, and the film has a shot of it.
 - **Link jamming, and a sixth run of the mission** (`ew_toolbox/ops/`). A `LinkJammer` adds noise at the command
   post's radio receiver and in the relay satellite's uplink; a link fails when jamming comes within 10 dB of its
   signal, a sensor with both links jammed is cut off from the picture, and links that hop take 25 dB off the

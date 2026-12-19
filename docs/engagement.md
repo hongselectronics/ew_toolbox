@@ -102,6 +102,54 @@ radar in another band, which the repeaters do not answer, would see a bare 0.05 
 The tracker is a textbook filter, not any radar's; the repeater is ideal; the bearings carry a fixed
 error; and the ships do not talk to each other except to cross those bearings.
 
+## Flying in formation
+
+`ew_toolbox.engage.formation` asks what aircraft gain by how far apart they fly. The demo's Formation
+scene plays it in three acts.
+
+**What the radar counts.** A radar tells two aircraft apart when they differ by a resolution cell:
+`c / 2B` in range, or the range times the beamwidth across (`cell`). `count` chains aircraft that are
+less than a cell apart both ways into one target. For a radar with 1 MHz of bandwidth and a 1.5 degree
+beam the cell is 150 m deep and 3.9 km wide at 150 km. Four aircraft in trail 300 m apart are four
+targets at any range. Abreast 2.5 km apart they are one target until 96 km. Abreast 60 m apart they
+stay one until 2.3 km.
+
+**Where a tracker points.** Echoes it cannot separate add as phasors, and the angle it reports is the
+real part of their phasor-weighted mean position (`apparent`). For two echoes that is the two-target
+glint formula of the radar textbooks. Equal, steady echoes give the middle. Echoes that fluctuate give
+a point that wanders, and when they are nearly equal and opposite in phase it lies far outside the pair.
+
+**A homing missile against a pair** (`intercept`). The missile closes head-on at 900 m/s from 12 km.
+Its seeker has an 8 degree beam and looks twenty times a second; while both aircraft are in the beam it
+reports `apparent` of two Rayleigh echoes with random phases, and from the range where the beam is
+narrower than their spacing it reports the stronger one. The missile steers by proportional navigation
+through a 0.3 s lag, up to 20 g, and its warhead reaches 15 m. Over forty flights at each spacing
+(`spacing_curve`):
+
+| Apart | Told apart at | Time left | Flights that bring an aircraft down |
+| --- | --- | --- | --- |
+| 20 m | 140 m | 0.2 s | all, and both aircraft in 36 of 40 |
+| 40 m | 290 m | 0.3 s | 38 % |
+| 60 m | 430 m | 0.5 s | 15 % |
+| 80 m | 570 m | 0.6 s | 33 % |
+| 120 m | 860 m | 1.0 s | 40 % |
+| 150 m | 1.1 km | 1.2 s | 83 % |
+| 300 m | 2.1 km | 2.4 s | all |
+
+A pair lives through it between about 40 and 120 m apart: too far for one warhead to reach both, too
+close to be told apart while there is still time to turn. Closer, and one missile is enough for two
+aircraft. Farther, and the seeker picks one.
+
+**Jamming in turn** (`blink_s`). A seeker that homes on jamming sees only the jammer that is on. Two
+aircraft 400 m apart, which the missile would otherwise tell apart 2.9 km out and hit, take turns.
+The missile needs about 3 s to cross from one to the other (`cross_s`). With turns of 8 s it settles on
+whichever is on and 85 % of flights bring an aircraft down; with 3 s, half; with 1.5 s or less, none,
+and it ends up to 200 m from both (`blink_curve`, over forty starting moments).
+
+The engagement is flat and head-on, the aircraft fly straight, the seeker has one beamwidth and no
+range gate, and the missile has one time constant and one limit. A seeker that resolves in range or
+Doppler, or a second missile, is not played. It describes no real missile.
+
 ## Limits
 
 Flat ground with no terrain masking, a steady cross-section, noise jamming only, radars that do
@@ -114,3 +162,7 @@ A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., section 6.5.
 For the stand-off pieces: D. L. Adamy, *EW 101: A First Course in Electronic Warfare*, Artech House, 2001,
 ch. 9; F. Neri, *Introduction to Electronic Defense Systems*, 2nd ed., Artech House, 2001, ch. 5;
 R. G. Stansfield, "Statistical theory of d.f. fixing", *J. IEE* 94(IIIA), 1947.
+For the formation pieces: M. I. Skolnik, *Introduction to Radar Systems*, 3rd ed., McGraw-Hill, 2001, ch. 4
+(resolution, and glint from a target of several scatterers); S. M. Sherman, *Monopulse Principles and
+Techniques*, Artech House, 1984 (unresolved targets); Adamy and Schleher as above, on formation and blinking jamming;
+P. Zarchan, *Tactical and Strategic Missile Guidance*, AIAA (proportional navigation with a lag and a limit).

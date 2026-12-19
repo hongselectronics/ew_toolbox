@@ -10,7 +10,7 @@ Electronic warfare, worked out in Python and drawn on a chart.
 install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
 two minutes.
 
-The demo plays five scenes that this package computes from fixed seeds:
+The demo plays six scenes that this package computes from fixed seeds:
 
 | Scene | What it shows | Result |
 | --- | --- | --- |
@@ -18,9 +18,10 @@ The demo plays five scenes that this package computes from fixed seeds:
 | Beam timing | Receivers on shore locate ships from the moments their radar beams sweep past | fixes 86 to 236 m from the ships, from 43 to 91 km away |
 | Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes. A picker adds four more: a spotlight dwell on ships at anchor, a moving ship drawn off its own wake, a repeater that draws ships that are not there and the second antenna that exposes them, and height from fringes between two passes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo; a 2 s dwell resolves 1.4 m; a 16-knot ship is drawn 464 m off its wake; 91 mW passes for a ship; the relief comes back to 9 m |
 | Stand-off | An aircraft jams three ships from outside their weapons: noise, then a repeater, then decoys with repeaters | noise cuts what the radars cover from 215 km to about 96, yet three bearings cross within 3 km; a repeater walks a range tracker 3.9 km off; a quarter of a watt makes a decoy an aircraft |
+| Formation | Four aircraft close on a tracking radar in three shapes, and a homing missile is flown at two aircraft at three spacings; then a wider pair jams in turn | abreast 60 m apart, four aircraft are one target until 2.3 km; a pair 40 to 120 m apart is told apart too late and passed between in two flights of three; jamming in turns of 1.5 s or less, a pair 400 m apart is never hit |
 | Operations | One mission on an invented coast, run six ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries that shoot back. Each radar's cover is a dome that the relief lifts and jamming shrinks, jammed links are drawn cut, and the clock slows while missiles are in the air | flown straight in, none of six aircraft comes home; low through the pass, two; with jamming, towed decoys and chaff, five; link jamming takes the defender's last four minutes of warning; with one anti-radiation missile on the battery, all six come home; a defender that hops its links, goes dark and lights a decoy takes one back |
 
-The first four are drawn on a real map and the fifth on a coast the package invents. Every ship, radar, receiver and aircraft is invented, with generic textbook
+The first five are drawn on a real map and the sixth on a coast the package invents. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
 Open-source electronic warfare analysis tools in Python. There are thirteen parts:
@@ -69,7 +70,7 @@ Open-source electronic warfare analysis tools in Python. There are thirteen part
     radar image of real relief, and what a noise jammer does to it.
 12. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-13. **Live 3D demo**: a web page that plays five of the scenes on a relief
+13. **Live 3D demo**: a web page that plays six of the scenes on a relief
     chart, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -512,6 +513,11 @@ target, walked off or, tracking the leading edge, not (`range_gate_pull_off`);
 and the gain and power that make a decoy's repeater look like an aircraft
 (`repeater_gain_db`, `repeater_power_w`).
 
+`engage.formation` is about how far apart aircraft fly: how many targets a
+radar counts from its resolution cell (`count`), where a tracker points among
+echoes it cannot separate (`apparent`), a homing missile flown at two aircraft
+(`intercept`, `spacing_curve`), and a pair that jams in turn (`blink_curve`).
+
 **Details:** [`docs/engagement.md`](docs/engagement.md).
 
 ## Tacview
@@ -762,6 +768,7 @@ ew_toolbox/
     model.py        radars, jammer, scoring, step-by-step engagement
     agent.py        fixed policies, a rule of thumb, tabular Q-learning
     standoff.py     reach under noise, crossed bearings, range-gate pull-off, a decoy's repeater
+    formation.py    what a radar counts, where a tracker points, a homing missile against a pair, jamming in turn
     demos.py, plots.py   the worked example and its figures
   tacview/
     acmi.py         ACMI 2.2 recordings: writer and reader
@@ -776,6 +783,9 @@ ew_toolbox/
   web/
     chart.py        the demo's chart sheet: local frame, elevation tiles, baked relief, graticule
     scenes.py       the demo's scenes as JSON, with the curves each measurement draws
+    radar.py        the four extra radar-image scenarios
+    stand.py        the stand-off scene
+    formation.py    the formation scene
   hf/
     ionosphere.py   quasi-parabolic layers, tabulated profiles, a generic day
     raytrace.py     ray tracing, skip/MUF, ionograms, coverage
