@@ -1,6 +1,7 @@
 // Boot: load the chart and the scenes, then run the clock, the timeline, the instrument panel and the film.
 import { World, lerp, smooth } from './world.js';
 import { Hunt, Scan, Sar, Stand, Form, Ops, readSeconds } from './scenes.js';
+import { updateSpectrum } from './spectrum.js';
 
 const $ = (id) => document.getElementById(id);
 const world = (() => {                        // without WebGL there is nothing to draw: say so instead of waiting for ever
@@ -65,6 +66,7 @@ function go(id, keepView = false) {
 
 function ui(force) {
   const s = state.now, t = state.t;
+  updateSpectrum(s, t, !!state.film);
   const frac = s.duration ? t / s.duration : 0;
   $('fill').style.width = $('knob').style.left = `${(frac * 100).toFixed(2)}%`;
   if (!force && state.wall < state.uiAt) return;

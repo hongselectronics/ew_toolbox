@@ -45,6 +45,20 @@
 </section>
 
 <aside id="panel" aria-label="Instruments">
+  <div id="views" class="pick" role="group" aria-label="Instrument view" hidden>
+    <button type="button" aria-pressed="true">Scene</button>
+    <button type="button" aria-pressed="false">Spectrum</button>
+  </div>
+  <section id="spectrum" aria-label="Simulated spectrum analyzer" hidden>
+    <div class="tuning">
+      <select id="receiver" aria-label="Receiver"></select>
+      <span id="carrier"></span>
+      <label><input type="checkbox" id="hold"> <span>Max hold</span></label>
+    </div>
+    <canvas id="trace" width="664" height="514" aria-label="Simulated relative level and waterfall, newest row at top"></canvas>
+    <div class="reading"><span>Peak bin</span><output id="peak" aria-live="off"></output></div>
+    <p id="reference"></p>
+  </section>
   <h2 id="panel-title"></h2>
   <canvas id="scope" width="560" height="560"></canvas>
   <p id="scope-note"></p>
@@ -67,7 +81,7 @@
 </footer>
 
 <p id="note">Notional scenario. Only the map is real: every ship, radar, receiver and aircraft is invented, with generic textbook parameters.
-  Every number on this page was computed by the <a href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a> Python package. Drag to turn the chart, scroll to zoom.
+  All simulated data on this page was computed by the <a href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a> Python package. Drag to turn the chart, scroll to zoom.
   <span id="credit"></span></p>
 
 <div id="loading" role="status">

@@ -25,6 +25,24 @@ on, found by contouring the toolbox's own measurement model over a grid of surfa
 `tests/test_web.py` check that those curves pass through the true positions and that the numbers
 agree with what the toolbox's own commands print.
 
+## Spectrum analyzer
+
+In **Emitter hunt** or **Beam timing**, select **Spectrum** in the side panel and choose a receiver.
+The cyan trace shows the current spectrum. **Max hold** adds the highest level in each bin from the start
+of the replay through the current time in gold. Scrub backward to remove later peaks. The newest waterfall
+row is at the top. **Scene** returns to the original instrument.
+
+* **Emitter hunt** models a single tone at each aircraft’s Doppler shift, with seeded noise. Each second
+  the exporter computes a 256-point Hann-windowed FFT. Switch between RX0 and RX1 at the same instant to
+  compare their peak offsets in Hz. Bin spacing limits the precision of that comparison. Zero dB represents
+  a unit-amplitude tone centered on a bin.
+* **Beam timing** shows the spectrum of one rectangular pulse across a 20 MHz span. Change ships to see
+  how pulse width affects the spacing of the nulls. Each row uses the strongest antenna gain at the
+  selected receiver over the preceding 100 ms. Zero dB represents the peak on boresight.
+
+Both displays use simulated levels relative to their own references. They show frequency offsets from the
+indicated carrier. They do not measure received power in dBm or replay recorded IQ.
+
 ## Rebuilding the data
 
 ```
