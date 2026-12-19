@@ -426,6 +426,7 @@ def _add_scene_commands(sub) -> None:
                                                     "from. Without it only the scenes are rebuilt")
     wd.add_argument("--fetch-terrain", default=None, metavar="NPZ", help="First download the chart's elevation tiles into "
                                                                          "this file (about 15 MB, public, no account)")
+    wd.add_argument("--detail", type=float, default=1.0, help="Pixel detail of the radar close-ups; below 1 is coarser and quicker (default 1)")
 
 
 def _save_acmi(rec, path) -> None:
@@ -470,7 +471,7 @@ def _run_scene_command(args) -> None:
             print(f"Baked the relief: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, "
                   f"deepest {meta['deepest_m']} m")
         print("Running the five scenes (about twenty seconds)...", flush=True)
-        write_scenes(args.out, STRAIT, log=print)
+        write_scenes(args.out, STRAIT, log=print, detail=args.detail)
         print(f"Saved the demo's data to {args.out}")
         return
     if args.cmd == "tacview-stream":

@@ -97,3 +97,80 @@ def test_relief_image_lays_a_ridge_over_and_shadows_a_wall():
     assert 10 * np.log10(sar.relief_image(sea, step, ALT, near, looks=400)[0].mean()) == pytest.approx(-16.2, abs=0.5)   # sea clutter plus noise
     plain = sar.relief_image(np.full((40, 400), 5.0), step, ALT, near, looks=400)[0]
     assert plain[:, 190:210].mean() == pytest.approx(1.0, abs=0.05) and plain[:, :20].mean() > plain[:, -20:].mean()     # 1 at mid swath, brighter near
+
+
+def test_shift_doppler_and_repeater_power_formulas():
+    r, v, lam = 750e3, 7500.0, 0.0555
+    assert sar.azimuth_shift_m(r, 4.64, v) == pytest.approx(-464.0)                     # opening at 4.64 m/s: drawn 464 m back along the track
+    f = sar.doppler_for_shift_hz(300.0, r, v, lam)
+    assert sar.azimuth_shift_m(r, -lam * f / 2.0, v) == pytest.approx(300.0)             # a Doppler shift is a range rate of -lambda f / 2
+    assert sar.repeater_erp_w(5000.0, 745e3, 4000.0, 45.0) == pytest.approx(4000.0 * 10 ** 4.5 * 5000.0 / (4 * np.pi * 745e3 ** 2))
+    assert sar.repeater_erp_w(5000.0, 745e3, 4000.0, 45.0) < 0.1                         # under a tenth of a watt passes for a large ship
+    assert sar.height_of_ambiguity(lam, 800e3, np.radians(35.0), 20.0) == pytest.approx(lam * 800e3 * np.sin(np.radians(35.0)) / 40.0)
+    assert sar.phase_noise_rad(0.85, 64) == pytest.approx(np.sqrt((1 - 0.85 ** 2) / (128 * 0.85 ** 2)))
+
+
+def test_a_moving_point_is_drawn_where_the_formula_says():
+    lam, alt, ground, v = 0.0555, 600e3, 450e3, 7500.0
+    slant = float(np.hypot(ground, alt))
+    along = np.linspace(-2000.0, 2000.0, 200)
+    positions = np.c_[along, np.zeros(200), np.full(200, alt)]
+    east = 6.0                                                                          # m/s away from the track
+    hist = sar.echoes([[0.0, ground, 0.0]], 1.0, positions, lam, 50e6, margin_m=400.0, velocities=[[0.0, east, 0.0]], times=along / v)
+    g = np.arange(-600.0, 600.0, 2.0)
+    image = np.abs(sar.backproject(hist, g, ground + np.arange(-30.0, 30.0, 2.0)))
+    drawn = g[np.unravel_index(image.argmax(), image.shape)[1]]
+    assert drawn == pytest.approx(sar.azimuth_shift_m(slant, east * ground / slant, v), abs=4.0)
+    assert drawn < -300.0
+
+
+def test_heights_come_back_from_fringes_without_unwrapping():
+    y, x = np.mgrid[0:160, 0:200]
+    z = 3200.0 * np.exp(-((x - 100) ** 2 + (y - 80) ** 2) / 900.0) - 20.0                # one mountain in a shallow sea
+    args = (z, 500.0, 600e3, 300e3, 0.0555)
+    mid = float(np.hypot(350e3, 600e3))
+    made = [sar.interferogram(*args, 0.0555 * mid * np.sin(np.arctan2(350e3, 600e3)) / (2 * amb), 64, 0.85, seed) for seed, amb in enumerate((5000.0, 1000.0))]
+    valid = made[0][1]
+    assert valid.sum() > 500 and not valid[z <= 0].any()                                 # the sea holds no phase
+    assert made[1][0].min() >= 0.0 and made[1][0].max() < 2 * np.pi
+    assert made[1][2][valid].mean() == pytest.approx(1000.0, rel=0.25)                   # the height of ambiguity varies across the swath
+    got = sar.heights_from_phases([m[0] for m in made], [m[2] for m in made])
+    err = (got - np.maximum(z, 0.0))[valid]
+    expected = float(np.mean(made[1][2][valid]) * sar.phase_noise_rad(0.85, 64) / (2 * np.pi))
+    assert np.sqrt(np.mean(err ** 2)) == pytest.approx(expected, rel=0.25) and np.abs(err).max() < 100.0
+    rough = sar.heights_from_phases([made[0][0]], [made[0][2]])                          # the coarse pair alone is five times worse
+    assert np.sqrt(np.mean((rough - np.maximum(z, 0.0))[valid] ** 2)) > 3 * expected
+
+
+def test_the_four_extra_scenarios():
+    from ew_toolbox.web import STRAIT, radar
+
+    w = radar.wake(detail=0.5)
+    assert w["shift_m"] == pytest.approx(-464.0, abs=2.0) and w["found_shift_m"] == pytest.approx(w["shift_m"], abs=12.0)
+    assert w["found_speed_kn"] == pytest.approx(w["speed_kn"], abs=0.5)
+    assert w["images"]["sar_wake.png"].shape == (w["size"], w["size"])
+
+    f = radar.fakes(detail=0.4)
+    real, copies = [b for b in f["blobs"] if b["real"]], [b for b in f["blobs"] if not b["real"]]
+    assert len(real) == 2 and len(copies) == 5
+    assert all(abs(b["phase_deg"]) < 5.0 and not b["flag"] for b in real)                # real ships arrive from where they are drawn
+    assert all(b["flag"] for b in copies)
+    for b in copies:                                                                    # each copy arrives from the repeater's range, not its own
+        assert b["short_km"] == pytest.approx(b["e"] - f["jammer"]["e"], abs=0.4)
+    assert f["repeater_w"] < 1.0 < f["noise_w"] and f["delay_us"][0] > 0
+    assert f["images"]["sar_fakes.png"].shape == (f["size"], 3 * f["size"])
+
+    s = radar.spot(detail=0.5)
+    assert [fr["detail_m"] for fr in s["frames"]] == [5.0, 2.5, 1.4] and s["frames"][0]["range_m"] > 2.5 * s["frames"][-1]["range_m"]
+    assert s["measured"]["along_m"] == pytest.approx(s["theory"]["along_m"], rel=0.1)
+    assert s["measured"]["range_m"] == pytest.approx(s["theory"]["range_m"], rel=0.1)
+    assert s["dwell_s"] > 3 * s["strip_dwell_s"]
+
+    cols, rows = STRAIT.size
+    z = np.full((rows, cols), -50.0)
+    z[:, 300:420] = np.linspace(10.0, 2400.0, 120)[None, :]                             # a ramp of land inside the swath
+    h = radar.height(STRAIT, z)
+    picture = h["images"]["sar_fringes.png"]
+    assert picture.shape == (rows, cols) and not picture[:, :300].any() and picture[:, 300:419].all()
+    assert h["rms_m"] == pytest.approx(h["height_noise_m"], rel=0.3) and h["slips_pct"] < 0.5 and h["fringes"] == 2
+    assert radar.height(STRAIT)["profile"] is None                                      # open sea: nothing to measure
