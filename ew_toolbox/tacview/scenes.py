@@ -291,8 +291,8 @@ def record_mission(sheet, units, result, lat: float = -20.0, lon: float = -125.0
 
     The invented coast has no place on the Earth, so it is laid down in mid-ocean about ``lat``, ``lon``
     with its shoreline drawn as outlines. Search radars turn their beams out to what they can see at that
-    moment, a battery's radar shows a lock line to an aircraft it holds, missiles fly, and the log is on
-    the timeline.
+    moment, a battery's radar shows a lock line to an aircraft it holds, both sides' missiles fly, an aircraft
+    that is shot down leaves the map, and the log is on the timeline.
     """
     from ..geoloc.geodesy import LocalFrame
 
@@ -344,17 +344,20 @@ def record_mission(sheet, units, result, lat: float = -20.0, lon: float = -125.0
                 rec.put(obj, *here(p), heading=heading, **props)
         for m in result["missiles"]:
             obj = shots[m["id"]]
+            sam = m.get("kind") == "sam"                                                        # a battery's missile, which ends in the air beside its aircraft
+            metres = lambda z: z * (1e3 if z < 50 else 1.0)                                     # noqa: E731
             if m["t0"] <= t < m["t1"]:
-                x = (t - m["t0"]) / 4.0
+                x = (t - m["t0"]) / m.get("step_s", 4.0)
                 j = min(int(x), len(m["track"]) - 2)
                 a, b = np.asarray(m["track"][j], float), np.asarray(m["track"][j + 1], float)
                 q = a + (b - a) * min(x - j, 1.0)
-                rec.put(obj, *here((q[0], q[1], q[2] * (1e3 if q[2] < 50 else 1.0))), **(dict(Type="Weapon+Missile", Name="Anti-radiation missile", Color=SENSOR) if obj not in rec._fields else {}))
+                new = dict(Type="Weapon+Missile", Name="Surface-to-air missile" if sam else "Anti-radiation missile", Color=EMITTER if sam else SENSOR) if obj not in rec._fields else {}
+                rec.put(obj, *here((q[0], q[1], metres(q[2]))), **new)
             elif t >= m["t1"] and obj in rec._fields:
                 if m["id"] in gone:
                     rec.remove(obj)
-                else:                                                                           # one frame where it came down, then off the map
-                    rec.put(obj, *here((m["end"][0], m["end"][1], sheet.ground_m(m["end"][0], m["end"][1]))))
+                else:                                                                           # one frame where it ended, then off the map
+                    rec.put(obj, *here((m["end"][0], m["end"][1], metres(m["end"][2]) if sam else sheet.ground_m(m["end"][0], m["end"][1]))))
                     gone.add(m["id"])
         while events and events[0]["t"] <= t:
             e = events.pop(0)

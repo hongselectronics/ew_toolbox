@@ -29,12 +29,20 @@ dark the missile flies on to where it last pointed, and its miss grows with the 
 and with its own navigation drift, which is larger where satellite navigation is jammed. A decoy
 that radiates beside a dark radar draws the missile to itself.
 
+**What the batteries shoot.** A battery fires at an aircraft it has held for a few seconds inside
+its envelope, one missile at a time for each aircraft, while it has rounds. The missile needs the
+battery's lock all the way: if the lock breaks, because the relief comes between, the radar goes
+dark or it is destroyed, the missile flies wide. An aircraft that carries countermeasures gives its
+towed decoy to the first missile that arrives, and widens the miss of later ones with chaff and a
+hard turn.
+
 **What the defender does about it.** With emission control on, a fire-control radar that detects
 the missile coming goes dark for a set time and its decoy comes on. Sidelobe cancellers add
-isolation against a jammer outside the beam. A navigation jammer denies satellite navigation to
+isolation against a jammer outside the beam, and a frequency-agile radar makes a noise jammer
+spread its power over the whole band. A navigation jammer denies satellite navigation to
 receivers in its sight within the range the link budget gives.
 
-The parameters are notional and the kill rule is a single lethal radius. Nothing here describes a
+The parameters are notional and each kill rule is a single lethal radius. Nothing here describes a
 real radar, jammer or missile.
 """
 
@@ -97,6 +105,9 @@ class Unit:
     arms: int = 0
     link: str = ""                  # how its tracks reach the command post: "land", "radio" (else the relay satellite) or ""
     guards: str = ""                # decoy: the radar it stands in for
+    sams: int = 0                   # battery: rounds it can fire
+    towed: int = 0                  # aircraft: towed decoys
+    chaff: int = 0                  # aircraft: chaff bundles
     erp_dbw: float = 0.0            # gnss: the navigation jammer's radiated power
 
     @property
@@ -124,6 +135,13 @@ class Rules:
     relay: bool = True               # a relay satellite carries the link when radio cannot
     canceller_db: float = 20.0       # extra isolation a sidelobe canceller gives against a jammer outside the beam
     link_hold_s: float = 20.0        # a radio link is used once it has held this long
+    sam_speed_kms: float = 1.0
+    sam_after_s: float = 8.0         # a battery fires once it has held an aircraft this long inside its envelope
+    sam_reload_s: float = 12.0       # between one battery's shots
+    sam_sigma_m: float = 8.0         # spread of the miss when the lock holds to the end
+    sam_lethal_m: float = 15.0
+    chaff_x: float = 3.0             # how much a chaff cloud and a hard turn widen that miss
+    agile_db: float = 10.0           # what frequency agility takes off a noise jammer, which must then cover the whole band
 
 
 def gnss_js_db(erp_dbw: float, range_km) -> np.ndarray:
@@ -179,7 +197,7 @@ class Engine:
         self.red_radars = [u for u in self.units if u.side == "red" and u.radar]
         self.blue_air = [u for u in self.units if u.side == "blue" and u.flies]
         self.command = next((u for u in self.units if u.role == "command"), None)
-        self._sight = {}
+        self._sight, self._agile = {}, 0.0
 
     def sight(self, a: Unit, b: Unit) -> np.ndarray:
         """Line of sight between two units at every step, worked out once."""
@@ -212,12 +230,15 @@ class Engine:
             off = abs((np.degrees(np.arctan2(jp[0] - rp[0], jp[1] - rp[1])) - to_target + 180) % 360 - 180)
             if jm.standoff and (off > 1.5 * r.beamwidth_deg if in_beam is None else not in_beam):
                 js -= r.sidelobe_db + extra_db
+            js -= self._agile
             total += 10 ** ((js + r.snr_db(rng_km, 1.0)) / 10.0)            # J/S for 1 m^2 times S/N for 1 m^2: the jamming over noise
         return total
 
-    def run(self, jam: bool = False, arm: bool = False, emcon: bool = False, gnss: bool = False, cancel: bool = False, net: bool = True, seed: int = 0) -> dict:
+    def run(self, jam: bool = False, arm: bool = False, emcon: bool = False, gnss: bool = False, cancel: bool = False, net: bool = True,
+            shoot: bool = True, cm: bool = False, agile: bool = False, seed: int = 0) -> dict:
         R, dt, K, rng = self.rules, self.dt, self.steps, np.random.default_rng(seed)
         extra = R.canceller_db if cancel else 0.0                             # sidelobe cancellers: more isolation against a jammer outside the beam
+        self._agile = R.agile_db if agile else 0.0                            # frequency agility: the noise is spread over the band the radar hops in
         jammers = [u for u in self.units if u.jammer and u.side == "blue"] if jam else []
         search = [u for u in self.red_radars if u.radar.role == "search"]
         fire = [u for u in self.red_radars if u.radar.role == "fire"]
@@ -235,6 +256,9 @@ class Engine:
         exposed = {a.id: 0.0 for a in self.blue_air}
         exposure_t = np.zeros(K)
         arms = {u.id: u.arms for u in escorts}
+        rounds, ready_at = {u.id: u.sams for u in fire}, {u.id: 0.0 for u in fire}
+        held_for = {key: 0.0 for key in locked}
+        towed, chaff = {a.id: a.towed for a in self.blue_air}, {a.id: a.chaff for a in self.blue_air}
         missiles, events, fixes = [], [], {}
         S = {"radiating": {u.id: np.zeros(K, bool) for u in self.red_radars + list(decoys.values())},
              "track": {key: np.zeros(K, bool) for key in tracked}, "picture": {a.id: np.zeros(K, bool) for a in self.blue_air},
@@ -263,7 +287,7 @@ class Engine:
                     if abs(t - j.jammer.off_s) < dt / 2:
                         say(k, "jam", f"{j.name} switches its noise off", j.id)
             for u in fire:                                                   # a radar that went dark for a missile stays dark until that missile is down
-                if abs(dark_until[u.id] - t) < 1e-9 and any(m["target"] == u.id and m["t1"] is None and m["seen"] for m in missiles):
+                if abs(dark_until[u.id] - t) < 1e-9 and any(m["kind"] == "arm" and m["target"] == u.id and m["t1"] is None and m["seen"] for m in missiles):
                     dark_until[u.id] = t + dt
             on = {u.id: alive(u) and dark_until[u.id] <= t for u in self.red_radars}
             for u in self.red_radars:
@@ -326,14 +350,18 @@ class Engine:
                 r = f.radar
                 if not on[f.id]:
                     for a in self.blue_air:
-                        locked[(f.id, a.id)], progress[(f.id, a.id)] = False, 0.0
+                        locked[(f.id, a.id)], progress[(f.id, a.id)], held_for[(f.id, a.id)] = False, 0.0, 0.0
                     continue
                 held = before = sum(locked[(f.id, a.id)] for a in self.blue_air)
                 newest = None
                 for a in sorted(self.blue_air, key=lambda a: float(self._range_km(f.path[k], a.path[k]))):
                     key = (f.id, a.id)
+                    if not alive(a):                                          # nothing left to hold
+                        held -= int(locked[key])
+                        locked[key], progress[key], held_for[key] = False, 0.0, 0.0
+                        continue
                     rk = float(self._range_km(f.path[k], a.path[k]))
-                    seen = alive(a) and rk <= r.reach_km and bool(self.sight(f, a)[k])
+                    seen = rk <= r.reach_km and bool(self.sight(f, a)[k])
                     jn = self._jam_over_noise(f, a, k, [j for j in jammers if alive(j)], rk, extra_db=extra) if jammers and seen else 0.0
                     s_db = float(r.snr_db(rk, a.rcs_m2)) - 10 * np.log10(1.0 + jn)
                     if locked[key]:
@@ -343,6 +371,7 @@ class Engine:
                             locked[key], progress[key], held = False, 0.0, held - 1
                         elif rk <= r.engage_km:
                             exposed[a.id] += dt
+                        held_for[key] = held_for[key] + dt if locked[key] and rk <= r.engage_km else 0.0
                     else:
                         cued = bool(S["picture"][a.id][k])
                         if not seen or float(detection_probability(s_db - (0.0 if cued else r.alone_db))) < 0.5:
@@ -359,6 +388,56 @@ class Engine:
                     say(k, "break", f"{f.name} has no aircraft left in its beam", f.id)
 
             exposure_t[k] = sum(exposed.values())
+
+            # the batteries shoot: one missile at a time for each aircraft they have held long enough
+            for f in fire if shoot else []:
+                if not on[f.id] or rounds[f.id] <= 0 or t < ready_at[f.id]:
+                    continue
+                for a in sorted(self.blue_air, key=lambda a: float(self._range_km(f.path[k], a.path[k]))):
+                    if not alive(a) or held_for[(f.id, a.id)] < R.sam_after_s or any(m["kind"] == "sam" and m["target"] == a.id and m["t1"] is None for m in missiles):
+                        continue
+                    rounds[f.id], ready_at[f.id] = rounds[f.id] - 1, t + R.sam_reload_s
+                    missiles.append({"id": f"M{len(missiles) + 1}", "kind": "sam", "shooter": f.id, "target": a.id, "t0": t, "t1": None, "pos": f.path[k].copy(),
+                                     "from": f.path[k].tolist(), "track": [f.path[k].tolist()], "step_s": 2 * dt})
+                    say(k, "fire", f"{f.name} fires at {a.name}", f.id, a.id)
+                    break
+            for m in missiles:
+                if m["kind"] != "sam" or m["t1"] is not None or m["t0"] == t:
+                    continue
+                f, a, pos = self.by_id[m["shooter"]], self.by_id[m["target"]], m["pos"]
+                tp = a.path[k]
+                step, left = R.sam_speed_kms * dt, float(self._range_km(pos, tp))
+                d = np.array([tp[0] - pos[0], tp[1] - pos[1], (tp[2] - pos[2]) / 1e3])
+                d *= step / max(float(np.linalg.norm(d)), 1e-9)
+                if not (alive(a) and on[f.id] and locked[(f.id, a.id)]):       # it needs the battery's lock all the way: without it, it flies straight on for a few seconds
+                    on_s = 6.0
+                    end = pos + np.array([d[0], d[1], d[2] * 1e3]) * (on_s / dt)
+                    why = "destroyed" if not alive(f) else "dark" if not on[f.id] else "lock"          # what took the guidance away
+                    m.update(t1=t + on_s, outcome="unguided", why=why, miss_m=None, kill=False, end=end.tolist())
+                    m["track"].append(m["end"])
+                    say(k, "wide", {"destroyed": f"{f.name} is destroyed", "dark": f"{f.name} goes dark", "lock": f"{f.name} loses {a.name}"}[why] + ", and its missile flies wide", f.id, a.id)
+                    continue
+                if left > step:
+                    m["pos"] = pos + np.array([d[0], d[1], d[2] * 1e3])
+                    if int(round((t - m["t0"]) / dt)) % 2 == 0:
+                        m["track"].append(m["pos"].tolist())
+                    continue
+                m["track"].append(tp.tolist())
+                if cm and towed[a.id] > 0:                                    # the towed decoy is the brighter target at the end
+                    towed[a.id] -= 1
+                    m.update(t1=t, outcome="towed", miss_m=None, kill=False, end=tp.tolist())
+                    say(k, "towed", f"The missile takes {a.name}'s towed decoy", f.id, a.id)
+                    continue
+                widened = cm and chaff[a.id] > 0
+                chaff[a.id] -= int(widened)
+                sigma = R.sam_sigma_m * (R.chaff_x if widened else 1.0)
+                miss = float(sigma * np.sqrt(-2.0 * np.log(1.0 - rng.random())))
+                m.update(t1=t, sigma_m=round(sigma, 1), outcome="chaff" if widened else "guided", miss_m=round(miss, 1), kill=bool(miss <= R.sam_lethal_m), end=tp.tolist())
+                if m["kill"]:
+                    dead_at[a.id] = t
+                    say(k, "down", f"{f.name}'s missile passes {miss:.0f} m from {a.name} and brings it down" + (", chaff or not" if widened else ""), f.id, a.id)
+                else:
+                    say(k, "miss", f"{f.name}'s missile passes {miss:.0f} m from {a.name}" + (", thrown off by chaff" if widened else ": a miss"), f.id, a.id)
 
             # navigation jamming
             for a in self.blue_air:
@@ -389,12 +468,12 @@ class Engine:
                 if shooters:
                     e = min(shooters, key=lambda e: float(self._range_km(e.path[k], r_u.path[k])))
                     arms[e.id] -= 1
-                    missiles.append({"id": f"M{len(missiles) + 1}", "shooter": e.id, "target": r_u.id, "t0": t, "t1": None, "pos": e.path[k].copy(),
-                                     "from": e.path[k].tolist(), "lost": None, "seen": False, "decoy": False, "denied_s": 0.0, "track": [e.path[k].tolist()]})
+                    missiles.append({"id": f"M{len(missiles) + 1}", "kind": "arm", "shooter": e.id, "target": r_u.id, "t0": t, "t1": None, "pos": e.path[k].copy(),
+                                     "from": e.path[k].tolist(), "lost": None, "seen": False, "decoy": False, "denied_s": 0.0, "track": [e.path[k].tolist()], "step_s": 4 * dt})
                     say(k, "launch", f"{e.name} fires an anti-radiation missile at {r_u.name}", e.id, r_u.id)
 
             for m in missiles:
-                if m["t1"] is not None or m["t0"] == t:
+                if m["kind"] != "arm" or m["t1"] is not None or m["t0"] == t:
                     continue
                 tu = self.by_id[m["target"]]
                 tp, pos = tu.path[k], m["pos"]
@@ -442,7 +521,7 @@ class Engine:
                     d = np.array([aim[0] - pos[0], aim[1] - pos[1], (aim[2] - pos[2]) / 1e3])
                     d *= step / np.linalg.norm(d)
                     m["pos"] = pos + np.array([d[0], d[1], d[2] * 1e3])
-                    if k % 4 == 0:
+                    if int(round((t - m["t0"]) / dt)) % 4 == 0:
                         m["track"].append(m["pos"].tolist())
 
         for m in missiles:
@@ -452,10 +531,12 @@ class Engine:
         runs = lambda d: {("|".join(key) if isinstance(key, tuple) else key): _runs(v) for key, v in d.items() if np.any(v)}   # noqa: E731
         link_runs = {sid: [[a, b, int(v[a])] for mode in (2, 3) for a, b in _runs(v == mode)] for sid, v in S["link"].items() if self.by_id[sid].link == "radio"}
         noise = [j.jammer for j in jammers if j.jammer.standoff]
-        return {"flags": {"jam": jam, "arm": arm, "emcon": emcon, "gnss": gnss, "cancel": cancel, "net": net},
+        blue = {a.id for a in self.blue_air}
+        return {"flags": {"jam": jam, "arm": arm, "emcon": emcon, "gnss": gnss, "cancel": cancel, "net": net, "shoot": shoot, "cm": cm, "agile": agile},
                 "jam_s": [min(j.on_s for j in noise), min(max(j.off_s for j in noise), (K - 1) * dt)] if noise else None,   # when the stand-off noise is on
-                "summary": {"exposure_s": round(sum(exposed.values()), 1), "exposed_s": exposed, "first_seen_s": first_seen, "missiles": len(missiles),
-                            "kills": [u for u, td in dead_at.items() if np.isfinite(td)],
+                "summary": {"exposure_s": round(sum(exposed.values()), 1), "exposed_s": exposed, "first_seen_s": first_seen, "missiles": sum(m["kind"] == "arm" for m in missiles),
+                            "sams": sum(m["kind"] == "sam" for m in missiles), "lost": [u for u, td in dead_at.items() if np.isfinite(td) and u in blue],
+                            "kills": [u for u, td in dead_at.items() if np.isfinite(td) and u not in blue],
                             "off_air_s": {u.id: round(float(np.sum(~S["radiating"][u.id]) * dt), 1) for u in fire}},
                 "events": events, "missiles": missiles, "dead_at": {u: td for u, td in dead_at.items() if np.isfinite(td)},
                 "radiating": runs(S["radiating"]), "track": runs(S["track"]), "picture": runs(S["picture"]), "lock": runs(S["lock"]), "link": link_runs,

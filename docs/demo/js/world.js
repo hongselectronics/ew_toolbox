@@ -183,9 +183,10 @@ export class World {
     canvas.addEventListener('pointerdown', (ev) => { this.tween = null; this.down = { x: ev.clientX, y: ev.clientY, at: performance.now() }; });
     canvas.addEventListener('pointerup', (ev) => {                 // a click that was not a drag: let the scene say what was clicked
       const d = this.down; this.down = null;
+      if (d && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) >= 6) this.touched = true;       // the viewer has taken the camera: a scene leaves it alone until it is reset
       if (d && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6 && performance.now() - d.at < 500) { const r = canvas.getBoundingClientRect(); this.onPick?.(ev.clientX - r.left, ev.clientY - r.top); }
     });
-    canvas.addEventListener('wheel', () => { this.tween = null; }, { passive: true });
+    canvas.addEventListener('wheel', () => { this.tween = null; this.touched = true; }, { passive: true });
     const target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(r, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -393,10 +394,11 @@ export class World {
     return this.disc(e, n, r, RIPPLE_FRAG, { uR: { value: r }, uTime: { value: 0 }, uGap: { value: gap }, uGain: { value: gain }, uColor: { value: hdr(color) } }, 0.005);
   }
 
-  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'sat' (a body with two panels), 'fix' (a ring).
+  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'missile' (a dart), 'lost' (a cross), 'sat' (a body with two panels), 'fix' (a ring).
   marker(kind, color, px = 15, gain = 1.15) {
     const shapes = { aircraft: [[0, -1.7], [0.95, 1.1], [0, 0.55], [-0.95, 1.1]], ship: [[0, -1.5], [0.55, -0.5], [0.55, 1.2], [-0.55, 1.2], [-0.55, -0.5]],
-      site: [[0, -1], [1, 0], [0, 1], [-1, 0]],
+      site: [[0, -1], [1, 0], [0, 1], [-1, 0]], missile: [[0, -1.9], [0.36, 0.5], [0.36, 1.2], [-0.36, 1.2], [-0.36, 0.5]],
+      lost: [[-0.2, -1], [0.2, -1], [0.2, -0.2], [1, -0.2], [1, 0.2], [0.2, 0.2], [0.2, 1], [-0.2, 1], [-0.2, 0.2], [-1, 0.2], [-1, -0.2], [-0.2, -0.2]],
       sat: [[-0.32, -0.5], [0.32, -0.5], [0.32, -0.16], [1.7, -0.16], [1.7, 0.16], [0.32, 0.16], [0.32, 0.5], [-0.32, 0.5], [-0.32, 0.16], [-1.7, 0.16], [-1.7, -0.16], [-0.32, -0.16]] };
     const geom = kind === 'fix' ? new THREE.RingGeometry(0.74, 1, 44) : new THREE.ShapeGeometry(new THREE.Shape(shapes[kind].map(([x, z]) => new THREE.Vector2(x, -z))));
     const mesh = new THREE.Mesh(geom.rotateX(-Math.PI / 2),
@@ -423,7 +425,7 @@ export class World {
   }
 
   view(v, seconds = 0) {
-    const to = this.fit(v);
+    const to = this.fit(v); this.touched = false;
     if (!seconds) { this.camera.position.copy(to.pos); this.controls.target.copy(to.target); this.tween = null; this.controls.update(); return; }
     this.tween = { from: { pos: this.camera.position.clone(), target: this.controls.target.clone() }, to, t: 0, seconds };
   }

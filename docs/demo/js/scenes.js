@@ -37,6 +37,7 @@ class Scene {
     return now;
   }
   lay(t, caps) { return caps[this.which(t, caps)].cap; }
+  pace() { return 1; }                               // the share of the chosen speed the clock runs at just now
   read(cap) { return readSeconds(cap) * this.speed; }  // scene seconds a caption needs at the default speed
   extra(el) { el.innerHTML = ''; }
   frameCanvas(g, S) { g.clearRect(0, 0, S, S); g.fillStyle = '#081732'; g.fillRect(0, 0, S, S); }
@@ -180,6 +181,7 @@ export class Hunt {
   set v(x) { this.k = clamp(Number(x) || 0, 0, this.all.length - 1); if (this.on) this.show(true); }
   get v() { return this.k; }
   note() { return this.now.note(); }
+  pace(t) { return this.now.pace(t); }
   ticks() { return this.now.ticks(); }
   caption(t) { return this.now.caption(t); }
   readout(t) { return this.now.readout(t); }
@@ -569,14 +571,19 @@ export class Sar extends Scene {
 const SHORT = { alone: 'Alone', masked: 'Low', jammed: 'Jammed', sead: 'Missiles', protected: 'Protected' };
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const within = (runs, k) => !!runs && runs.some(([a, b]) => k >= a && k < b);
+const num = (n) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? String(n);
+const count = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${num(n)} times`);
+const list = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? '');
 
 export class Ops extends Scene {
   speeds = [5, 10, 20, 40, 80]; speed = 20; loop = false; sheet = 'coast';
   home = { pos: [50, 330, 160], target: [226, 0, -215] };
+  near = { pos: [160, 130, -100], target: [258, 0, -278] };          // over the batteries, for while missiles fly
 
   constructor(world, data, coast, assets) {
     super(world, data);
-    const d = data, w = world; this.v = 'protected'; this.domes = true; this.coast = coast; this.assets = assets; this.units = {}; this.segs = {}; this.plans = {};
+    const d = data, w = world; this.v = 'protected'; this.domes = true; this.coast = coast; this.assets = assets; this.units = {}; this.segs = {}; this.plans = {}; this.slows = {};
     const tone = (u) => (u.role === 'gnss' || u.role === 'jammer' ? 'sodium' : u.side === 'blue' ? 'ice' : 'magenta');
     for (const u of d.units) {
       const o = this.units[u.id] = { u, p: new THREE.Vector3(), tone: tone(u) };
@@ -593,7 +600,9 @@ export class Ops extends Scene {
     this.relayTag = this.tag('Relay satellite<small>not to scale</small>', 'magenta', this.relay.position);
     for (const u of d.units) if (u.radar?.role === 'search' && !u.flies && !d.variants[d.order[0]].link[u.id]) this.add(w.line([U[u.id].p, U.C.p], { color: HEX.magenta, width: 1, opacity: 0.2 }));   // land lines
     this.routes = Object.fromEntries(Object.entries(d.routes).map(([key, r]) => [key, this.add(w.line(r.S1.e.map((e, i) => at(e, r.S1.n[i], r.S1.alt[i])).filter((_, i) => i % 6 === 0), { color: HEX.ice, width: 1.1, opacity: 0.3, dashed: true, dash: 3, gap: 3 }))]));
-    this.shots = [0, 1, 2, 3, 4, 5].map(() => ({ m: this.add(w.marker('aircraft', HEX.ice, 8, 2.2)), trail: this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 2, gain: 1.8 })) }));
+    const darts = (color, n, px) => Array.from({ length: n }, () => ({ m: this.add(w.marker('missile', color, px, 2.2)), trail: this.add(w.line([at(0, 0), at(0, 0, 1)], { color, width: 2, gain: 1.8 })) }));
+    this.shots = darts(HEX.ice, 6, 9); this.sams = darts(HEX.magenta, 16, 8); this.kindsOf = {};       // the escorts' missiles, and the batteries'
+    this.lost = Object.fromEntries(d.units.filter((u) => u.flies && u.side === 'blue').map((u) => { const m = this.add(w.marker('lost', HEX.ice, 8, 0.8)); m.visible = false; m.rotation.y = Math.PI / 4; return [u.id, m]; }));
     this.fixes = { B1: this.add(w.marker('fix', HEX.ice, 9)), B2: this.add(w.marker('fix', HEX.ice, 9)) };
     this.halo = this.add(w.marker('fix', HEX.bone, 17, 1.2)); this.halo.visible = false; this.sel = null;
     this.selTag = this.tag('', '', new THREE.Vector3()); this.selTag.show = false; this.selTag.dy = -22;
@@ -607,9 +616,29 @@ export class Ops extends Scene {
   }
 
   get V() { return this.d.variants[this.v]; }
-  show(on) { super.show(on); if (!on) this.world.radar(null); }
+  get kinds() { return this.kindsOf[this.v] ??= { arms: this.V.missiles.filter((m) => m.kind !== 'sam'), sams: this.V.missiles.filter((m) => m.kind === 'sam') }; }
+  flying(t, ids = ['S1', 'S2', 'S3', 'S4', 'E1', 'E2']) { const dead = this.V.dead_at; return ids.filter((id) => dead[id] === undefined || t < dead[id]); }
+  show(on) { super.show(on); this.close = false; if (!on) this.world.radar(null); }
   seg(key, opts) { return this.segs[key] ??= this.add(this.world.line([at(0, 0), at(0, 0, 1)], opts)); }
-  ticks() { return this.V.events.filter((e) => ['lock', 'launch', 'kill', 'miss', 'warning'].includes(e.kind)).map((e) => ({ t: e.t, cls: e.kind === 'lock' || e.kind === 'warning' ? 'track' : 'jam' })); }
+  ticks() { return this.V.events.filter((e) => ['lock', 'launch', 'kill', 'down', 'warning'].includes(e.kind)).map((e) => ({ t: e.t, cls: e.kind === 'launch' || e.kind === 'kill' ? 'jam' : 'track' })); }
+
+  // While missiles are in the air the clock runs at a third of the chosen speed, so that they can be followed. Flights less than 40 s apart share one stretch.
+  get slow() {
+    return this.slows[this.v] ??= (() => {
+      const spans = [], K = Math.ceil(this.d.duration) + 1, tau = new Float32Array(K + 1);
+      for (const m of [...this.V.missiles].sort((a, b) => a.t0 - b.t0)) { const last = spans[spans.length - 1]; if (last && m.t0 - 8 <= last[1] + 40) last[1] = Math.max(last[1], m.t1 + 8); else spans.push([m.t0 - 8, m.t1 + 8]); }
+      const pace = (t) => { for (const [a, b] of spans) if (t > a - 12 && t < b + 12) return lerp(1, 1 / 3, smooth(Math.min((t - (a - 12)) / 12, ((b + 12) - t) / 12, 1))); return 1; };
+      for (let k = 0; k < K; k++) tau[k + 1] = tau[k] + 1 / pace(k + 0.5);          // scene seconds as they would pass at the full chosen speed
+      return { spans, pace, tau };
+    })();
+  }
+  pace(t) { return this.slow.pace(t); }
+  stretch(t) { const tau = this.slow.tau, x = clamp(t, 0, tau.length - 2), i = Math.floor(x); return lerp(tau[i], tau[i + 1], x - i); }
+  which(t, caps) {                                   // as in every scene, but a caption's reading time is counted on the slowed clock
+    let start = 0, now = 0; const at_ = this.stretch(t);
+    for (const [i, c] of caps.entries()) { start = Math.max(start, this.stretch(c.from ?? 0)); if (at_ < start) break; now = i; start += readSeconds(c.cap) * this.speed; }
+    return now;
+  }
 
   // A radar's reach as it is drawn: it follows the computed value over about half a second, so that a change is seen happening.
   reachOf(o, u, V, t, wall) {
@@ -621,10 +650,15 @@ export class Ops extends Scene {
   update(t, wall) {
     const d = this.d, V = this.V, R = d.routes[V.route], U = this.units, k = t, jamming = this.jamming = !!V.jam_s && t >= V.jam_s[0] && t < V.jam_s[1];
     for (const [key, line] of Object.entries(this.routes)) line.visible = key === V.route;
+    const W = this.world, spans = this.slow.spans;   // the camera goes in over the batteries while missiles fly and comes back after, unless the viewer has taken it or a film has it
+    if (!W.touched && (!W.manual || W.auto) && !document.body.classList.contains('film')) {
+      const close = spans.length > 0 && t >= spans[0][0] - 20 && t <= spans[spans.length - 1][1] + 10;
+      if (close !== this.close) { this.close = close; W.view(close ? this.near : this.home, 3); }
+    }
     for (const o of Object.values(U)) {
       const u = o.u;
       if (u.flies) {
-        const P = R[u.id], x = clamp(t / d.path_dt, 0, P.e.length - 1), i = Math.min(Math.floor(x), P.e.length - 2), f = x - i;
+        const P = R[u.id], x = clamp(Math.min(t, V.dead_at[u.id] ?? Infinity) / d.path_dt, 0, P.e.length - 1), i = Math.min(Math.floor(x), P.e.length - 2), f = x - i;
         o.p.copy(at(lerp(P.e[i], P.e[i + 1], f), lerp(P.n[i], P.n[i + 1], f), lerp(P.alt[i], P.alt[i + 1], f)));
         o.m.position.copy(o.p); if (o.tag) o.tag.pos.copy(o.p);
         if (P.e[i + 1] !== P.e[i] || P.n[i + 1] !== P.n[i]) o.m.rotation.y = -Math.atan2(P.e[i + 1] - P.e[i], P.n[i + 1] - P.n[i]);
@@ -632,6 +666,7 @@ export class Ops extends Scene {
       o.dead = V.dead_at[u.id] !== undefined && t >= V.dead_at[u.id];
       o.on = !!u.radar && within(V.radiating[u.id], k);
       o.m.material.opacity = o.dead ? 0.22 : 1;
+      if (this.lost[u.id]) { const mk = this.lost[u.id]; o.m.visible = !o.dead; mk.visible = o.dead; mk.position.copy(o.p); }
       if (u.role === 'decoy') o.m.visible = !!V.flags.emcon && within(V.radiating[u.id], k);
       if (u.role === 'gnss') { o.m.visible = !!V.flags.gnss; o.tag.show = o.m.visible; }
       if (o.ring) o.ring.material.opacity = o.dead ? 0.08 : o.on ? 0.5 : 0.18;
@@ -667,63 +702,86 @@ export class Ops extends Scene {
     }
     const link = this.link = this.links.A ?? 2;
     for (const [key, line] of Object.entries(this.segs)) line.visible = used.has(key);
-    this.shots.forEach((s, i) => {
-      const m = V.missiles[i], live = !!m && t >= m.t0 && t <= m.t1 + 10; s.m.visible = s.trail.visible = live; if (!live) return;
-      const x = clamp((t - m.t0) / 4, 0, m.track.length - 1), j = Math.min(Math.floor(x), m.track.length - 2), f = t >= m.t1 ? 1 : Math.min(1, x - j), a = m.track[j], b = m.track[j + 1];
+    const fly = (s, m) => {                          // a missile along its track: every point a step apart, and the last where it ended
+      const live = !!m && t >= m.t0 && t <= m.t1 + (m.kind === 'sam' ? 2 : 10); s.m.visible = s.trail.visible = live; if (!live) return;
+      const n = m.track.length, last = m.t0 + (n - 2) * m.step_s, x = (t - m.t0) / m.step_s;
+      const j = t >= last ? n - 2 : Math.floor(x), f = t >= m.t1 ? 1 : t >= last ? (t - last) / Math.max(m.t1 - last, 1e-6) : x - j, a = m.track[j], b = m.track[j + 1];
       const p = at(lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)); s.m.position.copy(p); s.m.rotation.y = -Math.atan2(b[0] - a[0], b[1] - a[1]);
       setSeg(s.trail, at(m.track[0][0], m.track[0][1], m.track[0][2]), p);
-    });
+    };
+    const { arms, sams } = this.kinds;
+    this.shots.forEach((s, i) => fly(s, arms[i])); this.sams.forEach((s, i) => fly(s, sams[i]));
     for (const [id, mk] of Object.entries(this.fixes)) {
       const fix = (V.fixes[id] ?? []).filter((q) => q[0] <= t).pop(); mk.visible = !!fix && t - fix[0] < 45 && !U[id].dead;
       if (mk.visible) mk.position.copy(at(fix[1], fix[2], U[id].u.alt + 0.02));
     }
     for (const id of ['R1', 'R2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].on ? `sees ${fmt(V.cover[id][Math.min(Math.floor(t / d.reach_dt), V.cover[id].length - 1)], 0)} km` : 'off the air'}</small>`);
-    for (const id of ['B1', 'B2']) U[id].tag.set(`${U[id].u.name}<small>${U[id].dead ? 'destroyed' : !U[id].on ? 'dark' : held[id] ? `locked on ${held[id]}` : 'searching'}</small>`);
+    for (const id of ['B1', 'B2']) {
+      const left = U[id].u.sams - sams.filter((m) => m.shooter === id && m.t0 <= t).length;
+      U[id].tag.set(`${U[id].u.name}<small>${U[id].dead ? 'destroyed' : `${!U[id].on ? 'dark' : held[id] ? `locked on ${held[id]}` : 'searching'}, ${left} missiles left`}</small>`);
+    }
     U.J.tag.set(`Stand-off jammer<small>${jamming ? 'noise on the search radars' : V.flags.jam ? 'holding its noise' : 'silent'}</small>`);
     U.A.tag.set(`Early-warning aircraft<small>${link === 2 ? 'linked by radio' : 'linked by satellite'}</small>`);
-    U.S1.tag.set(`Strikers<small>at ${fmt(R.S1.alt[Math.min(Math.floor(t / d.path_dt), R.S1.alt.length - 1)] * 1000, 0)} m</small>`);
+    const up = this.flying(t, ['S1', 'S2', 'S3', 'S4']), lead = up[0] ?? 'S1';              // the strikers' label rides on the first of them still flying
+    U.S1.tag.pos.copy(U[lead].p); U.S1.tag.show = up.length > 0;
+    U.S1.tag.set(`Strikers<small>${up.length < 4 ? `${up.length} of 4, ` : ''}at ${fmt(R[lead].alt[Math.min(Math.floor(t / d.path_dt), R[lead].alt.length - 1)] * 1000, 0)} m</small>`);
     this.held = held;
     const so = this.sel && U[this.sel]; this.halo.visible = !!so; this.selTag.show = !!so && !so.tag;
     if (so) { this.halo.position.copy(so.p); this.selTag.pos.copy(so.p); this.selTag.set(so.u.name); this.selTag.el.className = `tag ${so.tone}`; }
   }
 
   told() {                                           // what each missile did, in words
-    return this.V.missiles.map((m, i) => {
+    return this.kinds.arms.map((m, i) => {
       const name = this.units[m.target].u.name, miss = fmt(m.miss_m, 0);
       const what = m.outcome === 'decoy' ? 'takes a decoy' : m.outcome === 'homing' ? `homes all the way and lands ${miss} m from ${name}` : m.kill ? `lands ${miss} m from ${name}, which went dark too late` : `misses a dark ${name} by ${miss} m`;
-      return `The ${ORDINAL[i]} ${what}.`;
+      return `${this.kinds.arms.length === 1 ? 'It' : `The ${ORDINAL[i]}`} ${what}.`;
     });
   }
 
   plan() {
-    const d = this.d, V = this.V, S = V.summary, all = d.variants, ev = (kind) => V.events.find((e) => e.kind === kind), mins = (x) => fmt(x / 60, 0), sec = (key) => fmt(all[key].summary.exposure_s, 0);
+    const d = this.d, V = this.V, S = V.summary, all = d.variants, R = d.rules, ev = (kind) => V.events.find((e) => e.kind === kind), mins = (x) => fmt(x / 60, 0);
+    const { arms, sams } = this.kinds, unit = (id) => d.units.find((u) => u.id === id), Cap = (x) => x.replace(/^./, (c) => c.toUpperCase());
     const seen = all.jammed.cover.R1.filter((x) => x > 0).sort((a, b) => a - b), reach = seen[Math.floor(seen.length / 2)];
     const intro = { alone: ['A strike package flies in at height, with nothing to help it.', 'Four strikers and two escorts cross an invented coast toward a command post behind the range. Two search radars, an early-warning aircraft and the two batteries that guard it share one picture. Each dome is what a radar covers.'],
       masked: ['The same package comes in low, through the pass.', 'Line abreast over the sea, in trail through the mountains. The relief now stands between the aircraft and most of the radars: a dome\u2019s lower edge lifts wherever hills block the view.'],
-      jammed: ['A stand-off jammer fills the search radars with noise.', `It orbits over the sea and reaches them through their sidelobes. A radar that saw a small aircraft at ${fmt(d.units.find((u) => u.id === 'R1').radar.detect_km, 0)} km now sees it at about ${fmt(reach, 0)} km: the domes shrink, with a bite toward the jammer where no sidelobe protects them.`],
+      jammed: ['A stand-off jammer fills the search radars with noise, and every aircraft tows a decoy.', `The jammer orbits over the sea and reaches the radars through their sidelobes. A radar that saw a small aircraft at ${fmt(unit('R1').radar.detect_km, 0)} km now sees it at about ${fmt(reach, 0)} km: the domes shrink, with a bite toward the jammer where no sidelobe protects them.`],
       sead: ['The escorts carry anti-radiation missiles.', 'They listen for the batteries\u2019 radars, cross two bearings to place them, and fire at whichever locks on. The missile homes on the radar\u2019s own signal.'],
-      protected: ['The defender protects itself.', `Sidelobe cancellers win back ${d.rules.canceller_db} dB against the jammer. A battery that sees a missile coming goes dark and lights a decoy. A ${fmt(d.rules.gnss_erp_w, 0)} W jammer denies satellite navigation within ${fmt(d.rules.gnss_denied_km, 0)} km, where the relief does not shadow it.`] }[this.v];
-    const caps = [{ cap: intro }], w = ev('warning'), l = ev('lock'), m = V.missiles;
+      protected: ['The defender protects itself.', `Sidelobe cancellers and frequency agility win back ${R.canceller_db + R.agile_db} dB against the jammer. A battery that sees a missile coming goes dark and lights a decoy. A ${fmt(R.gnss_erp_w, 0)} W jammer denies satellite navigation within ${fmt(R.gnss_denied_km, 0)} km, where the relief does not shadow it.`] }[this.v];
+    const caps = [], w = ev('warning'), l = ev('lock'), f = ev('fire');
     const why = { alone: 'At 6,000 m nothing hides it.', masked: 'Flying low hides it from the batteries, not from a radar in the air.', jammed: `Without the jamming the defender had ${mins(all.masked.summary.warning_s)} minutes.`,
-      sead: `Without the jamming the defender had ${mins(all.masked.summary.warning_s)} minutes.`, protected: `The cancellers give back most of what the jammer took: jammed, it was ${mins(all.jammed.summary.warning_s)} minutes.` }[this.v];
+      sead: `Without the jamming the defender had ${mins(all.masked.summary.warning_s)} minutes.`, protected: `The cancellers and the agility give back most of what the jammer took: jammed, it was ${mins(all.jammed.summary.warning_s)} minutes.` }[this.v];
     if (w) caps.push({ from: w.t - 4, cap: [`${w.text}.`, `That is <b>${mins(S.warning_s)} minutes</b> before the package is over its target. ${why}`] });
-    if (l) caps.push({ from: l.t - 4, cap: [`${l.text}.`, `From here, every second an aircraft spends locked inside a battery\u2019s ${fmt(d.units.find((u) => u.id === 'B1').radar.engage_km, 0)} km envelope counts as exposure.`] });
-    if (m.length) caps.push({ from: m[0].t0 - 4, cap: [`${m.length === 1 ? 'One missile' : `${m.length} missiles`}, ${S.kills.filter((id) => id.startsWith('B')).length ? 'one radar destroyed' : 'no radar destroyed'}.`, this.told().join(' ')] });
-    const end = { alone: `Each aircraft spent about ${mins(S.exposure_s / 6)} minutes locked inside a battery\u2019s envelope.`, masked: `Down from ${sec('alone')}: the batteries on the plain cannot see a low aircraft until it is close.`,
-      jammed: `Hardly less than without jamming (${sec('masked')}). The noise cost the defender its warning, not its batteries.`, sead: `Down from ${sec('jammed')}. The battery that could see the package was destroyed ${fmt((ev('kill')?.t ?? 0) - (ev('lock')?.t ?? 0), 0)} s after it first locked on.`,
-      protected: `Against ${sec('jammed')} with jamming alone. Dark or destroyed, a radar that is being shot at is not guarding anything.` }[this.v];
-    caps.push({ from: Math.max(S.over_target_s + 240, m.length ? m[m.length - 1].t1 + 60 : 0), cap: [`Exposure: ${fmt(S.exposure_s, 0)} aircraft-seconds.`, end] });
+    if (l) caps.push({ from: l.t - 4, cap: [`${l.text}.`, `It fires after holding an aircraft for ${R.sam_after_s} s inside its ${fmt(unit('B1').radar.engage_km, 0)} km envelope, and its missile needs that lock all the way.`] });
+    const n = sams.length, hits = sams.filter((m) => m.kill).length, towed = sams.filter((m) => m.outcome === 'towed').length, lostTo = (x) => sams.filter((m) => m.why === x).length;
+    const wide = lostTo('lock'), dark = lostTo('dark'), dead = lostTo('destroyed'), darks = V.events.filter((e) => e.kind === 'dark').length;
+    const off = sams.filter((m) => m.outcome === 'chaff' && !m.kill).length, miss = sams.filter((m) => m.outcome === 'guided' && !m.kill).length;
+    const fates = [towed && count(towed, 'takes a towed decoy', 'take a towed decoy'), off && count(off, 'is thrown off by chaff', 'are thrown off by chaff'), wide && count(wide, 'flies wide when its lock breaks', 'fly wide when their locks break'), dark && count(dark, 'flies wide when its battery goes dark', 'fly wide when their battery goes dark'),
+      dead && count(dead, 'flies wide when its battery is destroyed', 'fly wide when their battery is destroyed'),
+      miss && count(miss, 'misses', 'miss'), hits && `${count(hits, 'passes', 'pass')} within ${R.sam_lethal_m} m and ${hits === 1 ? 'brings its aircraft' : 'bring their aircraft'} down`].filter(Boolean);
+    const moral = { alone: 'At this height nothing breaks a lock, and nothing draws a missile away.', masked: 'A lock that the relief breaks wastes the missile in the air.',
+      jammed: `A towed decoy answers the radar more strongly than the aircraft\u2019s own echo. Each aircraft has ${num(unit('S1').towed)}, and chaff for ${count(unit('S1').chaff, 'more missile', 'more missiles')}.`,
+      sead: '', protected: 'A battery that goes dark to dodge a missile drops its own.' }[this.v];
+    if (f) caps.push({ from: f.t - 2, cap: [`${Cap(count(n, 'missile', 'missiles'))} from the batteries, ${count(S.lost.length, 'aircraft', 'aircraft')} down.`, `${Cap(list(fates))}. ${moral}`.trim()] });
+    if (arms.length) caps.push({ from: arms[0].t0 - 4, cap: [`${Cap(count(arms.length, 'anti-radiation missile', 'anti-radiation missiles'))}, ${S.kills.filter((id) => id.startsWith('B')).length ? 'one radar destroyed' : 'no radar destroyed'}.`, this.told().join(' ')] });
+    caps.sort((p, q) => p.from - q.from); caps.unshift({ cap: intro });
+    const killed = ev('kill'), dying = killed && sams.some((m) => m.shooter === killed.target && m.t0 < killed.t && killed.t <= m.t1);
+    const end = { alone: `No striker reaches the target. The defender watched the package for ${mins(S.warning_s)} minutes, and both batteries had it inside their envelopes with nothing to break a lock.`,
+      masked: `${Cap(count(S.arrived, 'striker reaches', 'strikers reach'))} the target. The relief kept the batteries from seeing the package until it was close, and they still had time for ${count(n, 'shot', 'shots')}.`,
+      jammed: `${S.arrived === 4 ? 'All four strikers reach' : Cap(count(S.arrived, 'striker reaches', 'strikers reach'))} the target. The noise cost the defender its warning: ${mins(S.warning_s)} minutes, down from ${mins(all.masked.summary.warning_s)}. The decoys and chaff took ${num(towed + off)} of the batteries\u2019 ${num(n)} missiles.`,
+      sead: killed ? `${unit(killed.target).name} was destroyed ${fmt(killed.t - (l?.t ?? 0), 0)} s after it first locked on${dying ? ', with a missile of its own in the air' : ''}. The other battery fired ${times(sams.filter((m) => m.shooter !== killed.target).length)}.` : 'No radar was destroyed.',
+      protected: `${S.lost.length ? `${Cap(count(S.lost.length, 'aircraft is', 'aircraft are'))} lost. ` : ''}The batteries went dark ${times(darks)} to dodge the escorts\u2019 missiles${dark ? `, and lost ${num(dark)} of their own doing it` : ''}. They came back on each time, and a towed decoy works once.` }[this.v];
+    const home = S.home === 6 ? 'All six come home.' : S.home === 0 ? 'None of the six comes home.' : `${Cap(num(S.home))} of six come home.`, last = V.missiles.reduce((x, m) => Math.max(x, m.t1), 0);
+    caps.push({ from: Math.max(S.over_target_s + 240, last + 60), cap: [home, end] });
     return caps;
   }
   caption(t) { return this.lay(t, this.plans[this.v] ??= this.plan()); }
   get film() {
-    const P = this.d.variants.protected.missiles, count = (n, one, many) => `${['no', 'one', 'two', 'three', 'four', 'five', 'six'][n]} ${n === 1 ? one : many}`;
+    const P = this.d.variants.protected.missiles.filter((m) => m.kind !== 'sam'), down = this.d.variants.protected.summary.lost.length;
     const decoy = P.filter((m) => m.outcome === 'decoy').length, dark = P.filter((m) => m.outcome === 'memory' && !m.kill).length, hit = P.filter((m) => m.kill && m.outcome !== 'decoy');
     const parts = [decoy && count(decoy, 'takes a decoy', 'take decoys'), dark && count(dark, 'misses a radar that has gone dark', 'miss a radar that has gone dark'),
       hit.length && `${count(hit.length, 'lands', 'land')} ${fmt(hit[0].miss_m, 0)} m from its radar and destroys it`].filter(Boolean);
-    const told = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}.` : `${parts[0]}.`;
     return { net: ['A defender\u2019s network waits behind the range.', 'Each dome is what a radar covers. A stand-off jammer shrinks the search radars\u2019 domes and takes most of their warning away.'],
-      shots: [`${count(P.length, 'missile', 'missiles').replace(/^./, (c) => c.toUpperCase())}, one battery.`, told.replace(/^./, (c) => c.toUpperCase())] };
+      shots: ['Both sides shoot.', `Of the escorts\u2019 missiles, ${list(parts)}. Dark, a battery cannot guide its own${down ? `; back on the air, it brings ${count(down, 'aircraft', 'aircraft')} down` : ''}.`] };
   }
 
   get title() { return 'The defender\u2019s picture: filled marks are seen'; }
@@ -734,19 +792,21 @@ export class Ops extends Scene {
 
   card(t) {                                          // the selected unit's own state, as rows for the panel
     const d = this.d, V = this.V, U = this.units, o = U[this.sel], u = o.u, k = t, name = (id) => U[id].u.name, yes = (x) => (x ? 'yes' : 'no');
-    const rows = [[u.name, o.dead ? 'destroyed' : u.side === 'blue' ? 'attacker' : 'defender', o.tone]];
+    const rows = [[u.name, o.dead ? (u.flies ? 'shot down' : 'destroyed') : u.side === 'blue' ? 'attacker' : 'defender', o.tone]], { sams } = this.kinds;
     if (u.side === 'blue') {
       const by = Object.keys(V.lock).filter((key) => key.endsWith(`|${u.id}`) && within(V.lock[key], k)).map((key) => name(key.split('|')[0]));
       const under = Object.entries(V.lock).filter(([key]) => key.endsWith(`|${u.id}`)).reduce((sum, [, runs]) => sum + runs.reduce((x, [a, b]) => x + Math.max(0, Math.min(b, k) - a), 0), 0);
       rows.push(['In the defender\u2019s picture', yes(within(V.picture[u.id], k))], ['Locked by', by.join(', ') || 'nobody', by.length ? 'magenta' : ''], ['Seconds under lock so far', fmt(under, 0)],
         ['Satellite navigation', within(V.denied[u.id], k) ? 'jammed' : 'working', within(V.denied[u.id], k) ? 'sodium' : '']);
       if (u.arms) rows.push(['Missiles left', `${u.arms - V.missiles.filter((m) => m.shooter === u.id && m.t0 <= t).length} of ${u.arms}`]);
+      const at_ = sams.filter((m) => m.target === u.id && m.t1 <= t);
+      if (V.flags.cm && u.towed) rows.push(['Towed decoy', at_.some((m) => m.outcome === 'towed') ? 'taken by a missile' : 'out'], ['Chaff left', `${u.chaff - at_.filter((m) => m.outcome === 'chaff').length} of ${u.chaff}`]);
     } else if (u.radar?.role === 'search') {
       const tracks = Object.keys(V.track).filter((key) => key.startsWith(`${u.id}|`) && within(V.track[key], k)).length, link = this.links[u.id] ? (this.links[u.id] === 2 ? 'radio' : 'relay satellite') : 'land line';
       rows.push(['Radiating', yes(o.on)], ['Sees a small aircraft at', `${fmt(V.cover[u.id][Math.min(Math.floor(t / d.reach_dt), V.cover[u.id].length - 1)], 0)} km`, this.jamming ? 'sodium' : ''], ['Tracks it holds', String(tracks)], ['Reaches the command post by', link]);
     } else if (u.radar?.role === 'fire') {
       const on = Object.keys(V.lock).filter((key) => key.startsWith(`${u.id}|`) && within(V.lock[key], k)).map((key) => name(key.split('|')[1]));
-      rows.push(['Radar', o.dead ? 'destroyed' : o.on ? 'radiating' : 'dark', o.on ? 'magenta' : ''], ['Locked on', on.join(', ') || 'nothing'], ['Missiles on their way to it', String(V.missiles.filter((m) => m.target === u.id && m.t0 <= t && t < m.t1).length), 'ice']);
+      rows.push(['Radar', o.dead ? 'destroyed' : o.on ? 'radiating' : 'dark', o.on ? 'magenta' : ''], ['Locked on', on.join(', ') || 'nothing'], ['Its own missiles left', `${u.sams - sams.filter((m) => m.shooter === u.id && m.t0 <= t).length} of ${u.sams}`], ['Missiles on their way to it', String(V.missiles.filter((m) => m.target === u.id && m.t0 <= t && t < m.t1).length), 'ice']);
     } else if (u.role === 'decoy') rows.push(['Radiating', yes(within(V.radiating[u.id], k))], ['Stands in for', name(u.guards)]);
     else if (u.role === 'gnss') rows.push(['Radiated power', `${fmt(d.rules.gnss_erp_w, 0)} W`], ['Denies navigation within', `${fmt(d.rules.gnss_denied_km, 0)} km`, 'sodium'], ['Shadowed by the relief', `${d.rules.gnss_shadow_pct} % of that circle`], ['Against an anti-jam antenna', `${fmt(d.rules.gnss_denied_antijam_km, 1)} km`]);
     else rows.push(['Hears from', 'both search radars and the early-warning aircraft']);
@@ -756,15 +816,16 @@ export class Ops extends Scene {
   readout(t) {
     if (this.sel) return this.card(t);
     const d = this.d, V = this.V, S = V.summary;
-    return [['Exposure so far', `${fmt(V.exposure_t[Math.min(Math.floor(t / d.reach_dt), V.exposure_t.length - 1)], 0)} s`, 'magenta'],
+    const up = this.flying(t).length;
+    return [['Aircraft still flying', `${up} of 6`, up < 6 ? 'magenta' : 'ice'],
       ['Warning the defender gets', S.warning_s === null ? 'none' : `${fmt(S.warning_s / 60, 1)} min`], ['Click a unit on the chart', 'for its own state']];
   }
 
   extra(el, refresh) {
-    const d = this.d, max = Math.max(...d.order.map((key) => d.variants[key].summary.exposure_s));
+    const d = this.d;
     el.innerHTML = `<div class="pick" role="group" aria-label="Which run to play">${d.order.map((key) => `<button type="button" data-k="${key}" aria-pressed="${key === this.v}">${SHORT[key]}</button>`).join('')}</div>
       <label class="check"><input type="checkbox"${this.domes ? ' checked' : ''}> Show what each radar covers</label>
-      <h3>Exposure, aircraft-seconds</h3><div class="bars">${d.order.map((key) => `<span>${SHORT[key]}</span><span class="b${key === this.v ? ' best' : ''}" style="width:${Math.max(1, d.variants[key].summary.exposure_s / max * 100).toFixed(1)}%"></span><span class="v">${fmt(d.variants[key].summary.exposure_s, 0)}</span>`).join('')}</div>`;
+      <h3>Aircraft that come home, of six</h3><div class="bars">${d.order.map((key) => `<span>${SHORT[key]}</span><span class="b${key === this.v ? ' best' : ''}" style="width:${Math.max(1, d.variants[key].summary.home / 6 * 100).toFixed(1)}%"></span><span class="v">${d.variants[key].summary.home}</span>`).join('')}</div>`;
     el.querySelector('input').addEventListener('change', (ev) => { this.domes = ev.target.checked; });
     el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.v = b.dataset.k; this.extra(el, refresh); refresh(); }));
   }
@@ -781,12 +842,13 @@ export class Ops extends Scene {
     for (const o of Object.values(U)) {
       const u = o.u, [x, y] = P(o);
       if (u.side === 'red') { if (u.role === 'decoy' || (u.role === 'gnss' && !V.flags.gnss)) continue; g.fillStyle = o.dead ? 'rgba(255,61,158,.25)' : u.role === 'gnss' ? '#FFC53A' : '#FF3D9E'; g.fillRect(x - 4, y - 4, 8, 8); continue; }
+      if (o.dead) { g.strokeStyle = 'rgba(189,239,255,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); continue; }
       const seen = within(V.picture[u.id], k);
       g.beginPath(); g.arc(x, y, u.role === 'jammer' ? 6 : 5, 0, 7);
       if (seen) { g.fillStyle = '#BDEFFF'; g.fill(); g.strokeStyle = '#FF3D9E'; g.lineWidth = 2.5; g.stroke(); } else { g.strokeStyle = 'rgba(189,239,255,.6)'; g.lineWidth = 1.5; g.stroke(); }
     }
-    g.strokeStyle = '#BDEFFF'; g.lineWidth = 2;
-    this.shots.forEach((s, i) => { const q = V.missiles[i]; if (!q || !s.m.visible) return; g.beginPath(); g.moveTo(X(q.track[0][0]), Y(q.track[0][1])); g.lineTo(X(s.m.position.x), Y(-s.m.position.z)); g.stroke(); });
+    const { arms, sams } = this.kinds, trace = (pool, shots, color) => { g.strokeStyle = color; pool.forEach((s, i) => { const q = shots[i]; if (!q || !s.m.visible) return; g.beginPath(); g.moveTo(X(q.track[0][0]), Y(q.track[0][1])); g.lineTo(X(s.m.position.x), Y(-s.m.position.z)); g.stroke(); }); };
+    g.lineWidth = 2; trace(this.shots, arms, '#BDEFFF'); g.lineWidth = 1.5; trace(this.sams, sams, '#FF3D9E');
   }
 }
 
