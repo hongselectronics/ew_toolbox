@@ -161,7 +161,17 @@ def test_the_mission_runs_five_ways_and_each_step_does_what_it_should():
     p = v["protected"]
     assert p["summary"]["missiles"] > v["sead"]["summary"]["missiles"] and any(m["outcome"] == "decoy" for m in p["missiles"])
     assert sum(p["summary"]["off_air_s"].values()) > 60 and ex["protected"] < ex["jammed"]          # going dark is suppression too
-    assert any(mode == 2 for _, _, mode in p["link"]["A"]) and any(mode == 3 for _, _, mode in p["link"]["A"])   # radio through the pass, else the satellite
+    assert any(mode == 2 for _, _, mode in p["link"]["A"]) and all(mode == 3 for _, _, mode in p["link"]["R2"])  # the aircraft by radio; the radar beyond the range through the satellite
+    by = {u["id"]: u for u in d["units"]}
+    for b in ("B1", "B2"):                                           # the batteries stand guard over the command post
+        assert np.hypot(by[b]["e"] - by["C"]["e"], by[b]["n"] - by["C"]["n"]) < by[b]["radar"]["engage_km"]
+    floors = np.array(by["B1"]["floors"]["km"])                      # what a battery on the plain cannot see under: least over open ground, most behind the range
+    assert floors.shape == (72, 8) and by["B1"]["floors"]["rings_km"][-1] == 70.0 and floors[:, -1].max() > 2 * floors[:, -1].min() > 0
+    quiet, loud = v["masked"], v["jammed"]
+    assert min(quiet["cover"]["R1"]) == max(quiet["cover"]["R1"]) == 170.0 and quiet["notch"]["R1"] == quiet["cover"]["R1"]
+    heard = [(c, n) for c, n in zip(loud["cover"]["R1"], loud["notch"]["R1"]) if c < 169.0]
+    assert heard and all(n < 0.5 * c for c, n in heard)              # toward the jammer no sidelobe protects it
+    assert np.median([c for c, _ in heard]) < np.median([c for c in p["cover"]["R1"] if c < 169.0])   # the cancellers give reach back
     for u in d["units"]:
         if not u["flies"]:
             assert coast.height_m(u["e"], u["n"]) > 0 and u["alt"] * 1e3 >= coast.height_m(u["e"], u["n"])     # every site stands on land
@@ -183,3 +193,15 @@ def test_ops_mission_command_prints_the_five_runs(monkeypatch, capsys):
     assert all(label in text for label in ("Alone, at height", "With jamming", "Against a protected defender")) and "Battery 2" in text
     assert "fires an anti-radiation missile" in text and "reaches the command post" not in text      # the log leaves the link's comings and goings out
 
+
+def test_the_floor_of_a_radars_view():
+    flat = SEA.floors(200.0, 200.0, 30.0, 170.0, bearings=8, rings=4)
+    floor = np.array(flat["km"])
+    horizon = np.sqrt(2 * 4 / 3 * 6371.0 * 0.03)                     # km to the horizon from a 30 m mast
+    assert flat["rings_km"] == [42.5, 85.0, 127.5, 170.0] and np.allclose(floor, floor[0])
+    assert floor[0] == pytest.approx((np.array(flat["rings_km"]) - horizon) ** 2 / (2 * 4 / 3 * 6371.0), abs=0.011)   # over the sea only the Earth's curve hides anything
+    z = np.full((800, 800), -100.0, np.float32)
+    z[:, 480:484] = 1500.0                                           # a wall of hills 40 km to the east
+    ridge = np.array(Sheet(0.0, 400.0, 0.0, 400.0, z).floors(200.0, 200.0, 30.0, 170.0, bearings=8, rings=4)["km"])
+    assert ridge[2, 0] > 1.4 and ridge[2, -1] > 5.0                  # east: nothing below the line that grazes the ridge
+    assert np.allclose(ridge[6], floor[6])                           # west: as over open sea
