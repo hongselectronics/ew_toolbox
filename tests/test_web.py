@@ -1,5 +1,6 @@
 """The live demo's data: the chart sheet, the relief it bakes, and the scenes written for the web page."""
 
+import base64
 import io
 import json
 
@@ -92,6 +93,20 @@ def test_hunt_also_finds_a_radar_ashore_and_a_radio_relay():
     d = hunt()
     radar, relay = d["more"]
     assert [x["name"] for x in d["more"]] == ["Coast radar", "Radio relay"] and "more" not in radar and d["name"] == "Ship"
+    for source in [d, radar, relay]:
+        spec = source["spectrum"]
+        bins = spec["bins"]
+        step = spec["span_hz"] / bins
+        levels = np.array([np.frombuffer(base64.b64decode(rx), dtype=np.uint8) for rx in spec["receivers"]])
+        levels = levels.reshape(2, -1, bins)
+        assert levels.shape[1] == int(source["duration"] / spec["step_s"]) + 1
+        assert levels.max() <= -spec["floor_db"]
+        # The difference of the two nearest FFT bins tracks the noisy FDOA observation.
+        peaks = levels.argmax(axis=2)
+        for snap in source["snaps"]:
+            k = int(snap["t"] / spec["step_s"])
+            diff = (peaks[1, k] - peaks[0, k]) * step
+            assert diff == pytest.approx(snap["fdoa_hz"], abs=step + 3 * source["sigma_fdoa_hz"])
     for x in d["more"]:
         first, last = x["snaps"][0], x["snaps"][-1]
         assert last["miss_m"] < 1000 * last["axes_km"][0] and first["axes_km"][0] > 5 * last["axes_km"][0]       # each fix lands inside its ellipse's long axis, which shrinks
@@ -120,6 +135,13 @@ def test_scan_scene_arcs_cross_at_each_ship():
     assert [s["name"] for s in d["ships"]] == ["A", "B", "C"] and len(d["receivers"]) == 3
     assert d["farthest_km"] < d["horizon_km"]                                           # every ship is above the receivers' horizon
     for s in d["ships"]:
+        spec = s["spectrum"]
+        pulse, gain = np.array(spec["pulse_db"]), np.array(spec["gain_db"])
+        assert pulse.size == spec["bins"] and pulse.argmax() == pulse.size // 2 and pulse.max() == 0
+        assert gain.shape == (3, round(d["duration"] / spec["step_s"]) + 1)
+        assert np.all(gain.min(axis=1) < -25)
+        for rx, crossing in zip(s["receivers"], s["first_s"]):
+            assert gain[rx, int(np.ceil(crossing / spec["step_s"]))] > -1
         mid = (s["mid_e"], s["mid_n"])
         assert s["method"] == "scan only" and len(s["arcs"]) == 2
         for arc in s["arcs"]:

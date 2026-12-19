@@ -160,3 +160,24 @@ body.film #caption p { font-size: 19px; }
 @media (max-width: 530px) {
   #tabs { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
 }
+
+/* Spectrum is an alternate view of the instrument panel. */
+#views[hidden], #panel.analyzer > :is(#panel-title, #scope, #scope-note, #readout) { display: none; }
+#views { font-size: 15px; }
+#views button { padding: 5px; }
+#views button[aria-pressed="true"] { border-color: #64ded4; background: #103339; color: #adfff7; }
+#panel.analyzer { display: flex; flex-direction: column; width: min(370px, 42vw); }
+#panel.analyzer #extra { order: -1; margin: 0 0 4px; }
+#panel.analyzer #extra p { display: none; }
+#spectrum { color: var(--bone-2); font-size: 14px; }
+.tuning, .reading { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.tuning { margin: 4px 0 10px; }
+#receiver { border: 1px solid var(--rule); padding: 3px 5px; border-radius: 3px; background: var(--deep); color: var(--ice); }
+#hold { accent-color: var(--sodium); margin: 0 2px 0 0; }
+#hold:checked + span { color: var(--sodium); }
+#carrier, #peak { font: 500 17px var(--fig); color: var(--bone); font-variant-numeric: tabular-nums; }
+#peak { color: #80f3e6; }
+#trace { width: 100%; height: auto; display: block; }
+.reading { padding: 6px 0; border-bottom: 1px solid var(--rule); }
+#reference { margin: 8px 0 0; line-height: 1.3; }
+@media (max-width: 860px) { #panel.analyzer { width: auto; } #spectrum { width: min(100%, 440px); margin: 0 auto; } }

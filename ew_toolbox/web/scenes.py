@@ -21,6 +21,7 @@ import os
 import numpy as np
 
 from .chart import STRAIT, Chart
+from .spectrum import pulse_spectrum, tone_spectrum
 
 
 def _r(x, places: int = 2):
@@ -136,6 +137,7 @@ def hunt(chart: Chart = STRAIT, snapshots: int = 12, spacing_s: float = 10.0, se
            "aircraft": [{"name": f"RX{i}", "p0": list(start[i]), "v_ms": list(vel[i])} for i in range(2)],
            "ship": {"e": ship_km[0], "n": ship_km[1], "lat": round(float(lat), 3), "lon": round(float(lon), 3)},
            "snaps": snaps}
+    out["spectrum"] = tone_spectrum(full, truth, out["duration"], seed + 1000)
     if more:                                                          # the same two aircraft and the same looks, on other emitters
         out["more"] = [hunt(chart, snapshots, spacing_s, seed + 1 + i, h["at_km"], starts_km, velocities_ms, h["f0"], h["sig_t"], h["sig_f"], h["span_km"], h, False)
                        for i, h in enumerate(HUNTED)]
@@ -166,6 +168,7 @@ def scan(chart: Chart = STRAIT, seed: int = 1, duration_s: float = 20.0, receive
                       "v_ms": list(vel[i]), "period_s": em.scan_period_s, "phase_deg": round(float(sc.phase_deg[i]), 3),
                       "beamwidth_deg": em.beamwidth_deg, "freq_mhz": em.freq_hz / 1e6,
                       "ripple": em.scan_ripple, "ripple_deg": em.scan_ripple_deg})
+        ships[-1]["spectrum"] = pulse_spectrum(em, sc.phase_deg[i], ships_km[i], vel[i], rx_km, duration_s)
     for sf in res.fixes:
         ship = ships[sf.truth]
         rot = sf.rotation
