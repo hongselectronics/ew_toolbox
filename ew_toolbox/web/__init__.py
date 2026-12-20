@@ -6,5 +6,6 @@ The page (``docs/demo``) only draws; every number on it is computed here from a 
 
 from .chart import STRAIT, Chart, fetch_terrain
 from .scenes import hunt, run, sar, scan, write_scenes
+from .wide import PACIFIC, WideSheet
 
-__all__ = ["Chart", "STRAIT", "fetch_terrain", "hunt", "scan", "run", "sar", "write_scenes"]
+__all__ = ["Chart", "STRAIT", "PACIFIC", "WideSheet", "fetch_terrain", "hunt", "scan", "run", "sar", "write_scenes"]

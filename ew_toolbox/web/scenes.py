@@ -397,7 +397,7 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
 
 
 def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 1.0, plays: int = 20) -> dict:
-    """Run the scenes and write ``hunt.json``, ``scan.json``, ``standoff.json``, ``formation.json``, ``sar.json`` (with its pictures) and ``ops.json`` (with its invented sheet) into ``out_dir``.
+    """Run the scenes and write ``hunt.json``, ``scan.json``, ``standoff.json``, ``formation.json``, ``oth.json``, ``sar.json`` (with its pictures) and ``ops.json`` (with its invented sheet) into ``out_dir``.
 
     The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
     ``detail`` below 1 coarsens the radar close-ups. ``plays`` is how many times each run of the mission is played with
@@ -412,10 +412,11 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 
     if heights is not None and heights.shape != chart.size[::-1]:
         heights = None
     from .formation import formation
+    from .oth import oth
     from .stand import standoff
 
     for build in (lambda c: hunt(c, heights_m=heights), lambda c: scan(c, heights_m=heights),
-                  standoff, formation, lambda c: sar(c, heights, detail=detail)):
+                  standoff, formation, lambda c: oth(detail=detail), lambda c: sar(c, heights, detail=detail)):
         data = build(chart)
         for name, pixels in data.pop("images", {}).items():
             from PIL import Image

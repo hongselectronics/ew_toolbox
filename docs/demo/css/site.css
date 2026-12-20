@@ -40,6 +40,9 @@ button, select { font: inherit; color: inherit; }
 .tag small { display: block; font: 500 12px/1.2 var(--fig); letter-spacing: .02em; color: var(--bone-2); font-variant-numeric: tabular-nums; }
 .tag.ice { color: var(--ice); } .tag.magenta { color: #FF8CC6; } .tag.sodium { color: var(--sodium); }
 .tag.deg { font: 500 12px/1 var(--fig); color: var(--bone-3); letter-spacing: .04em; }
+.tag.place { font: 500 12px/1 var(--fig); color: var(--bone-2); letter-spacing: .03em; }
+.tag.chain { font: 600 12.5px/1 var(--fig); color: var(--bone); letter-spacing: .05em; }
+@media (max-width: 860px) { .tag.roomy { display: none; } }   /* labels a small chart has no room for */
 
 #top { position: fixed; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 28px; padding: 12px 24px 28px;
   background: linear-gradient(#040B1C 0%, rgba(4, 11, 28, .0) 100%); pointer-events: none; }
@@ -131,13 +134,13 @@ body.film #caption h1 { font-size: clamp(30px, 3.4vw, 52px); }
 body.film #caption p { font-size: 19px; }
 #top, #panel, #bar { transition: opacity .5s; }
 
-@media (min-width: 861px) and (max-width: 1240px) {
+@media (min-width: 861px) and (max-width: 1400px) {   /* seven tabs: the tighter header up to here */
   #top { gap: 16px; padding-inline: 16px; }
   #tabs { gap: 14px; }
   #key { flex-wrap: wrap; gap: 0 12px; line-height: 1.2; }
 }
 
-@media (max-width: 1010px) {
+@media (max-width: 1100px) {
   #key { display: none; }
   #film { margin-left: auto; }
 }

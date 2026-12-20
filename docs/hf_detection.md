@@ -25,6 +25,11 @@ The antennas are generic types with round dimensions and the radar parameters
 are illustrative. Nothing here describes a particular system, and the results
 are for the ionospheric profile supplied, which in practice changes by the hour.
 
+The [live demo](https://hongselectronics.github.io/ew_toolbox/demo/#oth) plays
+this model as a scene on a curved Earth: the rays, the band each frequency
+lights, an aircraft followed in and a day of coverage. `ew_toolbox.web.oth`
+builds it; see [web_demo.md](web_demo.md).
+
 ## Method
 
 The free-space radar equation does not hold through the ionosphere. The
