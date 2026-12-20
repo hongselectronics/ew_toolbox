@@ -215,10 +215,19 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     from ew_toolbox.cli import main
 
     out = tmp_path / "data"
-    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out), "--detail", "0.34", "--plays", "1"])                # also writes the mission and its invented sheet
+    np.savez(tmp_path / "globe.npz", lat=np.arange(-90.0, 90.1, 2.0), lon=np.arange(-180.0, 180.1, 2.0), topo=np.full((91, 181), -4000.0))   # a globe that is all sea
+    land = {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[120, 22], [122, 22], [122, 25], [120, 25], [120, 22]]]}}]}
+    (tmp_path / "land.geojson").write_text(json.dumps(land))
+    monkeypatch.setattr(sys, "argv", ["ew-toolbox", "web-data", "--out", str(out), "--detail", "0.34", "--plays", "1",                 # also writes the mission and its invented sheet
+                                      "--wide-topo", str(tmp_path / "globe.npz"), "--wide-land", str(tmp_path / "land.geojson")])
     main()
     text = capsys.readouterr().out
-    assert "hunt.json" in text and "Saved the demo's data" in text
+    assert "hunt.json" in text and "Saved the demo's data" in text and "Baked the wide sheet: 1040 x 1000 cells" in text
+    wide = unpack_heights(str(out / "pacific.png"))
+    assert wide.shape == (1000, 1040) and wide.min() == -4000.0 and wide.max() == 2.0 and 0.001 < (wide > 0).mean() < 0.01    # one island, where the coastline put it
+    assert json.loads((out / "pacific_geo.json").read_text())["curve_km"] == pytest.approx(6371.0, abs=0.1)
+    oth_file = json.loads((out / "oth.json").read_text())
+    assert oth_file["sheet"] == "pacific" and oth_file["coverage"]["far_km"] > oth_file["reach"]["Bonin Islands"] and "oth.json" in text
     sar_file = json.loads((out / "sar.json").read_text())
     assert sorted(sar_file["more"]) == ["fakes", "height", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
     for name in ("sar_spot.png", "sar_wake.png", "sar_fakes.png", "sar_fringes.png", "sar_clean.png"):

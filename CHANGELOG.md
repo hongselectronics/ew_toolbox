@@ -70,6 +70,23 @@
 - **Every run, played many times** (`ops.spread`, `ops-mission --plays N`, `web-data --plays N`): the mean and the
   range of strikers over the target, aircraft home and missiles fired over N seeds. The demo marks the mean of
   twenty plays on each run's bar.
+- **Over-the-horizon radar, on a curved Earth** (`ew_toolbox/web/oth.py`, `ew_toolbox/web/wide.py`). The demo's
+  seventh scene: an invented skywave radar well inland looks out past the first island chain to the second, on a
+  chart of the western Pacific wrapped onto a sphere. Rays at 18 MHz are turned back by the ionosphere or go
+  through, and none lands inside 1,510 km; each frequency from 11 to 28 MHz lights one band of ranges, and
+  stepping it paints the sea from 650 to 3,625 km, with a gap at 3,325 to 3,500 km; an aircraft is followed in from 3,325 km on 56 looks of 67; then
+  a day passes and the coverage moves with the sun. All of it comes from the skywave model already in
+  `ew_toolbox/hf`. `WideSheet` is an azimuthal equidistant sheet with true range and bearing from its centre,
+  baked from a public global grid and coastlines (`web-data --wide-topo FILE --wide-land GEOJSON`). The film has a
+  shot of it and is now 192.5 s. Notional: the site and the radar are invented.
+- **Spectrum view in Emitter hunt and Beam timing** (`ew_toolbox/web/spectrum.py`, `docs/demo/js/spectrum.js`).
+  A spectrum analyzer beside the scene: a picker for the receiver, the peak bin read out, max hold and a
+  waterfall that keeps step with the replay. Levels are simulated and relative, from one-way free-space loss and
+  terrain diffraction with an optional rain cell; slant range and each part of the loss are shown apart from the
+  peak. The scenes' own results are unchanged.
+- **Operations: the share of plays that lose a battery** (`plays_with_battery_loss` in `ops.spread`, printed by
+  `ops-mission --plays N`), decoys left out.
+- **Artwork**: a banner in the README, and the logo in the demo's header, loading screen and browser tab.
 - **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
   Edge already installed, steps it one frame at a time on the graphics card and writes an MP4 at any
   size; `--hero` also cuts the README's animation. `pip install -e ".[film]"` brings what it needs.
@@ -88,6 +105,11 @@
   the pass, five with jamming, towed decoys and chaff, six once the escorts destroy a battery, five against a
   protected defender. Warning times are unchanged. Exposure is still in each run's summary, but it stops for an
   aircraft that is shot down, so it no longer orders the runs. `ops-mission` prints the new columns.
+- **Live demo: strike aircraft are drawn as flying wings** in Operations (strikers and escorts), Formation and
+  the over-the-horizon scene. The early-warning aircraft, the jammer and the decoys keep the arrowhead.
+- **Live demo, Operations:** a battery that is destroyed leaves the chart at the moment it was hit, in both
+  views, and comes back when the replay is rewound.
+- The README's animation is cut from the spectrum views, the radar image, Stand-off and Operations.
 - **Live demo, Operations:** the batteries' missiles and the aircraft they bring down are drawn; the clock runs at
   a third of the chosen speed while missiles are in the air, and the camera moves in over the batteries unless the
   viewer has moved it. The film's last Operations shot is two seconds longer and ends on the loss.

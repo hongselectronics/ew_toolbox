@@ -15,6 +15,12 @@ export const VEX = 5;                       // vertical exaggeration of land and
 export const HEX = { abyss: '#06122A', deep: '#0B1F3F', shelf: '#1B4F7C', bone: '#EAE3D2', magenta: '#FF3D9E', sodium: '#FFC53A', ice: '#BDEFFF' };
 export const hdr = (hex, gain = 1) => new THREE.Color(hex).multiplyScalar(gain);
 export const at = (e, n, hKm = 0) => new THREE.Vector3(e, hKm * VEX, -n);
+// The same point on a sheet that is wrapped on a sphere about its centre: (e, n) km is a true distance and bearing from there,
+// so it lies that many radians round the globe. 'up' is how many scene km above the surface (already stretched, if at all).
+export const globe = (e, n, up = 0, R = 6371.0088) => {
+  const d = Math.hypot(e, n), r = R + up, th = d / R, s = d > 1e-6 ? r * Math.sin(th) / d : 1;
+  return new THREE.Vector3(e * s, r * Math.cos(th) - R, -n * s);
+};
 export const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -22,12 +28,16 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const LIFT = { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -8 };
 
 const TERRAIN_VERT = /* glsl */`
-uniform sampler2D uH; uniform vec4 uWin; uniform float uVex, uRise;
+uniform sampler2D uH; uniform vec4 uWin; uniform float uVex, uRise, uCurve;
 varying vec2 vUv;
 void main() {
   vec3 p = position;
   vUv = vec2((p.x - uWin.x) * uWin.z, (uWin.y + p.z) * uWin.w);
   p.y = max(texture2D(uH, vUv).r, 0.0) * uVex * uRise;
+  if (uCurve > 0.0) {                              // a wide sheet is wrapped on a sphere of this radius about its centre
+    float d = length(p.xz), th = d / uCurve, r = uCurve + p.y, k = d > 1e-4 ? r * sin(th) / d : 1.0;
+    p = vec3(p.x * k, r * cos(th) - uCurve, p.z * k);
+  }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
@@ -224,7 +234,8 @@ export class World {
     const tex = new THREE.DataTexture(half, cv.width, cv.height, THREE.RedFormat, THREE.HalfFloatType);
     tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
     const win = geo.window, we = win.e1 - win.e0, hn = win.n1 - win.n0;
-    const plane = new THREE.PlaneGeometry(we, hn, Math.round(we), Math.round(hn));
+    const curve = geo.curve_km ?? 0, P = curve ? (e, n, h) => globe(e, n, h * VEX, curve) : at;
+    const plane = new THREE.PlaneGeometry(we, hn, Math.min(Math.round(we), 640), Math.min(Math.round(hn), 640));
     plane.rotateX(-Math.PI / 2); plane.translate((win.e0 + win.e1) / 2, 0, -(win.n0 + win.n1) / 2);
     const lin = (hex, k = 1) => ({ value: hdr(hex, k) });
     const group = new THREE.Group(); group.visible = false; this.scene.add(group);
@@ -235,16 +246,16 @@ export class World {
         uBone: lin('#E6DFCD', 0.86), uLow: lin('#A9AD9F', 0.8), uShadow: lin('#1B3A6B'), uShelf: lin('#1A4C78'), uDeep: lin('#0C2548'),
         uAbyss: lin('#061229'), uCoast: lin('#F3EEDF'), uSar: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) },
         uSarBox: { value: new THREE.Vector2(0, 0) }, uSarFront: { value: 2 }, uSarMix: { value: 0 }, uSarSolid: { value: 1 }, uSarTint: lin(HEX.sodium, 0.9),
-        uRise: { value: 1 }, uFringe: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uFringeFront: { value: 2 }, uFringeMix: { value: 0 } } }));
+        uRise: { value: 1 }, uCurve: { value: curve }, uFringe: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat) }, uFringeFront: { value: 2 }, uFringeMix: { value: 0 } } }));
     sheet.material.uniforms.uSar.value.needsUpdate = true; sheet.material.uniforms.uFringe.value.needsUpdate = true;
     sheet.frustumCulled = false; group.add(sheet);
     if (!this.table) {
       this.table = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, -2.5, 0), new THREE.ShaderMaterial({ vertexShader: DISC_VERT, fragmentShader: TABLE_FRAG }));
       this.scene.add(this.table);
     }
-    for (const set of [geo.meridians, geo.parallels]) for (const line of set) group.add(this.line(line.pts.map(([e, n]) => at(e, n, 0.004)), { color: HEX.bone, width: 1, opacity: 0.1 }));
-    for (const m of geo.meridians) { const [e, n] = m.pts[0]; if (Math.abs(n - win.n0) < 3) this.tag(m.label ?? `${m.deg}°E`, 'deg', at(e, win.n0 - 9, 0), 'center').group = group; }
-    for (const q of geo.parallels) { const [e, n] = q.pts[0]; if (Math.abs(e - win.e0) < 3) this.tag(q.label ?? `${q.deg}°N`, 'deg', at(win.e0 - 14, n, 0), 'center').group = group; }
+    for (const set of [geo.meridians, geo.parallels]) for (const line of set) group.add(this.line(line.pts.map(([e, n]) => P(e, n, curve ? 0.3 : 0.004)), { color: HEX.bone, width: 1, opacity: curve ? 0.16 : 0.1 }));
+    if (!curve) for (const m of geo.meridians) { const [e, n] = m.pts[0]; if (Math.abs(n - win.n0) < 3) this.tag(m.label ?? `${m.deg}°E`, 'deg', at(e, win.n0 - 9, 0), 'center').group = group; }
+    if (!curve) for (const q of geo.parallels) { const [e, n] = q.pts[0]; if (Math.abs(e - win.e0) < 3) this.tag(q.label ?? `${q.deg}°N`, 'deg', at(win.e0 - 14, n, 0), 'center').group = group; }
     await document.fonts.load('italic 400 64px Newsreader');
     for (const lab of geo.labels) if (lab.kind === 'sea') group.add(this.waterName(lab));
     (this.sheets ??= {})[name] = { geo, heights: km, mesh: sheet, group };
@@ -254,6 +265,9 @@ export class World {
   use(name) {
     for (const [key, sh] of Object.entries(this.sheets)) sh.group.visible = key === name;
     const sh = this.sheets[name]; this.geo = sh.geo; this.heights = sh.heights; this.sheet = sh.mesh; this.sheetName = name;
+    const wide = !!sh.geo.curve_km;                   // a sheet wrapped on the globe drops below the table, and needs a camera that can stand far back
+    if (this.table) this.table.visible = !wide;
+    this.controls.maxDistance = wide ? 15000 : 1700; this.camera.far = wide ? 42000 : 7000; this.camera.updateProjectionMatrix();
     for (const m of this.draped ?? []) this.drape(m);
   }
 
@@ -394,9 +408,10 @@ export class World {
     return this.disc(e, n, r, RIPPLE_FRAG, { uR: { value: r }, uTime: { value: 0 }, uGap: { value: gap }, uGain: { value: gain }, uColor: { value: hdr(color) } }, 0.005);
   }
 
-  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'missile' (a dart), 'lost' (a cross), 'sat' (a body with two panels), 'fix' (a ring).
+  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'stealth' (a flying wing), 'missile' (a dart), 'lost' (a cross), 'sat' (a body with two panels), 'fix' (a ring).
   marker(kind, color, px = 15, gain = 1.15) {
-    const shapes = { aircraft: [[0, -1.7], [0.95, 1.1], [0, 0.55], [-0.95, 1.1]], ship: [[0, -1.5], [0.55, -0.5], [0.55, 1.2], [-0.55, 1.2], [-0.55, -0.5]],
+    const shapes = { aircraft: [[0, -1.7], [0.95, 1.1], [0, 0.55], [-0.95, 1.1]],
+      stealth: [[0, -1.25], [1.75, 0.5], [1.5, 0.85], [0.95, 0.3], [0.5, 0.8], [0, 0.3], [-0.5, 0.8], [-0.95, 0.3], [-1.5, 0.85], [-1.75, 0.5]], ship: [[0, -1.5], [0.55, -0.5], [0.55, 1.2], [-0.55, 1.2], [-0.55, -0.5]],
       site: [[0, -1], [1, 0], [0, 1], [-1, 0]], missile: [[0, -1.9], [0.36, 0.5], [0.36, 1.2], [-0.36, 1.2], [-0.36, 0.5]],
       lost: [[-0.2, -1], [0.2, -1], [0.2, -0.2], [1, -0.2], [1, 0.2], [0.2, 0.2], [0.2, 1], [-0.2, 1], [-0.2, 0.2], [-1, 0.2], [-1, -0.2], [-0.2, -0.2]],
       sat: [[-0.32, -0.5], [0.32, -0.5], [0.32, -0.16], [1.7, -0.16], [1.7, 0.16], [0.32, 0.16], [0.32, 0.5], [-0.32, 0.5], [-0.32, 0.16], [-1.7, 0.16], [-1.7, -0.16], [-0.32, -0.16]] };
@@ -453,6 +468,7 @@ export class World {
       if (seen) {
         const x = (_v.x * 0.5 + 0.5) * this.w, y = (-_v.y * 0.5 + 0.5) * this.h;
         t.el.style.transform = t.anchor === 'center' ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`
+          : t.anchor === 'right' ? `translate(${(x - 12 + t.dx).toFixed(1)}px, ${(y - 9 + t.dy).toFixed(1)}px) translate(-100%, 0)`
           : `translate(${(x + 12 + t.dx).toFixed(1)}px, ${(y - 9 + t.dy).toFixed(1)}px)`;
       }
     }

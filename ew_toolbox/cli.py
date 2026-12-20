@@ -421,7 +421,7 @@ def _add_scene_commands(sub) -> None:
                                                                        "the range of how it ends (20 takes about two minutes)")
     om.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of one run: the one --run names, or the protected one")
 
-    wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the five scenes, "
+    wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the scenes, "
                                          "and the chart's relief when given an elevation file")
     wd.add_argument("--out", default="docs/demo/data")
     wd.add_argument("--terrain", default=None, help="Elevation mosaic (.npz, as --fetch-terrain writes) to bake the relief "
@@ -429,6 +429,9 @@ def _add_scene_commands(sub) -> None:
     wd.add_argument("--fetch-terrain", default=None, metavar="NPZ", help="First download the chart's elevation tiles into "
                                                                          "this file (about 15 MB, public, no account)")
     wd.add_argument("--detail", type=float, default=1.0, help="Pixel detail of the radar close-ups; below 1 is coarser and quicker (default 1)")
+    wd.add_argument("--wide-topo", default=None, metavar="FILE", help="Also bake the wide sheet of the over-the-horizon scene from this global grid of "
+                                                                      "heights (.npz with lat, lon, topo; or the NetCDF of Fatiando's earth-topography-10arcmin)")
+    wd.add_argument("--wide-land", default=None, nargs="+", metavar="GEOJSON", help="Land polygons that keep the wide sheet's shores sharp (Natural Earth's ne_10m_land.geojson)")
     wd.add_argument("--plays", type=int, default=20, help="How many times each run of the mission is played for its averages; fewer is quicker, 0 leaves them out (default 20)")
 
 
@@ -485,7 +488,12 @@ def _run_scene_command(args) -> None:
             meta = STRAIT.bake(terrain, args.out)
             print(f"Baked the relief: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, "
                   f"deepest {meta['deepest_m']} m")
-        print("Running the five scenes (about two minutes; most of it is the mission's averages, which --plays shortens)...", flush=True)
+        if args.wide_topo:
+            from .web.wide import PACIFIC, read_land, read_topography
+
+            meta = PACIFIC.bake(args.out, *read_topography(args.wide_topo), read_land(*args.wide_land) if args.wide_land else None)
+            print(f"Baked the wide sheet: {meta['window']['w']} x {meta['window']['h']} cells, highest {meta['highest_m']} m, deepest {meta['deepest_m']} m")
+        print("Running the scenes (about two and a half minutes; most of it is the mission's averages, which --plays shortens)...", flush=True)
         write_scenes(args.out, STRAIT, log=print, detail=args.detail, plays=args.plays)
         print(f"Saved the demo's data to {args.out}")
         return

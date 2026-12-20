@@ -1,8 +1,9 @@
 # The live 3D demo
 
-`docs/demo` is a web page that plays six of the toolbox's scenes. Five are drawn on a chart of the Taiwan Strait,
-with real relief and sea-floor depths; the sixth is on a coast the package invents. It needs no install; GitHub Pages
-serves it from this repository.
+`docs/demo` is a web page that plays seven of the toolbox's scenes. Five are drawn on a chart of the Taiwan Strait,
+with real relief and sea-floor depths; Operations is on a coast the package invents; and the over-the-horizon radar
+is on a chart of the western Pacific wrapped onto a sphere. It needs no install; GitHub Pages serves it from this
+repository.
 
 **Only the map is real.** Every ship, radar, receiver and aircraft on it is invented, placed so that
 ships sit in open water and receivers on land, with the toolbox's generic textbook parameters. No real
@@ -18,12 +19,14 @@ site, unit or system is represented.
 | Formation | Four aircraft close on a tracking radar. The side panel draws three formations on the radar's own grid of resolution cells and counts the targets it reports for each as the range falls. Then a homing missile is flown at two aircraft 20, 80 and 300 m apart, seen from above over its last twelve kilometres with the points its seeker reported: it reaches both, passes between, and picks one. Last, a pair 400 m apart jams in turn, eight seconds each and then one | `ew_toolbox.engage.formation` ([engagement.md](engagement.md)) |
 | Operations | One mission on an invented coast, with a picker for six runs: alone at height, low through the pass, with jamming and decoys, with the links jammed, with anti-radiation missiles, and against a defender that protects itself. The chart shows the radars' reach, the locks, the jamming, each link by radio or relay satellite (dotted once jamming has cut it) and both sides' missiles; an aircraft that is shot down is left as a cross where it fell. The side panel is the defender's picture, with how many aircraft come home in each run: a bar for this play, and a tick for the mean of twenty plays with other draws. While missiles are in the air the clock runs at a third of the chosen speed and the camera moves in over the batteries, unless you have moved it yourself. Click a unit on the chart for its own state. In the last run a tint shows where a low receiver loses satellite navigation. Each radar's cover is drawn as a dome: its radius is the reach against a small aircraft, its lower edge is the lowest height the relief lets the radar see at that range, and under jamming it shrinks, with a bite toward the jammer. A switch hides the domes | `ew_toolbox.ops` ([ops.md](ops.md)) |
 | Stand-off | An aircraft orbits 105 to 210 km from three ships, inside their radars' reach and outside their weapons. Its noise shrinks their domes to about 96 km and hides its range, but each ship still has a bearing, and three bearings cross 3 km from it. A repeater then walks one ship's range tracker 3.9 km off and leaves it on empty sky; a leading-edge tracker stays within 9 m. Last, three decoys with repeaters fly in, each ship's picture holds four aircraft, and the real one leaves. The side panel is ship A's display, or its range tracker | `ew_toolbox.engage.standoff`, `ew_toolbox.web.stand` |
+| OTH radar | A skywave radar at an invented site well inland looks east-south-east across a 60° sector. Rays at 18 MHz climb to the ionosphere: those leaving at up to 22° come back down, the nearest 1,510 km out, and from 24° up they go through. Each frequency from 11 to 28 MHz lights one band of ranges just beyond its own skip distance, so stepping it in 1 MHz steps paints the sea from 650 to 3,625 km, with one gap from 3,325 to 3,500 km: past Taiwan, Okinawa, the Bonin Islands and Palau, with Guam just beyond. An aircraft 20 m across flies in along one bearing; the radar follows it down the frequencies, first sees it 3,325 km out and holds it on 56 looks of 67, each good to a 15 km range cell. Then a day passes: the layer thins at night, the frequencies fall and the lit ranges move | `ew_toolbox.hf.skywave` (rays, the radar equation, the frequency for each range, the day) through `ew_toolbox.web.oth`; see [hf_detection.md](hf_detection.md) |
 
 The page only draws. `ew_toolbox.web` runs each scene from a fixed seed and writes what happened to
 `docs/demo/data/*.json`: positions, fixes and ellipses, and the curves each measurement puts the emitter
 on, found by contouring the toolbox's own measurement model over a grid of surface points. The tests in
 `tests/test_web.py` check that those curves pass through the true positions and that the numbers
-agree with what the toolbox's own commands print.
+agree with what the toolbox's own commands print; `tests/test_web_oth.py` does the same for the over-the-horizon
+scene and its sheet.
 
 ## Spectrum analyzer
 
@@ -67,8 +70,8 @@ multipath, sea reflections, local clutter and live weather.
 ew-toolbox web-data --out docs/demo/data
 ```
 
-runs the six scenes (about two minutes, most of it playing each run of the mission twenty times for
-its averages; `--plays 5` is quicker and `--plays 0` leaves them out) and rewrites `hunt.json`, `scan.json`, `standoff.json`, `formation.json`,
+runs the seven scenes (about two and a half minutes, most of it playing each run of the mission twenty times for
+its averages; `--plays 5` is quicker and `--plays 0` leaves them out) and rewrites `hunt.json`, `scan.json`, `standoff.json`, `formation.json`, `oth.json`,
 `sar.json` with its two pictures, `sar.png` and `sar_chip.png`, and `ops.json` with its invented sheet,
 `coast.png` and `coast_geo.json`, and the navigation-jamming footprint `ops_gnss.png`. The radar image is made from the relief
 already baked into the same folder.
@@ -83,12 +86,29 @@ downloads about 200 elevation tiles (15 MB, public, no account) into `strait_ter
 onto the chart's grid (0.5 km cells in the same local east/north frame the scenes use) and packs the
 heights into the PNG. Keep the `.npz` out of the repository; pass it again with `--terrain` to skip the download.
 
+The over-the-horizon scene has its own sheet, `pacific.png` with `pacific_geo.json`: 5,200 by 5,000 km in 5 km
+cells. It is baked from two public files, which stay out of the repository:
+
+```
+ew-toolbox web-data --out docs/demo/data --wide-topo earth-topography-10arcmin.nc --wide-land ne_10m_land.geojson ne_10m_minor_islands.geojson
+```
+
+`--wide-topo` takes the NetCDF file of Fatiando a Terra's
+[earth-topography-10arcmin](https://github.com/fatiando-data/earth-topography-10arcmin) (reading it needs `h5py`)
+or an `.npz` with `lat`, `lon` and `topo`; `--wide-land` takes land polygons such as
+[Natural Earth](https://www.naturalearthdata.com)'s 1:10m land and minor islands. The grid is too coarse to place a
+shore, so the coastlines decide which cells are land. Without `--wide-topo` the sheet already in the folder is kept.
+
 ## Moving the chart
 
 The sheet is one object, `ew_toolbox.web.STRAIT`: a centre latitude and longitude, the sheet's extent in
 kilometres, and the water names. The scenes take their positions as arguments in kilometres east and
 north of that centre. A different place is a different `Chart` and a new set of positions; nothing in
 the page is tied to this one.
+
+The wide sheet is `ew_toolbox.web.PACIFIC`, a `WideSheet`: an azimuthal equidistant map about the radar, so every
+point's range and bearing from the middle are true and the page can wrap the sheet onto a sphere exactly. The
+scene's site, look direction, sector, hour, aircraft and radar are arguments of `ew_toolbox.web.oth.oth`.
 
 ## Seeing it locally
 
@@ -98,8 +118,8 @@ The page loads its data with `fetch`, so open it through a web server rather tha
 python -m http.server 8765 --directory docs/demo
 ```
 
-then browse to `http://localhost:8765`. `#hunt`, `#scan`, `#run` and `#film` at the end of the address
-open a scene or the film directly.
+then browse to `http://localhost:8765`. `#hunt`, `#scan`, `#sar`, `#stand`, `#form`, `#ops`, `#oth` and `#film`
+at the end of the address open a scene or the film directly.
 
 ## Rendering the film
 
@@ -124,8 +144,13 @@ stands for a fifth of its radius in true height; read the radius and the lower e
 
 ## What is simplified
 
-- The chart is flat: the sheet is a tangent plane, heights are stretched five times, and the Earth's
+- The strait's chart is flat: the sheet is a tangent plane, heights are stretched five times, and the Earth's
   curvature is not drawn. The scenes themselves are computed on the WGS-84 ellipsoid.
+- The over-the-horizon scene is drawn on a sphere, with the ionosphere, the rays and the aircraft two and a half
+  times their true height above it so that a 265 km layer shows against a 4,000 km sea. Its ionosphere is the
+  toolbox's teaching model of one quiet day, not a forecast; it uses one hop only, a smooth sea and an aircraft
+  whose echo depends on its size alone, and the limits in [hf_detection.md](hf_detection.md) apply. Its relief is a
+  10 arc-minute grid, so islands smaller than a few kilometres come from the coastline file alone or are missing.
 - Only the radar image uses the relief. It treats the Earth as flat, and the satellite is drawn at its
   true height while the land is stretched five times. Its wide picture is an image-level model (each
   cell of relief placed at its slant range); only the close-up of the ship is formed from echoes.
@@ -137,6 +162,10 @@ stands for a fifth of its radius in true height; read the radius and the lower e
 ## Credits
 
 Elevation: Terrain Tiles on AWS Open Data (Mapzen/Tilezen), from SRTM, GMTED, ETOPO1 and GEBCO.
+The western Pacific sheet: ETOPO1 (NOAA NCEI, public domain, [doi:10.7289/V5C8276M](https://doi.org/10.7289/V5C8276M))
+at 10 arc-minutes, as packaged by Fatiando a Terra
+([earth-topography-10arcmin](https://doi.org/10.5281/zenodo.5882203), CC BY 4.0), with coastlines from Natural Earth
+(public domain).
 Drawing: [three.js](https://threejs.org) (MIT). Type: Newsreader and Barlow (SIL Open Font License).
 The film, the scope panel and the idea that every figure on screen should come from a seeded run owe a
 debt to [RadarSim](https://github.com/SpaceEngineerSS/RadarSim).

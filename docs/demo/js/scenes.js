@@ -1,6 +1,6 @@
 // The scenes. Each one draws what its JSON file says; nothing here invents a number.
 import * as THREE from 'three';
-import { VEX, HEX, at, clamp, lerp, smooth } from './world.js';
+import { VEX, HEX, at, globe, clamp, lerp, smooth } from './world.js';
 
 const RAD = Math.PI / 180;
 const fmt = (x, d = 1) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -26,7 +26,7 @@ class Scene {
   }
   sheet = 'strait';                                 // which chart the scene is drawn on
   add(...objs) { for (const o of objs) this.group.add(o); return objs[0]; }
-  tag(html, cls, pos) { const t = this.world.tag(html, cls, pos); t.group = this.group; this.tags.push(t); return t; }
+  tag(html, cls, pos, anchor) { const t = this.world.tag(html, cls, pos, anchor); t.group = this.group; this.tags.push(t); return t; }
   show(on) { this.group.visible = on; }
   ticks() { return []; }
   // Lay captions over the scene in order. Each starts no earlier than its own 'from' and no earlier than the one before
@@ -588,7 +588,7 @@ export class Ops extends Scene {
     const tone = (u) => (u.role === 'gnss' || u.role === 'jammer' ? 'sodium' : u.side === 'blue' ? 'ice' : 'magenta');
     for (const u of d.units) {
       const o = this.units[u.id] = { u, p: new THREE.Vector3(), tone: tone(u) };
-      o.m = this.add(w.marker(u.flies ? 'aircraft' : 'site', HEX[o.tone], u.role === 'decoy' ? 5 : u.role === 'striker' ? 10 : u.flies ? 13 : 9, 1.4));
+      o.m = this.add(w.marker(u.role === 'striker' || u.role === 'escort' ? 'stealth' : u.flies ? 'aircraft' : 'site', HEX[o.tone], u.role === 'decoy' ? 5 : u.role === 'striker' ? 12 : u.role === 'escort' ? 14 : u.flies ? 13 : 9, u.role === 'striker' || u.role === 'escort' ? 1.05 : 1.4));
       if (!u.flies) { o.p.copy(at(u.e, u.n, u.alt)); o.m.position.copy(o.p); }
       if (['S1', 'J', 'A', 'B1', 'B2', 'R1', 'R2', 'C', 'G'].includes(u.id)) o.tag = this.tag(u.name, o.tone, o.p);
       if (u.radar?.role === 'search') o.sweep = this.add(w.sweep(u.e ?? 0, u.n ?? 0, u.radar.reach_km, { beamwidthDeg: 3, glow: 0.16, ring: 50, gain: 0.9 }));
@@ -1042,7 +1042,7 @@ export class Form extends Scene {
     const d = data, w = world, r = d.radar, b = d.bearing_deg * RAD; this.u = [Math.sin(b), Math.cos(b)]; this.v = [Math.cos(b), -Math.sin(b)];
     const ship = this.add(w.marker('ship', HEX.magenta, 12, 1.5)), sp = at(r.e, r.n, 0.03); ship.position.copy(sp); this.shipTag = this.tag('', 'magenta', sp); this.shipTag.dy = 14;
     this.add(w.line([sp, this.where(152, 0, 0, 0.03)], { color: HEX.ice, width: 1, opacity: 0.18, dashed: true, dash: 4, gap: 4 }));
-    this.planes = [0, 1, 2, 3].map(() => this.add(w.marker('aircraft', HEX.ice, 12, 1.5))); this.planes.forEach((m) => { m.rotation.y = -(d.bearing_deg + 180) * RAD; });
+    this.planes = [0, 1, 2, 3].map(() => this.add(w.marker('stealth', HEX.ice, 16, 1.05))); this.planes.forEach((m) => { m.rotation.y = -(d.bearing_deg + 180) * RAD; });
     this.groupTag = this.tag('', 'ice'); this.groupTag.dy = -22;
     const seg = (opts) => this.add(w.line([at(0, 0), at(0, 0, 1)], opts));
     this.edges = [0, 1].map(() => seg({ color: HEX.magenta, width: 1, opacity: 0.4 })); this.box = [0, 1, 2, 3].map(() => seg({ color: HEX.magenta, width: 1.8, gain: 1.6 }));
@@ -1147,5 +1147,147 @@ export class Form extends Scene {
     for (let k = 0; k <= s.k; k++) { const x = X(f.across_m[k]), y = Y(f.range_km[k]); if (k) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke();
     text(`${fmt(f.spacing_m, 0)} m apart${f.blink_s ? `, jamming ${fmt(f.blink_s, 0)} s each` : ''}`, 24, 36);
     if (s.done) text(f.kill ? (Math.max(...f.misses_m) <= Sk.lethal_m ? 'both inside its reach' : `${fmt(f.miss_m, 1)} m: a hit`) : `${fmt(f.miss_m, 0)} m from the nearer: a miss`, S - 24, 36, f.kill ? '#FF3D9E' : '#BDEFFF', 22, 'right');
+  }
+}
+
+// ================================================================================================ over the horizon
+const STRETCH = 2.5;                                  // heights above the surface are drawn this many times true size
+export class Oth extends Scene {
+  speeds = [0.5, 1, 2, 4]; speed = 1; loop = false; sheet = 'pacific'; big = true;
+  home = { pos: [-1500, 4400, 6200], target: [2700, -600, 900] };
+
+  constructor(world, data, geo) {
+    super(world, data);
+    const d = data, w = world, r = d.radar, B = r.boresight_deg, H = r.half_sector_deg; this.R = geo.curve_km; this.lit = d.ladder.filter((q) => q.near_km !== null);
+    const site = (e, n, name, dy) => { const m = this.add(w.marker('site', HEX.magenta, 9, 1.5)), p = globe(e, n, 2, this.R); m.position.copy(p); this.tag(name, 'magenta', p).dy = dy; };
+    site(0, 0, 'Transmit', 14); site(r.receive_e, r.receive_n, 'Receive', -24);
+    this.rays = d.rays.list.map((q) => this.add(w.line(q.km.map((km, i) => this.P(km, B, q.h[i])), q.lands ? { color: HEX.magenta, width: 1.5, gain: 1.5, opacity: 0.85 } : { color: HEX.bone, width: 1, opacity: 0.28 })));
+    const arc = (range, h = 1.5, n = 40) => Array.from({ length: n + 1 }, (_, i) => this.P(range, B - H + 2 * H * i / n, h)), C = d.coverage;
+    const edge = (b) => Array.from({ length: 31 }, (_, i) => this.P(C.near_km + (C.far_km - C.near_km) * i / 30, b, 1.5));
+    for (const pts of [arc(C.near_km), arc(C.far_km), edge(B - H), edge(B + H)]) this.add(w.line(pts, { color: HEX.bone, width: 1.4, opacity: 0.75 }));
+    this.covTag = this.tag('Potential coverage', 'roomy', this.P(C.far_km * 0.93, B + H, 1.5)); this.covTag.dy = 14;
+    this.sky = this.surface(HEX.ice, 0.03, 0, 3900, B - H - 8, B + H + 8, d.iono.hmF2_km, 28); this.sky.material.blending = THREE.AdditiveBlending;
+    for (const b of [B - H - 8, B + H + 8]) this.add(w.line(Array.from({ length: 41 }, (_, i) => this.P(3900 * i / 40, b, d.iono.hmF2_km)), { color: HEX.ice, width: 1, opacity: 0.28 }));
+    this.add(w.line(Array.from({ length: 41 }, (_, i) => this.P(3900, B - H - 8 + (2 * H + 16) * i / 40, d.iono.hmF2_km)), { color: HEX.ice, width: 1, opacity: 0.28 }));
+    this.skyTag = this.tag(`Ionosphere<small>F layer, about ${fmt(d.iono.hmF2_km, 0)} km up</small>`, 'ice', this.P(1500, B - H - 4, d.iono.hmF2_km));
+    this.bands = this.lit.map((q) => this.surface(HEX.ice, 0.13, q.near_km, q.far_km, B - H, B + H));
+    this.hours = Array.from({ length: 14 }, () => this.surface(HEX.ice, 0.3, 0, 1, B - H, B + H));
+    this.foot = this.surface(HEX.magenta, 0.5, 0, 1, B, B + 1, 2.2); this.footTag = this.tag('', 'magenta'); this.footTag.dy = -20;
+    for (const c of d.chains) { this.add(w.line(c.pts.map(([e, n]) => globe(e, n, 3, this.R)), { color: HEX.bone, width: 1.5, opacity: 0.7, dashed: true, dash: 45, gap: 45 })); const first = c.name.startsWith('First'), [e, n] = c.pts[first ? 6 : 8], t = this.tag(c.name, 'chain', globe(e, n, 3, this.R), first ? 'right' : 'left'); t.dy = first ? 12 : 0; }
+    for (const q of geo.places ?? []) if (q.kind === 'land') this.tag(q.text, 'place roomy', globe(q.e, q.n, 4, this.R)).dy = 10;
+    const T = d.track, tb = d.target.bearing_deg;
+    this.add(w.line(Array.from({ length: 41 }, (_, i) => this.P(T.range_km[0] + (T.range_km[T.range_km.length - 1] - T.range_km[0]) * i / 40, tb, 10)), { color: HEX.ice, width: 1, opacity: 0.3, dashed: true, dash: 30, gap: 30 }));
+    this.plane = this.add(w.marker('stealth', HEX.ice, 22, 1.05)); this.plane.rotation.y = -(tb + 180) * RAD; this.planeTag = this.tag('', 'ice'); this.planeTag.dy = -22;
+    this.ping = this.add(w.marker('fix', HEX.ice, 15, 1.7));
+  }
+
+  P(rangeKm, bearingDeg, hKm = 0) { const b = bearingDeg * RAD; return globe(rangeKm * Math.sin(b), rangeKm * Math.cos(b), hKm * STRETCH, this.R); }
+  // A piece of a shell round the globe, between two ranges and two bearings; shape() moves it.
+  surface(color, opacity, r0, r1, b0, b1, h = 1.2, n = 24) {
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array((n + 1) * 2 * 3), idx = [];
+    for (let i = 0; i < n; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const mesh = this.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })));
+    mesh.frustumCulled = false; mesh.renderOrder = 3;
+    mesh.shape = (a0, a1, c0, c1) => { for (let i = 0; i <= n; i++) { const b = c0 + (c1 - c0) * i / n, p = this.P(a0, b, h), q = this.P(a1, b, h); pos.set([p.x, p.y, p.z, q.x, q.y, q.z], 6 * i); } geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere(); };
+    mesh.shape(r0, r1, b0, b1); return mesh;
+  }
+
+  at_(t) {                                           // which act, and where in it
+    const d = this.d, A = d.acts, L = this.lit, T = d.track, D = d.day.rows;
+    if (t < A.ladder[0]) return { act: 'rays', u: clamp(t / (A.rays[1] * 0.7), 0, 1) };
+    if (t < A.track[0]) { const x = clamp((t - A.ladder[0]) / (A.ladder[1] - A.ladder[0]), 0, 0.99999) * L.length, k = Math.floor(x); return { act: 'ladder', k, u: x - k }; }
+    if (t < A.day[0]) { const x = clamp((t - A.track[0]) / (A.track[1] - A.track[0]), 0, 1) * (T.t.length - 1), i = Math.min(Math.floor(x), T.t.length - 2); return { act: 'track', i: Math.round(x), range: lerp(T.range_km[i], T.range_km[i + 1], x - i) }; }
+    const x = clamp((t - A.day[0]) / (A.day[1] - A.day[0]), 0, 0.99999) * D.length; return { act: 'day', h: Math.floor(x) };
+  }
+  mark(name) { return this.d.acts[name][0]; }
+  ticks() { const A = this.d.acts; return [A.ladder[0], A.track[0], A.day[0]].map((t) => ({ t, cls: 'track' })); }
+
+  update(t, wall) {
+    const s = this.shown = this.at_(t), d = this.d, r = d.radar, B = r.boresight_deg, H = r.half_sector_deg, L = this.lit, T = d.track, tb = d.target.bearing_deg;
+    this.rays.forEach((ln, j) => { ln.visible = s.act === 'rays' ? j / this.rays.length < s.u : s.act === 'ladder' && d.rays.list[j].lands; ln.material.opacity = s.act === 'rays' ? (d.rays.list[j].lands ? 0.85 : 0.28) : 0.16; });
+    this.sky.material.opacity = 0.03 + 0.008 * Math.sin(wall * 0.8); this.skyTag.show = s.act !== 'day';
+    this.bands.forEach((m, k) => { m.visible = (s.act === 'ladder' && k <= s.k) || s.act === 'track'; if (s.act === 'ladder' && k === s.k) m.shape(L[k].near_km, L[k].far_km, B - H, B - H + 2 * H * s.u); else if (m.visible && m.part) m.shape(L[k].near_km, L[k].far_km, B - H, B + H); m.part = s.act === 'ladder' && k === s.k; m.material.opacity = s.act === 'track' ? 0.07 : 0.13; });
+    const row = s.act === 'day' ? d.day.rows[s.h] : null;
+    this.hours.forEach((m, k) => { m.visible = !!row && k < row.runs.length; if (m.visible) m.shape(row.runs[k][0], row.runs[k][1], B - H, B + H); });
+    let f = null, centre = B;                           // the footprint: the transmit beam across the band its frequency lights
+    if (s.act === 'rays') f = s.u >= 1 ? d.ladder.find((q) => q.mhz === d.rays.mhz) : null;
+    else if (s.act === 'ladder') { f = L[s.k]; centre = B - H + 2 * H * s.u; }
+    else if (s.act === 'track') { f = d.ladder.find((q) => q.mhz === T.mhz[s.i]) ?? null; centre = tb; }
+    this.foot.visible = !!f && f.near_km !== null; this.footTag.show = this.foot.visible && s.act !== 'track';
+    this.covTag.show = !document.body.classList.contains('film');                  // the film's caption is wider and says it
+    if (this.foot.visible) { const half = f.tx_beam_deg / 2, c = clamp(centre, B - H + half, B + H - half); this.foot.shape(f.near_km, f.far_km, c - half, c + half); this.footTag.pos.copy(this.P((f.near_km + f.far_km) / 2, c, 2.2)); this.footTag.set(`Radar footprint<small>${fmt(f.mhz, 0)} MHz: ${fmt(f.near_km, 0)} to ${fmt(f.far_km, 0)} km</small>`); }
+    const flying = s.act === 'track'; this.plane.visible = this.planeTag.show = flying; this.ping.visible = flying && T.seen[s.i];
+    if (flying) { const p = this.P(s.range, tb, 10); this.plane.position.copy(p); this.ping.position.copy(p); this.planeTag.pos.copy(p); this.planeTag.set(`Aircraft, ${fmt(s.range, 0)} km out<small>${T.seen[s.i] ? `seen: ${fmt(T.snr_db[s.i], 0)} dB over the noise` : T.mhz[s.i] === null ? 'in no lit band' : 'echo too weak this look'}</small>`); }
+  }
+
+  plan() {
+    if (this.caps) return this.caps;
+    const d = this.d, A = d.acts, r = d.radar, R = d.rays, L = this.lit, C = d.coverage, T = d.track, G = d.reach, D = d.day, lo = L[0], hi = L[L.length - 1], mid = L[Math.floor(L.length / 2)];
+    const used = T.mhz.filter((x, i) => x !== null && T.seen[i]), rowOf = (mhz) => d.ladder.find((q) => q.mhz === mhz), first = rowOf(used[0]), last = rowOf(used[used.length - 1]);
+    const noon = D.rows.reduce((a, b) => (b.foF2_mhz > a.foF2_mhz ? b : a)), night = D.rows.reduce((a, b) => (b.foF2_mhz < a.foF2_mhz ? b : a)), k = D.at_km.indexOf(2000), area = Math.PI * 2 * r.half_sector_deg / 360 * (C.far_km ** 2 - C.near_km ** 2) / 1e6;
+    const guam = G.Guam <= C.far_km ? `Guam, at ${fmt(G.Guam, 0)} km, is just inside it` : `Guam, at ${fmt(G.Guam, 0)} km, lies just beyond it`, hh = (row) => `${String(row.hour).padStart(2, '0')}:00`;
+    return this.caps = [
+      { cap: ['A radar that looks over the horizon.', `An invented transmitter sends ${fmt(R.mhz, 0)} MHz up at a slant. A few hundred kilometres up, the ionosphere bends the shallow rays back down, far beyond the horizon. Heights are drawn ${STRETCH} times true size.`] },
+      { from: A.rays[1] * 0.42, cap: ['Too steep, and a ray goes through.', `Above ${fmt(R.escape_deg - 2, 0)}\u00b0 this frequency is not turned back. The steepest ray that returns lands <b>${fmt(R.skip_km, 0)} km</b> out, and nothing lands nearer: inside that skip distance the radar is blind.`] },
+      { from: A.ladder[0], cap: ['Each frequency lights one band of ranges.', `A higher frequency needs a shallower ray, which lands farther out. ${fmt(lo.mhz, 0)} MHz lights ${fmt(lo.near_km, 0)} to ${fmt(lo.far_km, 0)} km; ${fmt(mid.mhz, 0)} MHz lights ${fmt(mid.near_km, 0)} to ${fmt(mid.far_km, 0)}. The footprint is the transmit beam, ${fmt(mid.tx_beam_deg, 0)}\u00b0 wide, across that band.`] },
+      { from: A.ladder[0] + 0.5 * (A.ladder[1] - A.ladder[0]), cap: ['Stepping the frequency paints the sea outward.', `From ${fmt(C.near_km, 0)} km, short of Taiwan at ${fmt(G.Taiwan, 0)}, to <b>${fmt(C.far_km, 0)} km</b>: past the Bonin Islands at ${fmt(G['Bonin Islands'], 0)} and Palau at ${fmt(G.Palau, 0)}. ${guam}.`] },
+      { from: A.track[0], cap: ['An aircraft comes in from the second island chain.', `It is ${fmt(d.target.wingspan_m, 0)} m across, a shape meant to turn centimetre waves aside. Here the wavelength is ${fmt(hi.wavelength_m, 0)} to ${fmt(lo.wavelength_m, 0)} m, as long as the aircraft itself, so its echo goes by its size more than its shape: this model gives about ${fmt(first.rcs_m2, 0)} m\u00b2.`] },
+      { from: A.track[0] + 0.45 * (A.track[1] - A.track[0]), cap: [`First seen ${fmt(T.first_km, 0)} km out.`, `The radar follows it down the frequencies, ${fmt(first.mhz, 0)} MHz to ${fmt(last.mhz, 0)}, and sees it on ${T.hits} of ${T.looks} looks. What it learns is a range to ${fmt(r.cell_km, 0)} km and a bearing to ${fmt(first.rx_beam_deg, 1)}\u00b0: where to send something else to look.`] },
+      { from: A.day[0], cap: ['The mirror moves with the sun.', `The layer is densest in the afternoon and thinnest before dawn. At ${hh(noon)}, ${fmt(D.at_km[k], 0)} km takes ${fmt(noon.mhz_at[k] ?? 0, 0)} MHz; at ${hh(night)} it takes ${fmt(night.mhz_at[k] ?? 0, 0)}. The frequencies have to be chosen again all day.`] },
+      { from: A.day[0] + 0.5 * (A.day[1] - A.day[0]), cap: ['A coarse, patient sensor.', `Its cells are tens of kilometres across, its coverage has gaps that drift with the hour, and inside ${fmt(C.near_km, 0)} km it sees nothing. In return one site watches ${fmt(area, 1)} million square kilometres of sea.`] }];
+  }
+  caption(t) { return this.lay(t, this.plan()); }
+  get film() { const C = this.d.coverage; return { paint: ['Over the horizon, by way of the ionosphere.', `Each frequency lights one band of ranges beyond its skip distance. Stepping it paints the sea from ${fmt(C.near_km, 0)} to ${fmt(C.far_km, 0)} km, out to the second island chain.`] }; }
+
+  get title() { return { rays: `Rays at ${fmt(this.d.rays.mhz, 0)} MHz, seen from the side`, ladder: 'The ranges each frequency lights', track: 'The aircraft\u2019s echo, look by look', day: 'Ranges lit, hour by hour' }[this.shown?.act ?? 'rays']; }
+  note() { return { rays: 'Height against ground range, with the ground drawn flat. Magenta rays come back down; grey ones go through.', ladder: 'One bar for each frequency: where the aircraft\u2019s echo would clear the noise by enough. Dotted lines are places along the way.',
+    track: 'Echo over noise at each look, as the aircraft flies in from the right. Filled: seen. The line is what a detection needs.', day: 'Local time across, range up. A filled cell is a range the radar can light at that hour, with its best frequency.' }[this.shown?.act ?? 'rays']; }
+  readout(t) {
+    const s = this.at_(t), d = this.d, r = d.radar, C = d.coverage, T = d.track;
+    if (s.act === 'rays') return [['Frequency', `${fmt(d.rays.mhz, 0)} MHz`], ['Critical frequency of the layer', `${fmt(d.iono.foF2_mhz, 1)} MHz`], ['Rays go through above', `${fmt(d.rays.escape_deg - 2, 0)}\u00b0`], ['Skip distance', `${fmt(d.rays.skip_km, 0)} km`, 'magenta']];
+    if (s.act === 'ladder') { const f = this.lit[s.k]; return [['Frequency', `${fmt(f.mhz, 0)} MHz`, 'magenta'], ['Its skip distance', `${fmt(f.skip_km, 0)} km`], ['Lights', `${fmt(f.near_km, 0)} to ${fmt(f.far_km, 0)} km`], ['Painted so far', `${fmt(C.near_km, 0)} to ${fmt(f.far_km, 0)} km`, 'ice'], ['One cell', `${fmt(r.cell_km, 0)} km deep, ${fmt(f.rx_beam_deg, 1)}\u00b0 wide`]]; }
+    if (s.act === 'track') return [['Aircraft', `${fmt(s.range, 0)} km out`, 'ice'], ['Frequency on it', T.mhz[s.i] === null ? 'none lights it' : `${fmt(T.mhz[s.i], 0)} MHz`], ['Echo over noise', T.snr_db[s.i] === null ? 'none' : `${fmt(T.snr_db[s.i], 0)} dB`, T.seen[s.i] ? 'ice' : ''], ['A detection needs', `${fmt(d.need_db, 0)} dB`], ['Seen so far', `${T.seen.slice(0, s.i + 1).filter(Boolean).length} of ${s.i + 1} looks`]];
+    const row = d.day.rows[s.h]; return [['Local time', `${String(row.hour).padStart(2, '0')}:00`], ['Critical frequency of the layer', `${fmt(row.foF2_mhz, 1)} MHz`], ...d.day.at_km.map((km, i) => [`Frequency for ${fmt(km, 0)} km`, row.mhz_at[i] === null ? 'none' : `${fmt(row.mhz_at[i], 0)} MHz`, row.mhz_at[i] === null ? 'sodium' : ''])];
+  }
+
+  draw(g, S, t) {
+    this.frameCanvas(g, S);
+    const s = this.at_(t), d = this.d, x0 = 64, x1 = S - 22, y0 = S - 54, y1 = 46, far = 4000;
+    const text = (str, x, y, color = '#EAE3D2', size = 20, align = 'left') => { g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(str, x, y); g.textAlign = 'left'; };
+    const X = (km) => x0 + (x1 - x0) * km / far, grid = (xs, ys, Y, unitY) => { g.strokeStyle = 'rgba(234,227,210,.15)'; g.lineWidth = 1;
+      for (const km of xs) { g.beginPath(); g.moveTo(X(km), y0); g.lineTo(X(km), y1); g.stroke(); text(`${km / 1000}`, X(km), y0 + 24, 'rgba(234,227,210,.7)', 18, 'center'); }
+      for (const v of ys) { g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x1, Y(v)); g.stroke(); text(`${v}${unitY}`, x0 - 8, Y(v) + 6, 'rgba(234,227,210,.7)', 18, 'right'); }
+      text('thousand km from the radar', x1, y0 + 46, 'rgba(234,227,210,.55)', 18, 'right'); };
+    const kms = [0, 1000, 2000, 3000, 4000], places = Object.entries(d.reach).filter(([name]) => ['Taiwan', 'Okinawa', 'Bonin Islands', 'Guam'].includes(name));
+    if (s.act === 'rays') {
+      const Y = (h) => y0 - (y0 - y1) * h / 450; grid(kms, [0, 100, 200, 300, 400], Y, ' km');
+      g.fillStyle = 'rgba(189,239,255,.08)'; g.fillRect(x0, Y(d.iono.hmF2_km + 40), x1 - x0, Y(d.iono.hmF2_km - 90) - Y(d.iono.hmF2_km + 40)); g.fillRect(x0, Y(125), x1 - x0, Y(95) - Y(125)); text('F', x1 - 8, Y(d.iono.hmF2_km) + 6, '#BDEFFF', 20, 'right'); text('E', x1 - 8, Y(110) + 6, '#BDEFFF', 20, 'right');
+      d.rays.list.forEach((q, j) => { if (j / d.rays.list.length >= s.u) return; g.strokeStyle = q.lands ? '#FF3D9E' : 'rgba(234,227,210,.35)'; g.lineWidth = q.lands ? 2 : 1.2; g.beginPath(); q.km.forEach((km, i) => { const x = X(Math.min(km, far)), y = Y(Math.min(q.h[i], 450)); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });
+      if (s.u >= 1) { g.setLineDash([6, 6]); g.strokeStyle = '#EAE3D2'; g.beginPath(); g.moveTo(X(d.rays.skip_km), y0); g.lineTo(X(d.rays.skip_km), y1 + 30); g.stroke(); g.setLineDash([]); text(`nothing lands inside ${fmt(d.rays.skip_km, 0)} km`, X(d.rays.skip_km) - 8, y1 + 24, '#EAE3D2', 20, 'right'); }
+      return;
+    }
+    if (s.act === 'ladder') {
+      const L = this.lit, Y = (k) => y0 - 8 - (y0 - y1 - 34) * k / (L.length - 1); grid(kms, [], Y, '');
+      for (const [name, km] of places) { g.setLineDash([3, 5]); g.strokeStyle = 'rgba(234,227,210,.4)'; g.beginPath(); g.moveTo(X(km), y0); g.lineTo(X(km), y1 + 14); g.stroke(); g.setLineDash([]); text(name === 'Bonin Islands' ? 'Bonins' : name, X(km), y1 + 6, 'rgba(234,227,210,.8)', 17, 'center'); }
+      L.forEach((q, k) => { if (k > s.k) return; const w = k === s.k ? s.u : 1; g.fillStyle = k === s.k ? '#FF3D9E' : 'rgba(189,239,255,.75)'; g.fillRect(X(q.near_km), Y(k) - 5, (X(q.far_km) - X(q.near_km)) * w, 10); if (k % 3 === 0 || k === s.k) text(`${fmt(q.mhz, 0)} MHz`, x0 - 8, Y(k) + 6, k === s.k ? '#FF3D9E' : 'rgba(234,227,210,.7)', 18, 'right'); });
+      return;
+    }
+    if (s.act === 'track') {
+      const T = d.track, r0 = T.range_km[0], r1 = T.range_km[T.range_km.length - 1], Xr = (km) => x0 + (x1 - x0) * (r0 - km) / (r0 - r1), Y = (db) => y0 - (y0 - y1) * clamp(db, 0, 40) / 40;
+      g.strokeStyle = 'rgba(234,227,210,.15)'; g.lineWidth = 1; for (const v of [0, 10, 20, 30, 40]) { g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x1, Y(v)); g.stroke(); text(`${v} dB`, x0 - 8, Y(v) + 6, 'rgba(234,227,210,.7)', 18, 'right'); }
+      for (let km = 3000; km >= 1000; km -= 500) text(`${km}`, Xr(km), y0 + 24, 'rgba(234,227,210,.7)', 18, 'center'); text('km from the radar', x1, y0 + 46, 'rgba(234,227,210,.55)', 18, 'right');
+      g.setLineDash([7, 6]); g.strokeStyle = '#EAE3D2'; g.beginPath(); g.moveTo(x0, Y(d.need_db)); g.lineTo(x1, Y(d.need_db)); g.stroke(); g.setLineDash([]);
+      let lastF = null;
+      for (let i = 0; i <= s.i; i++) { const x = Xr(T.range_km[i]); if (T.mhz[i] !== lastF && T.mhz[i] !== null) { lastF = T.mhz[i]; text(`${fmt(lastF, 0)}`, x, y1 - 8, 'rgba(255,61,158,.9)', 16, 'center'); }
+        if (T.snr_db[i] === null) { g.fillStyle = 'rgba(234,227,210,.3)'; g.fillRect(x - 2, y0 - 5, 4, 4); continue; } g.beginPath(); g.arc(x, Y(T.snr_db[i]), 5, 0, 7); if (T.seen[i]) { g.fillStyle = '#BDEFFF'; g.fill(); } else { g.strokeStyle = 'rgba(189,239,255,.6)'; g.lineWidth = 1.5; g.stroke(); } }
+      text('MHz', x1, y1 - 8, 'rgba(255,61,158,.9)', 16, 'right');
+      return;
+    }
+    const rows = d.day.rows, Xh = (h) => x0 + (x1 - x0) * h / 24, Y = (km) => y0 - (y0 - y1) * km / far, wCell = (x1 - x0) / rows.length;
+    g.strokeStyle = 'rgba(234,227,210,.15)'; g.lineWidth = 1; for (const km of kms) { g.beginPath(); g.moveTo(x0, Y(km)); g.lineTo(x1, Y(km)); g.stroke(); text(`${km / 1000}`, x0 - 8, Y(km) + 6, 'rgba(234,227,210,.7)', 18, 'right'); }
+    for (let h = 0; h <= 24; h += 6) text(`${String(h).padStart(2, '0')}:00`, Xh(h), y0 + 24, 'rgba(234,227,210,.7)', 18, 'center');
+    rows.forEach((row, i) => { g.fillStyle = i === s.h ? '#FF3D9E' : 'rgba(189,239,255,.6)'; for (const [a, b] of row.runs) g.fillRect(x0 + i * wCell + 1, Y(b), wCell - 2, Y(a) - Y(b)); });
+    for (const [name, km] of places) { g.setLineDash([3, 5]); g.strokeStyle = 'rgba(234,227,210,.45)'; g.beginPath(); g.moveTo(x0, Y(km)); g.lineTo(x1, Y(km)); g.stroke(); g.setLineDash([]); text(name === 'Bonin Islands' ? 'Bonins' : name, x1 - 6, Y(km) - 5, 'rgba(234,227,210,.85)', 17, 'right'); }
   }
 }
