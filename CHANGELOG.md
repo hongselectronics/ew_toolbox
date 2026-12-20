@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **`CITATION.cff`**, so GitHub offers "Cite this repository" and Zenodo can archive each release with a DOI.
+
 ### Fixed
 
 - **Live demo:** the chart's screen-reader label names the chart on screen and the scene (the strait, the invented
