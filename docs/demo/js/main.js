@@ -55,6 +55,9 @@ function go(id, keepView = false) {
   if (!state.scenes[id]) return;
   for (const s of Object.values(state.scenes)) s.show(false);
   const s = state.now = state.scenes[id]; world.use(s.sheet); s.show(true);
+  const where = { strait: 'the Taiwan Strait', coast: 'an invented coast', pacific: 'the western Pacific, drawn on a curved Earth' }[s.sheet] || 'the selected scene';
+  const name = document.querySelector(`#tabs a[data-chapter="${id}"]`)?.textContent.trim();
+  $('scene').setAttribute('aria-label', `3D chart of ${where}${name ? `: ${name}` : ''}`);   // read out by screen readers; names the chart on screen
   $('credit').textContent = world.geo.attribution;
   state.t = 0; state.playing = true; state.speed = s.speed;
   document.querySelectorAll('#tabs a').forEach((a) => (a.dataset.chapter === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));

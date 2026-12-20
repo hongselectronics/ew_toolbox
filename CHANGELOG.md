@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Live demo:** the chart's screen-reader label names the chart on screen and the scene (the strait, the invented
+  coast or the western Pacific); it said "Taiwan Strait" for every scene.
+
 ## 0.4.0 (2026-12-19)
 
 The live 3D demo and the models behind it. Everything below was added after 0.3.0; nothing in 0.3.0 was removed or
