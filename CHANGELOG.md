@@ -1,124 +1,89 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-19)
 
-### Added
+The live 3D demo and the models behind it. Everything below was added after 0.3.0; nothing in 0.3.0 was removed or
+renamed. Every ship, radar, receiver and aircraft in the demo and the scenarios is invented, with generic textbook
+parameters; only the maps are real.
 
-- **Scenarios on an invented coast** (`ew_toolbox/ops/`, `ops-mission`). A game-level engine for search
-  and fire-control radars, noise jamming through sidelobes, a networked picture with radio and relay
-  links, anti-radiation missiles, emission control, decoys and navigation jamming, on relief generated
-  from a seed. One mission is run six ways. It is the demo's fifth scene, with
-  a picker for the run and a card for any unit clicked on the chart; `--acmi` writes a run for Tacview. Notional throughout; see `docs/ops.md`.
-- **Synthetic aperture radar** (`ew_toolbox/sar/`). Range-compressed echoes of point scatterers, image
-  formation by backprojection with snapshots as the aperture grows, a relief image with layover, shadow
-  and speckle, and the jamming-to-signal budget for a noise jammer in the beam. See `docs/sar.md`.
-- **Live 3D demo** (`docs/demo`, `ew_toolbox/web/`, `web-data`). A web page that plays five scenes on a
-  chart with real relief and sea-floor depths: an emitter located from time and Doppler differences,
-  ships located from the timing of their radar beams, a radar satellite's image of the relief with a
-  jammer's stripe across it and one ship brought into focus, and a jammer against four radars with one
-  radar's display beside it. The page draws only what `ew-toolbox web-data` writes; the curves each
-  measurement puts the emitter on are found by contouring the toolbox's measurement models. A film
-  mode plays the scenes in two minutes, one caption a shot, each up long enough to read. Notional scenes on a real map; see `docs/web_demo.md`.
-- **Tacview output** (`ew_toolbox/tacview/`). ACMI 2.2 recordings written with the standard
-  library, a reader for checking them, and a real-time telemetry host. `--acmi` on `geo-tdoa`,
-  `geo-fdoa`, `geo-aoa`, `scan-locate`, `hf-track` and `engage-demo`; `tacview-stream` plays a
-  recording to Tacview live.
-- **Received power as range** (`geoloc/rss.py`, `geo-power`). Log-distance path loss, power and
-  power-difference measurements for the existing solver, and the range band from one reading.
-- **Terrain** (`ew_toolbox/terrain/`, `terrain-los`). Elevation grids, SRTM `.hgt` tiles,
-  synthetic hills, path profiles, line of sight over a 4/3 Earth, the knife-edge loss of
-  ITU-R P.526, and viewsheds.
-- **Satellite links** (`ew_toolbox/satcom/`, `satcom-link`, `satcom-locate`). Geostationary
-  geometry, the link equation, rain by ITU-R P.838-3 and P.618-13 (checked against the ITU's
-  validation examples), a transparent transponder with a jammer on its uplink, and a transmitter
-  located from the TDOA and FDOA between two satellites, with orbit errors and a reference
-  transmitter.
-- **Jamming policies** (`ew_toolbox/engage/`, `engage-demo`). An aircraft with a noise jammer
-  against search-and-track radars, fixed policies, and one learned by tabular Q-learning.
-- **Four more radar-image scenarios** (`ew_toolbox/sar/`, `ew_toolbox/web/radar.py`). Scatterers that move, so a
-  ship is drawn off its own wake; a repeater's late, phase-turned copies, drawn as ships that are not there, with
-  the power they need; a second receive antenna that shows where each echo came from; fringes between two passes
-  over a relief grid, and the heights back from two pairs of passes without unwrapping; and a spotlight dwell
-  against the strip pass. The demo's Radar image scene plays them from a picker, and a one-minute clip shows them.
-- **Standing off** (`ew_toolbox/engage/standoff.py`). A radar's reach under noise and its burn-through range, the
-  crossing of jammed radars' bearings with its ellipse, a range tracker walked off by a repeater (and a
-  leading-edge tracker that is not), and the gain and power of a decoy's repeater. The demo's new Stand-off scene
-  plays them in four acts and takes the place of Jammer run, where an aircraft flew a noise jammer past the ships.
-- **Emitter hunt: a radar ashore and a radio relay** as well as the ship, from a picker or a click on the chart. The
-  same two aircraft and looks; the radar's short pulses time to 50 ns, the relay's narrow signal only to 2 µs but its
-  Doppler to 0.02 Hz, and the fixes differ accordingly.
-- **Coverage domes** in the demo's Operations and Stand-off scenes. A dome's radius is the radar's reach, its
-  lower edge the lowest height the relief lets it see (`Sheet.floors`), and under jamming it shrinks, with a bite
-  toward the jammer (`cover` and `notch` in each run).
-- **The batteries shoot back** (`ew_toolbox/ops/`). A battery fires at an aircraft it has held for 8 s inside its
-  envelope, and its missile needs that lock all the way: it flies wide when the relief breaks the lock, the radar
-  goes dark or the radar is destroyed. Aircraft can carry a towed decoy, which takes the first missile, and chaff,
-  which widens the miss of the next; a frequency-agile radar takes 10 dB off a noise jammer (`Engine.run(shoot=,
-  cm=, agile=)`, `Unit.sams`, `towed`, `chaff`). Tacview recordings show the batteries' missiles and take a
-  shot-down aircraft off the map.
-- **Flying in formation** (`ew_toolbox/engage/formation.py`). What a radar counts from its resolution cell, where a
-  tracker points among echoes it cannot separate (the two-target glint formula, for any number), a homing missile
-  with a lag and a limit flown at two aircraft, and jammers that take turns. A pair 40 to 120 m apart is told apart
-  too late and passed between in about two flights of three; in turns of 1.5 s or less a pair 400 m apart is never
-  hit. The demo's sixth scene, Formation, plays it in three acts, and the film has a shot of it.
-- **Link jamming, and a sixth run of the mission** (`ew_toolbox/ops/`). A `LinkJammer` adds noise at the command
-  post's radio receiver and in the relay satellite's uplink; a link fails when jamming comes within 10 dB of its
-  signal, a sensor with both links jammed is cut off from the picture, and links that hop take 25 dB off the
-  jamming (`Engine.run(linkjam=, hop=)`). The new run, between jamming and missiles, takes the defender's last
-  four minutes of warning and leaves the batteries to search alone. The demo draws the jamming and the cut links,
-  and the film has a shot of it.
-- **Every run, played many times** (`ops.spread`, `ops-mission --plays N`, `web-data --plays N`): the mean and the
-  range of strikers over the target, aircraft home and missiles fired over N seeds. The demo marks the mean of
-  twenty plays on each run's bar.
-- **Over-the-horizon radar, on a curved Earth** (`ew_toolbox/web/oth.py`, `ew_toolbox/web/wide.py`). The demo's
-  seventh scene: an invented skywave radar well inland looks out past the first island chain to the second, on a
-  chart of the western Pacific wrapped onto a sphere. Rays at 18 MHz are turned back by the ionosphere or go
-  through, and none lands inside 1,510 km; each frequency from 11 to 28 MHz lights one band of ranges, and
-  stepping it paints the sea from 650 to 3,625 km, with a gap at 3,325 to 3,500 km; an aircraft is followed in from 3,325 km on 56 looks of 67; then
-  a day passes and the coverage moves with the sun. All of it comes from the skywave model already in
-  `ew_toolbox/hf`. `WideSheet` is an azimuthal equidistant sheet with true range and bearing from its centre,
-  baked from a public global grid and coastlines (`web-data --wide-topo FILE --wide-land GEOJSON`). The film has a
-  shot of it and is now 192.5 s. Notional: the site and the radar are invented.
-- **Spectrum view in Emitter hunt and Beam timing** (`ew_toolbox/web/spectrum.py`, `docs/demo/js/spectrum.js`).
-  A spectrum analyzer beside the scene: a picker for the receiver, the peak bin read out, max hold and a
-  waterfall that keeps step with the replay. Levels are simulated and relative, from one-way free-space loss and
-  terrain diffraction with an optional rain cell; slant range and each part of the loss are shown apart from the
-  peak. The scenes' own results are unchanged.
-- **Operations: the share of plays that lose a battery** (`plays_with_battery_loss` in `ops.spread`, printed by
-  `ops-mission --plays N`), decoys left out.
-- **Artwork**: a banner in the README, and the logo in the demo's header, loading screen and browser tab.
-- **The film, rendered on your own computer** (`tools/render_film.py`). Opens the demo in the Chrome or
-  Edge already installed, steps it one frame at a time on the graphics card and writes an MP4 at any
-  size; `--hero` also cuts the README's animation. `pip install -e ".[film]"` brings what it needs.
+### Live 3D demo
 
-### Changed
+- **A web page that plays seven scenes** (`docs/demo`, served at
+  https://hongselectronics.github.io/ew_toolbox/demo/). It draws only what `ew-toolbox web-data` writes
+  (`ew_toolbox/web/`); the curves each measurement puts an emitter on are found by contouring the toolbox's own
+  measurement models. Drag to turn the chart, scroll to zoom, scrub the timeline; a side panel reads out the numbers.
+  See `docs/web_demo.md`.
+  - **Emitter hunt:** two aircraft locate a ship's emitter from time and Doppler differences (95 % ellipse 178 m ×
+    12 m after twelve looks). A picker, or a click on the chart, sets them on a radar ashore or a radio relay instead.
+  - **Beam timing:** receivers on shore locate three ships from the moments their radar beams sweep past; fixes fall
+    86 to 236 m from the ships.
+  - Both have a **spectrum view**: receiver picker, peak bin, max hold and a waterfall in step with the replay, with
+    simulated levels from free-space loss, terrain diffraction and an optional rain cell.
+  - **Radar image:** a radar satellite images the strait from its real relief, a jammer stripes the picture, and one
+    ship is focused from simulated echoes. A picker adds a spotlight dwell, a moving ship drawn off its wake, false
+    ships from a repeater, and heights from two passes.
+  - **Stand-off:** an aircraft jams three ships from outside their weapons. Noise shrinks their reach from 215 km to
+    about 96 but three bearings still cross within 3 km of it; a repeater walks a range tracker 3.9 km off; decoys
+    with repeaters look like aircraft.
+  - **Formation:** four aircraft against a tracking radar in three shapes, and a homing missile flown at two aircraft
+    20, 80 and 300 m apart; then a pair jams in turns.
+  - **Operations:** one mission on an invented coast, run six ways (alone, low, jammed, links jammed, with missiles,
+    against a protected defender), with a card for any unit clicked. Coverage domes follow the relief and shrink
+    under jamming; links are drawn cut when jammed; the batteries' missiles and the aircraft they bring down are
+    drawn, and the clock slows while missiles fly.
+  - **OTH radar:** an invented skywave radar looks out over the western Pacific on a curved Earth. Rays turned back
+    by the ionosphere, the band each frequency lights (650 to 3,625 km in all, out to the second island chain), an
+    aircraft followed in from 3,325 km, and a day of coverage.
+- **Aircraft by type:** strikers as flying wings, escorts as swept-wing fighters, the early-warning aircraft, jammer
+  and decoys as arrowheads.
+- **A film mode** plays all seven scenes with captions, each up long enough to read: 17 shots, 192.5 s.
+  `tools/render_film.py` renders it to MP4 on your own computer's graphics card at any size (`--film sar` for the
+  one-minute radar clip, `--hero` or `--hero-only` for the README's animation); `pip install -e ".[film]"`.
+- **Artwork:** a banner in the README; the logo in the demo's header, loading screen and browser tab.
 
-- **Operations: the command post stands where the package is going**, with the batteries between it and the
-  coast. The East search radar reaches it through the relay satellite, the early-warning aircraft by radio. The
-  mission's warning times and exposures are unchanged.
-- `tools/render_film.py --film sar` renders the radar clip and `--hero-only` draws just the README's animation.
-- **Operations: the stand-off jammer switches on and off** (`NoiseJammer.on_s`, `off_s`), one minute in and as the
-  package leaves, so the search radars' domes are seen to collapse and grow back. The results are unchanged.
+### New modules
 
-- **Operations is scored by aircraft, not by exposure.** Each run now reports how many of the four strikers were
-  still flying over the target and how many of the six aircraft came home: none flown straight in, two low through
-  the pass, five with jamming, towed decoys and chaff, six once the escorts destroy a battery, five against a
-  protected defender. Warning times are unchanged. Exposure is still in each run's summary, but it stops for an
-  aircraft that is shot down, so it no longer orders the runs. `ops-mission` prints the new columns.
-- **Live demo: aircraft by type.** Strikers are drawn as flying wings in Operations, Formation and the
-  over-the-horizon scene; Operations' two escorts as swept-wing fighters with tailplanes. The early-warning
-  aircraft, the jammer and the decoys keep the arrowhead.
-- **Live demo, Operations:** a battery that is destroyed leaves the chart at the moment it was hit, in both
-  views, and comes back when the replay is rewound.
-- The README's animation is cut from the spectrum views, the radar image, Stand-off and Operations.
-- **Live demo, Operations:** the batteries' missiles and the aircraft they bring down are drawn; the clock runs at
-  a third of the chosen speed while missiles are in the air, and the camera moves in over the batteries unless the
-  viewer has moved it. The film's last Operations shot is two seconds longer and ends on the loss.
+- **Scenarios on an invented coast** (`ew_toolbox/ops/`, `ops-mission`). A game-level engine for search and
+  fire-control radars, noise jamming through sidelobes, a networked picture over radio and relay-satellite links,
+  link jamming (`LinkJammer`; hopping takes 25 dB off), batteries that fire when they have held a lock for 8 s and
+  need it all the way, anti-radiation missiles, emission control, towed decoys, chaff, frequency agility and
+  navigation jamming, on relief generated from a seed. Runs are scored by aircraft: of six, none come home flown
+  straight in, two low through the pass, five with jamming and decoys, five with the links jammed too, six once
+  the escorts destroy a battery, five against a protected defender. `--plays N` repeats every run over N seeds for
+  means and ranges, including the share of plays that lose a battery; `--acmi` writes a run for Tacview. See
+  `docs/ops.md`.
+- **Synthetic aperture radar** (`ew_toolbox/sar/`). Range-compressed echoes of point scatterers, backprojection with
+  snapshots as the aperture grows, a relief image with layover, shadow and speckle, and the jamming-to-signal budget
+  for a noise jammer in the beam. Also moving scatterers (a ship off its wake), a repeater's false targets with the
+  power they need, a second receive antenna, fringes and heights from two pairs of passes, and a spotlight dwell.
+  See `docs/sar.md`.
+- **Engagement models** (`ew_toolbox/engage/`, `engage-demo`). An aircraft's noise jammer against search-and-track
+  radars, with fixed jamming policies and one learned by tabular Q-learning. Stand-off jamming
+  (`engage/standoff.py`): reach under noise and burn-through, crossing jammed radars' bearings, range-gate pull-off
+  against a centroid and a leading-edge tracker, and a decoy repeater's gain and power. Formations
+  (`engage/formation.py`): what a radar counts from its resolution cell, the two-target glint formula for any
+  number of echoes, a homing missile with a lag and a limit, and jammers that take turns. See `docs/engagement.md`.
+- **Tacview output** (`ew_toolbox/tacview/`). ACMI 2.2 recordings written with the standard library, a reader for
+  checking them, and a real-time telemetry host. `--acmi` on `geo-tdoa`, `geo-fdoa`, `geo-aoa`, `scan-locate`,
+  `hf-track`, `engage-demo` and `ops-mission`; `tacview-stream` plays a recording to Tacview live. See
+  `docs/tacview.md`.
+- **Terrain** (`ew_toolbox/terrain/`, `terrain-los`). Elevation grids, SRTM `.hgt` tiles, synthetic hills, path
+  profiles, line of sight over a 4/3 Earth, the knife-edge loss of ITU-R P.526, and viewsheds.
+- **Received power as range** (`geoloc/rss.py`, `geo-power`). Log-distance path loss, power and power-difference
+  measurements for the existing solver, and the range band from one reading. See `docs/power_terrain.md`.
+- **Satellite links** (`ew_toolbox/satcom/`, `satcom-link`, `satcom-locate`). Geostationary geometry, the link
+  equation, rain by ITU-R P.838-3 and P.618-13 (checked against the ITU's validation examples), a transparent
+  transponder with a jammer on its uplink, and a transmitter located from the TDOA and FDOA between two satellites,
+  with orbit errors and a reference transmitter. See `docs/satcom.md`.
+- **Wide map sheets** (`ew_toolbox/web/wide.py`). `WideSheet`, an azimuthal equidistant sheet with true range and
+  bearing from its centre, baked from a public global grid and coastlines (`web-data --wide-topo FILE --wide-land
+  GEOJSON`), for scenes thousands of kilometres across.
 
-### Fixed
+### Data credits
 
-- **Live demo: radar beams and range rings over land.** They were drawn flat at sea level, so wherever
-  the relief rose above them they were hidden. They now follow the relief and are always drawn.
+Strait relief: Terrain Tiles on AWS Open Data (Mapzen/Tilezen), from SRTM, GMTED, ETOPO1 and GEBCO. Western Pacific:
+ETOPO1 (NOAA NCEI) at 10 arc-minutes as packaged by Fatiando a Terra (CC BY 4.0), coastlines from Natural Earth
+(public domain). Drawing: three.js (MIT). Type: Newsreader and Barlow (SIL Open Font License).
 
 ## 0.3.0 (2026-12-17)
 
