@@ -105,8 +105,9 @@
   the pass, five with jamming, towed decoys and chaff, six once the escorts destroy a battery, five against a
   protected defender. Warning times are unchanged. Exposure is still in each run's summary, but it stops for an
   aircraft that is shot down, so it no longer orders the runs. `ops-mission` prints the new columns.
-- **Live demo: strike aircraft are drawn as flying wings** in Operations (strikers and escorts), Formation and
-  the over-the-horizon scene. The early-warning aircraft, the jammer and the decoys keep the arrowhead.
+- **Live demo: aircraft by type.** Strikers are drawn as flying wings in Operations, Formation and the
+  over-the-horizon scene; Operations' two escorts as swept-wing fighters with tailplanes. The early-warning
+  aircraft, the jammer and the decoys keep the arrowhead.
 - **Live demo, Operations:** a battery that is destroyed leaves the chart at the moment it was hit, in both
   views, and comes back when the replay is rewound.
 - The README's animation is cut from the spectrum views, the radar image, Stand-off and Operations.

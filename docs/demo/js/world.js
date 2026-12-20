@@ -408,9 +408,10 @@ export class World {
     return this.disc(e, n, r, RIPPLE_FRAG, { uR: { value: r }, uTime: { value: 0 }, uGap: { value: gap }, uGain: { value: gain }, uColor: { value: hdr(color) } }, 0.005);
   }
 
-  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'stealth' (a flying wing), 'missile' (a dart), 'lost' (a cross), 'sat' (a body with two panels), 'fix' (a ring).
+  // A marker that keeps its size on screen: 'aircraft' (an arrowhead), 'ship' (a hull), 'site' (a diamond), 'stealth' (a flying wing), 'fighter' (swept wings, tailplanes), 'missile' (a dart), 'lost' (a cross), 'sat' (a body with two panels), 'fix' (a ring).
   marker(kind, color, px = 15, gain = 1.15) {
     const shapes = { aircraft: [[0, -1.7], [0.95, 1.1], [0, 0.55], [-0.95, 1.1]],
+      fighter: [[0, -1.9], [0.16, -1.2], [0.22, -0.55], [0.5, -0.15], [1.45, 0.42], [1.45, 0.62], [0.42, 0.62], [0.3, 0.82], [0.85, 1.22], [0.85, 1.42], [0.22, 1.35], [0.14, 1.62], [-0.14, 1.62], [-0.22, 1.35], [-0.85, 1.42], [-0.85, 1.22], [-0.3, 0.82], [-0.42, 0.62], [-1.45, 0.62], [-1.45, 0.42], [-0.5, -0.15], [-0.22, -0.55], [-0.16, -1.2]],
       stealth: [[0, -1.25], [1.75, 0.5], [1.5, 0.85], [0.95, 0.3], [0.5, 0.8], [0, 0.3], [-0.5, 0.8], [-0.95, 0.3], [-1.5, 0.85], [-1.75, 0.5]], ship: [[0, -1.5], [0.55, -0.5], [0.55, 1.2], [-0.55, 1.2], [-0.55, -0.5]],
       site: [[0, -1], [1, 0], [0, 1], [-1, 0]], missile: [[0, -1.9], [0.36, 0.5], [0.36, 1.2], [-0.36, 1.2], [-0.36, 0.5]],
       lost: [[-0.2, -1], [0.2, -1], [0.2, -0.2], [1, -0.2], [1, 0.2], [0.2, 0.2], [0.2, 1], [-0.2, 1], [-0.2, 0.2], [-1, 0.2], [-1, -0.2], [-0.2, -0.2]],

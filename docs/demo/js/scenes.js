@@ -588,7 +588,7 @@ export class Ops extends Scene {
     const tone = (u) => (u.role === 'gnss' || u.role === 'jammer' ? 'sodium' : u.side === 'blue' ? 'ice' : 'magenta');
     for (const u of d.units) {
       const o = this.units[u.id] = { u, p: new THREE.Vector3(), tone: tone(u) };
-      o.m = this.add(w.marker(u.role === 'striker' || u.role === 'escort' ? 'stealth' : u.flies ? 'aircraft' : 'site', HEX[o.tone], u.role === 'decoy' ? 5 : u.role === 'striker' ? 12 : u.role === 'escort' ? 14 : u.flies ? 13 : 9, u.role === 'striker' || u.role === 'escort' ? 1.05 : 1.4));
+      o.m = this.add(w.marker(u.role === 'striker' ? 'stealth' : u.role === 'escort' ? 'fighter' : u.flies ? 'aircraft' : 'site', HEX[o.tone], u.role === 'decoy' ? 5 : u.role === 'striker' ? 12 : u.role === 'escort' ? 14 : u.flies ? 13 : 9, u.role === 'striker' || u.role === 'escort' ? 1.1 : 1.4));
       if (!u.flies) { o.p.copy(at(u.e, u.n, u.alt)); o.m.position.copy(o.p); }
       if (['S1', 'J', 'A', 'B1', 'B2', 'R1', 'R2', 'C', 'G'].includes(u.id)) o.tag = this.tag(u.name, o.tone, o.p);
       if (u.radar?.role === 'search') o.sweep = this.add(w.sweep(u.e ?? 0, u.n ?? 0, u.radar.reach_km, { beamwidthDeg: 3, glow: 0.16, ring: 50, gain: 0.9 }));
