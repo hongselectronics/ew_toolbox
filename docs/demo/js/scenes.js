@@ -1573,3 +1573,90 @@ export class Gmti extends Scene {
     text(`${fmt(r1, 0)} km`, 32, top + h - 10, 'rgba(234,227,210,.8)', 16);
   }
 }
+
+// ================================================================================================ ISAR
+export class Isar extends Scene {
+  speeds = [0.5, 1, 2]; speed = 1; loop = false; big = true;
+  home = { pos: [12, 62, -21], target: [-38, 0, 22] };
+
+  constructor(world, data) {
+    super(world, data);
+    const d = data, w = world, S = d.ship, A = d.aircraft;
+    this.shipM = this.add(w.marker('ship', HEX.bone, 14, 1.3)); this.shipM.position.copy(at(S.e, S.n, 0.02)); this.shipM.rotation.y = -S.heading_deg * RAD;
+    this.shipTag = this.tag('', 'bone', at(S.e, S.n, 0.02)); this.shipTag.dx = 16; this.shipTag.dy = 18;
+    this.plane = this.add(w.marker('aircraft', HEX.magenta, 15, 1.5)); this.planeTag = this.tag('', 'magenta'); this.planeTag.dy = -20;
+    this.add(w.ring(A.e, A.n, A.orbit_km, { color: HEX.magenta, width: 1, opacity: 0.25, h: 0.02 }));
+    this.los = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.magenta, width: 1.2, opacity: 0.6, dashed: true, dash: 3, gap: 3 }));
+    this.pics = {};
+  }
+
+  get duration() { return this.d.duration; }
+  set duration(x) { /* from the data */ }
+  get t1() { return this.d.scores.t[this.d.scores.t.length - 1] + this.d.window_s; }
+  ticks() { return [{ t: this.t1, cls: 'track' }]; }
+  windowAt(t) { const d = this.d; return clamp(Math.floor(Math.max(0, t - d.window_s) / d.step_s), 0, d.windows.length - 1); }
+
+  update(t) {
+    const d = this.d, A = d.aircraft, S = d.ship, a = t / 60 * 2 * Math.PI * 0.5;          // half an orbit a minute
+    const pe = A.e + A.orbit_km * Math.sin(a), pn = A.n + A.orbit_km * Math.cos(a), p = at(pe, pn, 1.5);
+    this.plane.position.copy(p); this.plane.rotation.y = -(a / RAD + 90) * RAD; this.planeTag.pos.copy(p);
+    this.planeTag.set(`Patrol aircraft<small>${fmt(d.freq_ghz, 1)} GHz, ${fmt(d.resolution_m, 1)} m range cells, ${fmt(A.standoff_km, 0)} km off</small>`);
+    setSeg(this.los, p, at(S.e, S.n, 0.05));
+    const M = d.motion, k = clamp(Math.round(t / 0.25), 0, M.t.length - 1);
+    this.shipTag.set(`Frigate, ${fmt(S.length_m, 0)} m<small>rolling ${fmt(M.roll[k], 1)}\u00b0, pitching ${fmt(M.pitch[k], 1)}\u00b0</small>`);
+    this.shown = { t, k: this.windowAt(t), done: t >= this.t1 };
+  }
+
+  caption(t) {
+    const d = this.d, M = d.motion, P = d.picked, W = d.worst, Y = d.summary;
+    const c0 = ['A patrol aircraft images a ship by the ship\u2019s own motion.', `Inverse SAR: the radar holds still and the frigate turns in front of it. The sea rolls it ${fmt(M.roll_deg, 0)}\u00b0 every ${fmt(M.roll_s, 0)} s, pitches it ${fmt(M.pitch_deg, 0)}\u00b0 every ${fmt(M.pitch_s, 0)} s and yaws it ${fmt(M.yaw_deg, 1)}\u00b0; Doppler spread by that turning gives cross-range.`];
+    const c1 = ['But the turning never holds still.', `Each ${fmt(d.window_s, 0)} s window gives a different picture: when the ship turns steadily the masts and hull come out sharp; when the roll reverses inside the window, they smear. The strip below scores every window from the straight-line fits to its brightest scatterers\u2019 Doppler tracks.`];
+    const c2 = ['The steadiest window by the Doppler tracks, against the worst.', `Picked at ${fmt(P.start_s, 2)} s: the rotation changes by ${fmt(P.change * 100, 0)} % of its mean (the median window: ${fmt(Y.median_change * 100, 0)} %) and sweeps ${fmt(P.sweep_deg, 1)}\u00b0. The worst, at ${fmt(W.start_s, 2)} s, changes by ${fmt(W.change * 100, 0)} %. The score ranks windows with a correlation of ${fmt(Y.corr, 2)} against the known motion.`];
+    if (t >= this.t1) return c2;
+    return t < this.read(c0) ? c0 : c1;
+  }
+  get film() { const P = this.d.picked; return { isar: ['A ship imaged by its own rolling.', `Of every 2 s window, the one where the turning holds steadiest: the rotation changes by ${fmt(P.change * 100, 0)} % of its mean.`] }; }
+
+  get title() { return 'The ship\u2019s picture, window by window'; }
+  note(t) { return t >= this.t1 ? 'Left: the window the Doppler tracks pick. Right: the worst window. Range across, Doppler (cross-range) up; 35 dB from black to white.' : 'The image over the latest 2 s window. Strip: the steadiness score of every window (ice, lower is steadier) and the true change in rotation (bone).'; }
+  readout(t) {
+    const d = this.d, sh = this.shown ?? {}, w = sh.done ? d.picked : d.windows[sh.k ?? 0];
+    return [['Window', `${fmt(w.start_s, 2)} to ${fmt(w.start_s + d.window_s, 2)} s`], ['Steadiness score', fmt(w.steady, 2), 'ice'],
+      ['Change in rotation', `${fmt(w.change * 100, 0)} % of its mean`], ['Angle swept', `${fmt(w.sweep_deg, 1)}\u00b0`]];
+  }
+
+  pic(key, b64) {
+    if (this.pics[key]) return this.pics[key];
+    const n = this.d.size, raw = unpack(b64), c = document.createElement('canvas'); c.width = n; c.height = n;
+    const g = c.getContext('2d'), img = g.createImageData(n, n);
+    for (let r = 0; r < n; r++) for (let j = 0; j < n; j++) {         // stored (Doppler, range): range across, Doppler up
+      const [R, G, B] = ramp(raw[r * n + j] / 255), o = ((n - 1 - r) * n + j) * 4; img.data[o] = R; img.data[o + 1] = G; img.data[o + 2] = B; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return this.pics[key] = c;
+  }
+
+  draw(g, S, t) {
+    this.frameCanvas(g, S);
+    const d = this.d, sh = this.shown ?? {}, sc = d.scores;
+    const text = (str, x, y, color = '#EAE3D2', size = 20, align = 'left') => { g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(str, x, y); g.textAlign = 'left'; };
+    g.imageSmoothingEnabled = false;
+    if (sh.done) {
+      const s = (S - 3 * 20) / 2;
+      g.drawImage(this.pic('picked', d.picked.image), 20, 50, s, s); g.drawImage(this.pic('worst', d.worst.image), 40 + s, 50, s, s);
+      text(`picked, ${fmt(d.picked.start_s, 2)} s`, 20, 38, '#BDEFFF', 22); text(`worst, ${fmt(d.worst.start_s, 2)} s`, 40 + s, 38, '#EAE3D2', 22);
+    } else {
+      const w = d.windows[sh.k ?? 0], s = 330;
+      g.drawImage(this.pic(`w${sh.k ?? 0}`, w.image), (S - s) / 2, 40, s, s);
+      text(`${fmt(w.start_s, 2)} to ${fmt(w.start_s + d.window_s, 2)} s`, (S - s) / 2, 32, '#EAE3D2', 20);
+    }
+    const x0 = 30, x1 = S - 20, y0 = S - 150, y1 = S - 30, T = d.scores.t[d.scores.t.length - 1];
+    const smax = Math.max(...sc.steady), cmax = Math.max(...sc.change);
+    g.strokeStyle = 'rgba(234,227,210,.3)'; g.lineWidth = 1; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    const plot = (ys, max, col, wdt) => { g.strokeStyle = col; g.lineWidth = wdt; g.beginPath(); ys.forEach((v, i) => { const x = x0 + sc.t[i] / T * (x1 - x0), y = y1 - Math.min(1, Math.log1p(v / max * 20) / Math.log1p(20)) * (y1 - y0); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); };
+    plot(sc.change, cmax, 'rgba(234,227,210,.7)', 1.5); plot(sc.steady, smax, '#BDEFFF', 2);
+    const cur = sh.done ? d.picked.start_s : d.windows[sh.k ?? 0].start_s, xc = x0 + cur / T * (x1 - x0);
+    g.strokeStyle = sh.done ? '#BDEFFF' : '#FF3D9E'; g.lineWidth = 2; g.beginPath(); g.moveTo(xc, y0); g.lineTo(xc, y1); g.stroke();
+    text('window start (s)', x0, y1 + 22, 'rgba(234,227,210,.7)', 16); text('0', x0, y0 - 6, 'rgba(234,227,210,.6)', 15); text(`${fmt(T, 0)}`, x1, y0 - 6, 'rgba(234,227,210,.6)', 15, 'right');
+  }
+}

@@ -59,3 +59,16 @@ def test_rotating_antenna_rate_from_its_flashes(rpm):
 def test_demos_run_without_plots():
     lines, _, d = __import__("ew_toolbox.isar.demos", fromlist=["x"]).run_rotor(rpm=30.0, duration_s=12.0, plots=False)
     assert abs(d["rate_hz"] - 0.5) < 0.02 and lines
+
+
+def test_web_scene_picks_a_steady_window():
+    import base64
+
+    from ew_toolbox.web.isarscene import isar_scene
+
+    d = isar_scene(duration_s=20.0)
+    s = d["summary"]
+    assert d["id"] == "isar" and len(d["windows"]) == len(np.arange(0.0, 18.0 + 1e-9, d["step_s"]))
+    assert d["picked"]["change"] < 0.5 * s["median_change"] and d["worst"]["change"] > s["median_change"]
+    assert len(base64.b64decode(d["picked"]["image"])) == d["size"] ** 2
+    assert d["look_from_bow_deg"] == 240.0
