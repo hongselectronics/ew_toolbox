@@ -376,6 +376,33 @@ def _add_scene_commands(sub) -> None:
     tl.add_argument("--radius-km", type=float, default=40.0, help="Radius of the map of what the site can see")
     tl.add_argument("--out", default="terrain_los.png")
 
+    se = sub.add_parser("sea-link", help="Loss over the sea along a range: two rays over a rough, curved sea, "
+                                         "diffraction past the horizon, an optional evaporation duct, and the "
+                                         "parabolic equation")
+    se.add_argument("--freq-mhz", type=float, default=5800.0)
+    se.add_argument("--h1-m", type=float, default=25.0, help="Height of one antenna above the sea")
+    se.add_argument("--h2-m", type=float, default=4.0, help="Height of the other")
+    se.add_argument("--max-km", type=float, default=40.0)
+    se.add_argument("--wind", type=float, default=7.7, help="Wind speed (m/s); sets the waves' height")
+    se.add_argument("--pol", choices=["H", "V"], default="H")
+    se.add_argument("--duct-m", type=float, default=0.0, help="Height of an evaporation duct (0 for none)")
+    se.add_argument("--no-pe", action="store_true", help="Leave out the parabolic equation")
+    se.add_argument("--out", default="sea_link.png")
+    sc = sub.add_parser("sea-coverage", help="Coverage diagram over the sea from the parabolic equation: standard "
+                                             "air against evaporation ducts")
+    sc.add_argument("--freq-mhz", type=float, default=10000.0)
+    sc.add_argument("--antenna-m", type=float, default=10.0)
+    sc.add_argument("--max-km", type=float, default=80.0)
+    sc.add_argument("--max-height-m", type=float, default=120.0)
+    sc.add_argument("--ducts", default="0,15", help="Comma-separated evaporation-duct heights in m (0: standard air)")
+    sc.add_argument("--out", default="sea_coverage.png")
+    sf = sub.add_parser("sea-fading", help="Small-scale fading over the sea at 1.39 and 4.5 GHz: jittered two rays "
+                                           "against measurement")
+    sf.add_argument("--jitter-cm", type=float, default=0.39, help="Standard deviation of the path-difference jitter")
+    sf.add_argument("--hours", type=float, default=4.0)
+    sf.add_argument("--seed", type=int, default=3)
+    sf.add_argument("--out", default="sea_fading.png")
+
     sk = sub.add_parser("satcom-link", help="Satellite link through a transparent transponder: clear sky, rain "
                                             "(ITU-R P.618), and a jammer on the uplink")
     sk.add_argument("--dish-m", type=float, default=2.4)
@@ -539,6 +566,28 @@ def _run_scene_command(args) -> None:
 
     if lines:
         print("\n".join(lines))
+    figs[key].savefig(args.out, dpi=130, bbox_inches="tight")
+    plt.close(figs[key])
+    print(f"Saved {args.out}")
+
+
+def _run_sea_command(args) -> None:
+    import matplotlib.pyplot as plt
+
+    from .sea import demos
+
+    if args.cmd == "sea-link":
+        lines, figs, _ = demos.run_link(args.freq_mhz, args.h1_m, args.h2_m, args.max_km, args.wind, args.pol,
+                                        args.duct_m, with_pe=not args.no_pe)
+        key = "link"
+    elif args.cmd == "sea-coverage":
+        ducts = tuple(float(x) for x in args.ducts.split(",") if x.strip())
+        lines, figs, _ = demos.run_coverage(args.freq_mhz, args.antenna_m, args.max_km, args.max_height_m, ducts)
+        key = "coverage"
+    else:
+        lines, figs, _ = demos.run_fading(jitter_cm=args.jitter_cm, hours=args.hours, seed=args.seed)
+        key = "fading"
+    print("\n".join(lines))
     figs[key].savefig(args.out, dpi=130, bbox_inches="tight")
     plt.close(figs[key])
     print(f"Saved {args.out}")
@@ -833,6 +882,9 @@ def main() -> None:
 
     elif args.cmd.startswith("geo-"):
         _run_geoloc_command(args)
+
+    elif args.cmd.startswith("sea-"):
+        _run_sea_command(args)
 
     elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission"):
         _run_scene_command(args)

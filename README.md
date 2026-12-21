@@ -70,16 +70,19 @@ Open-source electronic warfare analysis tools in Python. There are thirteen part
    and related formulas with CLI, GUI and plots.
 7. **Received power and terrain**: range from signal strength, alone or with
    bearings, and line of sight over terrain with knife-edge loss.
-8. **Satellite links**: a link budget with ITU-R rain, a transponder under
+8. **Propagation over the sea**: two rays over a rough, curved sea,
+   diffraction past the horizon, evaporation ducts, and a parabolic-equation
+   solver for coverage diagrams, checked against published measurements.
+9. **Satellite links**: a link budget with ITU-R rain, a transponder under
    uplink jamming, and the jammer located through two satellites.
-9. **Jamming policies**: an aircraft with a noise jammer against
-   search-and-track radars, with a policy learned by Q-learning.
-10. **Tacview output**: scenes written as ACMI recordings or streamed live.
-11. **Synthetic aperture radar**: echoes, image formation by backprojection, a
+10. **Jamming policies**: an aircraft with a noise jammer against
+    search-and-track radars, with a policy learned by Q-learning.
+11. **Tacview output**: scenes written as ACMI recordings or streamed live.
+12. **Synthetic aperture radar**: echoes, image formation by backprojection, a
     radar image of real relief, and what a noise jammer does to it.
-12. **Scenarios**: a small engine for radars, jammers, data links and
+13. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-13. **Live 3D demo**: a web page that plays seven of the scenes on relief
+14. **Live 3D demo**: a web page that plays seven of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -477,6 +480,29 @@ Heights come from SRTM `.hgt` tiles or from seeded synthetic hills.
 
 **Details:** [`docs/power_terrain.md`](docs/power_terrain.md).
 
+## Propagation over the sea
+
+```bash
+ew-toolbox sea-link                  # loss along a range: two rays on a rough curved sea, diffraction, parabolic equation
+ew-toolbox sea-coverage              # coverage diagrams: standard air against an evaporation duct
+ew-toolbox sea-fading                # small-scale fading at 1.39 and 4.5 GHz against measurement
+```
+
+![Coverage at 10 GHz from an antenna 10 m above the sea: lobes and the horizon's shadow in standard air; a 15 m evaporation duct carrying energy far past the horizon](docs/sea/coverage.png)
+
+Over water the reflection from the sea makes the signal swing with range and
+height, the Earth's bulge ends the line of sight, and a thin evaporation duct
+just above the waves can carry microwaves far past the horizon. The ray model
+puts the deepest null of a 5.8 GHz land-to-ship link at 3.8 km, where the
+measured power dropped near 4 km; the parabolic equation, working only from the
+air's refractivity, agrees with it within 1 dB inside the horizon and with ITU-R
+P.526 within 0.5 dB beyond. With a 15 m duct the field at 80 km is above free
+space instead of 120 dB below it.
+
+![Loss against range for a 5.8 GHz land-to-ship link: free space, the textbook two rays, the ray model and the parabolic equation](docs/sea/link.png)
+
+**Details:** [`docs/sea.md`](docs/sea.md).
+
 ## Satellite links, jamming and finding the jammer
 
 ```bash
@@ -767,6 +793,12 @@ ew_toolbox/
   terrain/
     model.py        elevation grids, SRTM tiles, synthetic hills, profiles, line of sight, knife-edge loss, viewsheds
     plots.py        path profile and viewshed figures
+  sea/
+    surface.py      sea-water permittivity, Fresnel reflection, roughness from the wind, shadowing
+    rays.py         two and three rays on a curved Earth, smooth-earth diffraction, small-scale fading
+    refractivity.py modified refractivity: standard air, evaporation and surface ducts, trapping cut-off
+    pe.py           split-step parabolic equation: coverage on a range-height grid
+    demos.py        the scenes behind the sea-* commands
   satcom/
     geometry.py     geostationary satellites from the ground, and their daily drift
     rain.py         rain attenuation: ITU-R P.838-3 and P.618-13
@@ -857,6 +889,10 @@ tests/
 - D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
 - R. S. Sutton and A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
 - Tacview technical documentation: "ACMI Telemetry File Format" and "Real-Time Telemetry Public Protocol", Raia Software.
+- B. Sun et al., "Modeling and analysis of land-to-ship maritime wireless channels at 5.8 GHz," *IEEE Trans. Wireless Commun.*, vol. 25, 2026.
+- J. Feng et al., "A modified three-ray model for maritime wireless communication with evaporation ducts," *IEEE Wireless Commun. Lett.*, vol. 15, 2026.
+- G. Dahman et al., "Improved 2-ray model for overwater propagation channels," *IEEE Wireless Commun. Lett.*, 8(3), 2019.
+- M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
 
 ## Acknowledgements
 
