@@ -168,7 +168,7 @@ async function boot() {
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
   const more = {};                                                    // pictures for the extra radar scenarios: fetched once the page is up
   state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip, more }), stand: new Stand(world, stand), form: new Form(world, form) };
-  demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
+  demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ...(sar.more.ghosts ? [['ghosts', sar.more.ghosts.file]] : []), ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
     .filter(([, file]) => file).map(([key, file, nearest]) => world.gray(`data/${file}`, nearest).then((a) => { more[key] = a; }))).catch(() => {});
   world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('pacific'); state.scenes.oth = new Oth(world, oth, pacific); world.use('strait');     // rings are laid on the relief of the sheet in use
   wire(); world.view(WIDE); route();

@@ -331,15 +331,16 @@ def discriminate(profiles, y) -> dict:
 
 
 def ghosts(pas: Pass | None = None, looks: int = 6, chip_m=(160.0, 160.0), clutter: bool = True, seed: int = 6,
-           threshold_m: float = 15.0) -> dict:
+           threshold_m: float = 15.0, brightness: float = 60.0) -> dict:
     """A bright ship at anchor and its first azimuth ambiguities either side, with the discriminator.
 
     Each chip is called a ghost when its range drift across the ``looks`` exceeds ``threshold_m``.
+    ``brightness`` scales the ship's scatterers against the sea's.
     """
     pas = Pass() if pas is None else pas
     centre = np.array([0.0, pas.ground_range_m, 0.0])
     off = pas.ghost_offset_m()
-    scene = ship(centre, length_m=150.0, beam_m=22.0, heading_deg=20.0, seed=seed, brightness=60.0)
+    scene = ship(centre, length_m=150.0, beam_m=22.0, heading_deg=20.0, seed=seed, brightness=brightness)
     w, hgt = chip_m
     if clutter:
         for xg in (-off, 0.0, off):
