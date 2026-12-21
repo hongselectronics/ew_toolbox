@@ -57,6 +57,14 @@ for m in found:
 fan = r2.trace(slice_, 14.0, range(2, 40), max_hops=4, record=True, max_range_km=7000)
 r2.plot(slice_, fan, found, "Dayton to London, 12 UT, 14 MHz")
 
+# %% Where Dayton is heard on 14 MHz at 15 UT (about 10 s)
+from ew_toolbox.hf import area as hfarea
+
+cover = hfarea.area(DAYTON, WHEN, 14.0, SSN)
+print("\n".join(cover.lines()))
+print(f"London: SNR {cover.at(51.5, -0.1)[0]:.1f} dB by {cover.at(51.5, -0.1)[1]}")
+hfarea.plot(cover)
+
 # %% Through the ionosphere to a satellite: UHF at 30 degrees elevation, looking south
 link = transiono.link(*DAYTON, az_deg=180.0, elev_deg=30.0, f_hz=250e6, when=datetime(2026, 12, 21, 18), ssn=SSN)
 print("\n".join(link.lines(bandwidth_hz=5e6)))
