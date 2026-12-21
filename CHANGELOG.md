@@ -86,6 +86,11 @@
   and minimum detectable velocity for the optimum, three-bin post-Doppler, factored, DPCA and unadapted
   processors; sample-matrix inversion against Reed-Mallett-Brennan; and GMTI range-Doppler maps from simulated
   data cubes. Spyder script `examples/18_stap.py`.
+- **Ocean waves in SAR** (`ew_toolbox/sar/waves.py`, `sar-waves`). A linear Pierson-Moskowitz sea imaged through tilt
+  modulation and velocity bunching: a single azimuth wave's caustics (one sharp peak when the shift is a quarter
+  wavelength, as Yoshida found); wave visibility against R/V by direction (bunching first strengthens azimuth
+  waves, then scrambles them); and wave direction from the imaginary part of two looks' cross spectrum (Bao and
+  Alpers), right in all 24 cases tried. Spyder script `examples/19_sar_ocean_waves.py`.
 
 ### Fixed
 

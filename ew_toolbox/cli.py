@@ -436,6 +436,11 @@ def _add_scene_commands(sub) -> None:
     st.add_argument("--part", choices=["clutter", "loss", "map"], default="loss")
     st.add_argument("--out", default=None, help="PNG (default stap_<part>.png)")
 
+    sw = sub.add_parser("sar-waves", help="Ocean waves in SAR images: velocity bunching of one azimuth wave (bunching); "
+                                          "a random sea at growing R/V (cutoff); wave direction from two looks (direction)")
+    sw.add_argument("--part", choices=["bunching", "cutoff", "direction"], default="cutoff")
+    sw.add_argument("--out", default=None, help="PNG (default sar_waves_<part>.png)")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1171,6 +1176,18 @@ def main() -> None:
 
         lines, figs, _ = getattr(stap_demos, f"run_{args.part}")()
         out = args.out or f"stap_{args.part}.png"
+        print("\n".join(lines))
+        figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+        plt.close(figs[args.part])
+        print(f"Saved {out}")
+
+    elif args.cmd == "sar-waves":
+        import matplotlib.pyplot as plt
+
+        from .sar import demos as sar_demos
+
+        lines, figs, _ = getattr(sar_demos, f"run_waves_{args.part}")()
+        out = args.out or f"sar_waves_{args.part}.png"
         print("\n".join(lines))
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])

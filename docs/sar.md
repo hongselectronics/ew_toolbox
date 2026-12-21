@@ -174,6 +174,50 @@ azimuth ambiguities. The ship is a cloud of point scatterers moving rigidly, wit
 which in rough seas often blur a ship more than its speed does. The sea is points with Gaussian orbital
 velocities and no waves, and the two receive channels are perfectly matched.
 
+## Ocean waves
+
+`ew_toolbox.sar.waves` images the sea itself. The sea is a linear deep-water surface from a Pierson-Moskowitz
+spectrum with `cos^2s` spreading (`Sea`; at 10 m/s wind its significant height is 2.0 m, against the
+spectrum's own 0.21 U^2 / g = 2.1 m). Backscatter carries a tilt modulation from the range slope; every facet
+is moved in azimuth by `beta u_r`, with `beta = R / V` and `u_r` its orbital velocity toward the radar, which is
+velocity bunching (Alpers and Rufenach).
+
+**One wave travelling in azimuth.** With shift amplitude `D`, the image is the mapping `x' = x + D sin(kx)`.
+Below `kD = 1` it is a distorted copy of the uniform sea; at `kD = 1` it focuses into a caustic; beyond, it folds
+and the two caustics drift apart, `(2 (acos(-1/kD) + sqrt(k^2 D^2 - 1)) - 2 pi)` over `2 pi` wavelengths.
+Yoshida (2016) found a clear single peak a wavelength when the largest shift is about a quarter wavelength;
+here the two caustics are then 0.105 of a wavelength apart, so at a resolution of a tenth of a wavelength they
+merge into one peak four times the mean, and by `kD = 2` they have split.
+
+![One wavelength of the image for four shift amplitudes, and the caustics' separation](sar_waves/bunching.png)
+
+**A random sea and the azimuth cutoff.** In quasi-linear theory (Hasselmann and Hasselmann) the waves' part
+of the image spectrum falls along azimuth as `exp(-(k_x xi)^2)`, `xi = beta sigma_u`. For a 12 m/s sea (3.0 m,
+147 m peak, 0.64 m/s rms radial orbital speed) that is 19 m at `R / V` 30 s, an aircraft, and 73 m at 115 s, a
+satellite. `wave_visibility` measures the share of the image spectrum at the waves. Waves travelling along
+azimuth are nearly invisible to tilt alone (0.04); bunching brings them out (0.27 at 45 s), then scrambles them
+(0.07 at 115 s) once `k_p xi` passes about 1. Waves travelling along range stay visible throughout.
+
+![The sea, its image from the air and from space, the spaceborne image spectrum, and wave visibility against R/V](sar_waves/cutoff.png)
+
+**Which way the waves travel.** An image spectrum is symmetric and cannot tell a wave from its opposite. Two
+looks from different parts of the synthetic aperture see the sea `dt` apart, so in their cross spectrum each
+wave carries the phase `omega dt`, and the imaginary part is odd: positive on the side the waves travel to (Bao
+and Alpers). From two single-look images 0.3 s apart, `direction_from_cross` points the right way in all twelve
+directions tried at both `R / V` 30 s (8 degrees rms) and 115 s (21 degrees rms, leaning toward range, because the
+cutoff removes the azimuth part of each wavenumber).
+
+![Real and imaginary parts of a look cross spectrum, and recovered direction against the truth](sar_waves/direction.png)
+
+```bash
+ew-toolbox sar-waves --part bunching
+ew-toolbox sar-waves --part cutoff
+ew-toolbox sar-waves --part direction
+```
+
+Not modelled: hydrodynamic modulation, the orbital acceleration's azimuth smearing within the integration time,
+and scene coherence time; the image is formed by moving facets rather than from raw echoes.
+
 ## What is simplified
 
 Flat earth and a straight track; the radar stands still for each pulse; scatterers are isotropic; no
@@ -187,6 +231,10 @@ atmosphere and errors in the baseline; real height maps are limited by those, no
 
 ## References
 
+- W. Alpers and C. L. Rufenach, "The effect of orbital motions on synthetic aperture radar imagery of ocean waves," *IEEE Trans. Antennas Propag.*, 27(5), 685-690, 1979.
+- K. Hasselmann and S. Hasselmann, "On the nonlinear mapping of an ocean wave spectrum into a synthetic aperture radar image spectrum and its inversion," *J. Geophys. Res.*, 96(C6), 10713-10729, 1991.
+- M. Bao and W. Alpers, "On the cross spectrum between individual-look synthetic aperture radar images of ocean waves," *IEEE Trans. Geosci. Remote Sens.*, 36(3), 922-932, 1998.
+- T. Yoshida, "Numerical research on clear imaging of azimuth-traveling ocean waves in SAR images," *Radio Science*, 51, 989-998, 2016.
 - I. G. Cumming and F. H. Wong, *Digital Processing of Synthetic Aperture Radar Data*, Artech House, 2005.
 - W. G. Carrara, R. S. Goodman and R. M. Majewski, *Spotlight Synthetic Aperture Radar*, Artech House, 1995.
 - L. A. Gorham and L. J. Moore, "SAR image formation toolbox for MATLAB", Proc. SPIE 7699, 2010 (backprojection).

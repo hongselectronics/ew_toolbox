@@ -154,3 +154,175 @@ def run_refocus(speed_kn: float = 14.0, heading_deg: float = 15.0, plots: bool =
         fig.tight_layout()
         figs["refocus"] = fig
     return lines, figs, r
+
+
+# ---------------------------------------------------------------- ocean waves
+
+def run_waves_bunching(resolution_frac: float = 0.1, plots: bool = True):
+    """One azimuth-travelling wave imaged by velocity bunching alone, for growing shift amplitude ``kD``."""
+    from . import waves as W
+
+    kds = (0.6, 1.0, np.pi / 2, 2.5)
+    images = {kd: W.single_wave_image(kd, resolution_frac=resolution_frac) for kd in kds}
+    table = []
+    for kd in np.round(np.arange(0.2, 3.21, 0.2), 2).tolist() + [round(np.pi / 2, 3)]:
+        _, fine = W.single_wave_image(kd, resolution_frac=0.02)
+        _, coarse = W.single_wave_image(kd, resolution_frac=resolution_frac)
+        table.append((kd, W.peaks_per_wavelength(fine), W.peaks_per_wavelength(coarse), W.caustic_separation(kd),
+                      float(coarse.max())))
+    table.sort()
+    lines = ["A single wave travelling in azimuth, imaged only by velocity bunching: x' = x + D sin(kx)",
+             f"  peaks a wavelength at a resolution of 1/50 and 1/{1 / resolution_frac:.0f} of a wavelength, and the caustics' separation:"]
+    for kd, pf, pc, sep, mx in table:
+        if kd in (0.6, 1.0, 1.2, 1.4, 1.6, 2.0, 2.4, 3.0) or abs(kd - np.pi / 2) < 1e-3:
+            name = "pi/2 (D = lambda/4)" if abs(kd - np.pi / 2) < 1e-3 else f"{kd:.1f}"
+            lines.append(f"    kD {name:20s} {pf} peak{'s' if pf > 1 else ' '} / {pc} peak{'s' if pc > 1 else ' '}, caustics "
+                         f"{sep:.3f} wavelengths apart, brightest {mx:4.1f} times the mean")
+    lines.append("  at D = lambda/4 the two caustics are a tenth of a wavelength apart: one sharp peak at any coarser "
+                 "resolution, as Yoshida found; by kD 2.5 they have split into two")
+    figs = {}
+    if plots:
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(1, 2, figsize=(12, 4.2), layout="constrained")
+        for kd, col in zip(kds, ("#1f5fa8", "#2a9d6f", "#d2287a", "#e08a1e")):
+            x, img = images[kd]
+            label = "kD = pi/2 (D = lambda/4)" if abs(kd - np.pi / 2) < 1e-6 else f"kD = {kd:.1f}"
+            ax[0].plot(x, img, color=col, lw=1.3, label=label)
+        ax[0].plot(x, 1 + 0.0 * x, color="0.6", lw=0.8, ls=":")
+        ax[0].set_xlabel("azimuth (wavelengths)")
+        ax[0].set_ylabel("image intensity / mean")
+        ax[0].set_title(f"One wavelength of the image, resolution 1/{1 / resolution_frac:.0f} of a wavelength", fontsize=10)
+        ax[0].legend(fontsize=8)
+        ax[0].grid(alpha=0.3)
+        kd_axis = [t[0] for t in table]
+        ax[1].plot(kd_axis, [t[3] for t in table], "o-", ms=3, color="#1f5fa8", label="caustic separation (wavelengths)")
+        ax[1].axhline(resolution_frac, color="#d2287a", ls="--", lw=0.9, label="resolution")
+        ax[1].axvline(np.pi / 2, color="0.5", ls=":", lw=0.9)
+        ax[1].set_xlabel("kD")
+        ax[1].set_ylabel("wavelengths")
+        ax[1].set_title("The fold's two caustics drift apart beyond kD = 1", fontsize=10)
+        ax[1].legend(fontsize=8)
+        ax[1].grid(alpha=0.3)
+        figs["bunching"] = fig
+    return lines, figs, dict(table=table, images=images)
+
+
+def run_waves_cutoff(betas=(0.0, 10.0, 20.0, 30.0, 45.0, 60.0, 80.0, 115.0), directions=(0.0, 30.0, 60.0, 90.0),
+                     wind_ms: float = 12.0, seed: int = 2, plots: bool = True):
+    """A random sea imaged at growing range-to-velocity ratio: how much of the image shows the waves, by direction."""
+    from . import waves as W
+
+    vis = {}
+    seas = {}
+    for d in directions:
+        sea = W.Sea(n=256, dx=8.0, wind_ms=wind_ms, direction_deg=d, seed=seed)
+        seas[d] = sea
+        vis[d] = [W.wave_visibility(sea, W.sar_image(sea, b, resolution_m=16.0, looks=4, rng=1)) for b in betas]
+    s0 = seas[directions[1]]
+    kp = 2 * np.pi / s0.peak_wavelength()
+    sig = W.radial_velocity_spread(s0)
+    lines = [f"A wind sea, {wind_ms:.0f} m/s: significant height {s0.hs:.1f} m, peak wavelength {s0.peak_wavelength():.0f} m, "
+             f"radial orbital speed {sig:.2f} m/s rms; image with tilt modulation, 16 m resolution, 4 looks",
+             "  share of the image spectrum at the waves, by direction of travel (0 = along azimuth) and R/V:"]
+    for d in directions:
+        lines.append(f"    {d:4.0f} deg: " + ", ".join(f"R/V {b:.0f} s {v:.2f}" for b, v in zip(betas, vis[d])))
+    lines.append(f"  quasi-linear cutoff scale beta sigma_u: {W.cutoff_xi(s0, 30.0):.0f} m at R/V 30 s (airborne), "
+                 f"{W.cutoff_xi(s0, 115.0):.0f} m at 115 s (spaceborne); k_p xi = {kp * W.cutoff_xi(s0, 30.0):.1f} and "
+                 f"{kp * W.cutoff_xi(s0, 115.0):.1f}")
+    lines.append("  bunching first strengthens azimuth waves, then scrambles them once k xi passes about 1; waves "
+                 "travelling in range stay visible throughout")
+    figs = {}
+    if plots:
+        import matplotlib.pyplot as plt
+
+        sea = seas[directions[1]]
+        fig = plt.figure(figsize=(13.5, 7.6), layout="constrained")
+        gs = fig.add_gridspec(2, 4)
+        ext = (0, sea.n * sea.dx / 1e3, 0, sea.n * sea.dx / 1e3)
+        a0 = fig.add_subplot(gs[0, 0])
+        a0.imshow(sea.elevation().T, origin="lower", extent=ext, cmap="RdBu_r")
+        a0.set_title(f"Sea surface, waves at {directions[1]:.0f} deg", fontsize=10)
+        for j, (b, ttl) in enumerate(((30.0, "airborne, R/V 30 s"), (115.0, "spaceborne, R/V 115 s"))):
+            img = W.sar_image(sea, b, resolution_m=16.0, looks=4, rng=1)
+            a = fig.add_subplot(gs[0, 1 + j])
+            a.imshow(img.T, origin="lower", extent=ext, cmap="gray", vmin=0, vmax=np.percentile(img, 99))
+            a.set_title(f"SAR image, {ttl}", fontsize=10)
+        for a in fig.axes:
+            a.set_xlabel("azimuth (km)")
+            a.set_ylabel("ground range (km)")
+        a3 = fig.add_subplot(gs[0, 3])
+        sp = np.fft.fftshift(W.image_spectrum(W.sar_image(sea, 115.0, resolution_m=16.0, looks=4, rng=1)))
+        k1 = np.fft.fftshift(sea.kx[:, 0])
+        a3.pcolormesh(k1, k1, np.log10(sp.T + 1e-9), cmap="magma", shading="auto")
+        lim = 3 * kp
+        a3.set_xlim(-lim, lim)
+        a3.set_ylim(-lim, lim)
+        a3.set_xlabel("k azimuth (rad/m)")
+        a3.set_ylabel("k range (rad/m)")
+        a3.set_title("Image spectrum at R/V 115 s: squeezed to small k azimuth", fontsize=10)
+        a4 = fig.add_subplot(gs[1, :])
+        for d, col in zip(directions, ("#d2287a", "#e08a1e", "#2a9d6f", "#1f5fa8")):
+            a4.plot(betas, vis[d], "o-", color=col, lw=1.3, label=f"waves travelling {d:.0f} deg from azimuth")
+        a4.set_xlabel("range over platform speed, R/V (s)")
+        a4.set_ylabel("share of image spectrum at the waves")
+        a4.set_title("How much of the image shows the waves", fontsize=10)
+        a4.legend(fontsize=8)
+        a4.grid(alpha=0.3)
+        figs["cutoff"] = fig
+    return lines, figs, dict(visibility=vis, betas=betas)
+
+
+def run_waves_direction(betas=(30.0, 115.0), dt_s: float = 0.3, wind_ms: float = 12.0, plots: bool = True):
+    """Telling which way the waves travel from two looks: the imaginary part of their cross spectrum, over twelve
+    directions and two SAR geometries."""
+    from . import waves as W
+
+    dirs = np.arange(0, 360, 30)
+    errs = {}
+    for b in betas:
+        e = []
+        for d in dirs:
+            sea = W.Sea(n=256, dx=8.0, wind_ms=wind_ms, direction_deg=float(d), seed=int(d))
+            c = W.look_cross_spectrum(sea, b, dt_s, looks=1, seed=3, resolution_m=16.0)
+            est = W.direction_from_cross(sea, c)
+            e.append(float((est - d + 180) % 360 - 180))
+        errs[b] = np.array(e)
+    lines = [f"Wave direction from two single-look images {dt_s} s apart (Bao and Alpers): the image spectrum alone "
+             "cannot tell a wave from its opposite; the cross spectrum's imaginary part can"]
+    for b in betas:
+        e = errs[b]
+        lines.append(f"  R/V {b:.0f} s: right way round in {np.sum(np.abs(e) < 90)} of {len(e)}; direction error rms "
+                     f"{np.sqrt(np.mean(e ** 2)):.0f} deg, worst {np.abs(e).max():.0f} deg")
+    lines.append("  the spaceborne errors lean toward range: the azimuth cutoff removes the azimuth part of each wavenumber")
+    figs = {}
+    if plots:
+        import matplotlib.pyplot as plt
+
+        sea = W.Sea(n=256, dx=8.0, wind_ms=wind_ms, direction_deg=60.0, seed=60)
+        c = np.fft.fftshift(W.look_cross_spectrum(sea, betas[0], dt_s, looks=1, seed=3, resolution_m=16.0))
+        k1 = np.fft.fftshift(sea.kx[:, 0])
+        kp = 2 * np.pi / sea.peak_wavelength()
+        fig, ax = plt.subplots(1, 3, figsize=(13.5, 4.3), layout="constrained")
+        for a, part, ttl in ((ax[0], np.real(c), "real part (symmetric)"), (ax[1], np.imag(c), "imaginary part (odd)")):
+            v = np.abs(part).max()
+            a.pcolormesh(k1, k1, part.T, cmap="RdBu_r", vmin=-v, vmax=v, shading="auto")
+            a.set_xlim(-2.5 * kp, 2.5 * kp)
+            a.set_ylim(-2.5 * kp, 2.5 * kp)
+            a.arrow(0, 0, kp * np.cos(np.radians(60)), kp * np.sin(np.radians(60)), color="k", width=kp * 0.01,
+                    length_includes_head=True)
+            a.set_xlabel("k azimuth (rad/m)")
+            a.set_ylabel("k range (rad/m)")
+            a.set_title(f"Look cross spectrum, {ttl}; arrow: true travel", fontsize=9)
+        for b, col in zip(betas, ("#1f5fa8", "#d2287a")):
+            ax[2].plot(dirs, errs[b], "o-", color=col, label=f"R/V {b:.0f} s")
+        ax[2].axhline(0, color="0.5", lw=0.8)
+        ax[2].set_ylim(-180, 180)
+        ax[2].set_xticks(range(0, 360, 60))
+        ax[2].set_xlabel("true direction (deg from azimuth)")
+        ax[2].set_ylabel("error (deg); 180 would be the ambiguity")
+        ax[2].set_title("Recovered direction against the truth", fontsize=10)
+        ax[2].legend(fontsize=8)
+        ax[2].grid(alpha=0.3)
+        figs["direction"] = fig
+    return lines, figs, dict(errors=errs, dirs=dirs)
