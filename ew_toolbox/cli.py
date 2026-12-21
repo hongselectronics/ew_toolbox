@@ -415,6 +415,11 @@ def _add_scene_commands(sub) -> None:
     isr.add_argument("--rpm", type=float, default=24.0, help="Antenna rotation (rotor)")
     isr.add_argument("--out", default=None, help="PNG (default isar_<part>.png)")
 
+    ag = sub.add_parser("a2g", help="Air-to-ground and UAV links: line of sight and coverage over built-up ground (uav); "
+                                    "aircraft to a coastal station over the sea (sea); jamming a UAV's control link (jam)")
+    ag.add_argument("--part", choices=["uav", "sea", "jam"], default="uav")
+    ag.add_argument("--out", default=None, help="PNG (default a2g_<part>.png)")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1103,6 +1108,18 @@ def main() -> None:
         else:
             lines, figs, _ = isar_demos.run_rotor(rpm=args.rpm)
         out = args.out or f"isar_{args.part}.png"
+        print("\n".join(lines))
+        figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+        plt.close(figs[args.part])
+        print(f"Saved {out}")
+
+    elif args.cmd == "a2g":
+        import matplotlib.pyplot as plt
+
+        from .a2g import demos as a2g_demos
+
+        lines, figs, _ = getattr(a2g_demos, f"run_{args.part}")()
+        out = args.out or f"a2g_{args.part}.png"
         print("\n".join(lines))
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])

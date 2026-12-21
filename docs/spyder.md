@@ -21,6 +21,7 @@ pane, and every result stays in the Variable Explorer to open and poke at.
 | `12_lpi_intercept.py` | FMCW and polyphase codes in noise, measured; the intercept budget | seconds |
 | `13_phased_arrays.py` | tapers, grating lobes, squint, errors, phase bits; adaptive nulls on jammers | seconds |
 | `14_isar.py` | a rolling frigate: the imaging window chosen and checked, and a rotating antenna's rate | about 25 s |
+| `15_air_to_ground.py` | line of sight over buildings, the best altitude, a link over the sea, a jammed control link | about 25 s |
 
 ## Setting it up
 

@@ -66,6 +66,11 @@
   al.), checked against the known rotation and compared with image contrast, which picks windows where the ship
   hardly turns; and a rotating search antenna whose face flashes once a turn, its rate read from the flash times to
   within 0.6 rpm in 80 cases (after Lu and Krolik). Spyder script `examples/14_isar.py`.
+- **Air-to-ground and UAV links** (`ew_toolbox/a2g/`, `a2g`). Line of sight over ITU-R P.1410 built-up areas and the
+  Al-Hourani sigmoid refitted to it; coverage radius and the best altitude (the published urban pair reproduces
+  the published 42.44 degree optimum); aircraft-to-coast links over the sea compared with Meng and Lee's 5.7 GHz
+  measurements, which sit 6 to 9 dB under every model; and where a ground jammer takes a UAV's control link,
+  which over buildings depends strongly on altitude. Spyder script `examples/15_air_to_ground.py`.
 
 ### Fixed
 
