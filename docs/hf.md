@@ -223,6 +223,77 @@ prof = ProfileTable.from_profile(heights_km, plasma_freq_mhz)
 fan = trace_fan(prof, 12.0, elevations_deg=range(2, 60, 2))
 ```
 
+### The ionosphere anywhere: IRI's F2 maps (`ccir.py`)
+
+The layer model above takes foF2 and hmF2 as given. `ccir.py` supplies them for any place and time the way the
+International Reference Ionosphere (IRI-2016) does: foF2 from the URSI numerical maps (or the CCIR maps of ITU-R
+P.1239), M(3000)F2 from the CCIR maps, both interpolated in solar activity and between months exactly as IRI's
+Fortran does; foE by the Edinburgh method; hmF2 from M(3000)F2 and foF2/foE (Bilitza, Sheikh & Eyfrig 1979);
+Bilitza's bottomside thickness B0 and shape B1; and IRI's NeQuick topside. The maps are written in the modified
+dip latitude, which comes from the IGRF-14 main field at 300 km (`ew_toolbox/geomag.py`, checked against
+ppigrf to 2 nT).
+
+```bash
+ew-toolbox hf-maps --lat 39.78 --lon -84.08 --time 2026-12-21T15:00 --ssn 70 --out hf_maps.png --world f2_world.png
+ew-toolbox hf-maps --lat 39.78 --lon -84.08 --mid-to 51.5,-0.1        # also the midpoint of a path to London
+ew-toolbox hf-muf --maps-at 45,-40 --maps-time 2026-12-21T15:00 --ranges-km 1000,2000,3000
+```
+
+`--maps-at LAT,LON` works with every command that takes the layer options (`hf-rays`, `hf-muf`, `hf-ionogram`,
+`hf-coverage`, `hf-dashboard`, `hf-detect`, ...): the profile over that point replaces the layers.
+
+```python
+from datetime import datetime
+from ew_toolbox.hf import ccir, trace_fan
+p = ccir.peak(39.78, -84.08, datetime(2026, 12, 21, 15), ssn=70)
+p.foF2, p.hmF2, p.muf3000, p.tec()     # MHz, km, MHz, TECU
+fan = trace_fan(p.table(), 14.0, elevations_deg=range(2, 60, 2))
+```
+
+**The sunspot number is on IRI's scale.** Since 2014 IRI multiplies the new (version 2) SILSO sunspot number by
+0.7 to stay on the old Zurich scale its maps were fitted to, so pass 0.7 times the 12-month number SILSO
+publishes. `ig12=` and `f107=` (the 12-month F10.7 that sets foE) default to IRI's relations with it.
+
+![foF2 and hmF2 over the world at 15 UT](hf/f2_world.png)
+
+![A day over Dayton and the profile at 15 UT](hf/f2_dayton.png)
+
+**Checked against IRI.** The `iri2016` package's own test case (Fairbanks, 13 December 2015, 10 UT, with the
+indices IRI read from its files) gives foF2 2.494338 MHz here against IRI's 2.4943397, and hmF2 312.82 km
+against 312.84 (the difference is IGRF-14 against IRI's IGRF-12). Two further checks: the 3000 km MUF
+ray-traced through the profile agrees with the map's foF2 x M(3000)F2 to within 3 % (they are independent:
+one is the ray tracer, the other an empirical map), and the afternoon equatorial anomaly appears with its two
+crests either side of the dip equator.
+
+**What is left out:** IRI's storm-time correction of foF2, the F1 layer and the E-F valley (the E layer here is
+an alpha-Chapman layer joined to the F2 bottomside by the larger density), and IRI's newer hmF2 and B0 options
+(AMTB, ABT-2009), so the density below the F2 peak differs from IRI-2016's default even where the peak agrees.
+These are monthly medians for a quiet day. With a Fortran compiler and `pip install iri2016`,
+`ccir.iri2016_table(when, lat, lon)` gives the full IRI profile as a `ProfileTable` instead.
+
+### Through the ionosphere: satellite links and space radar (`transiono.py`)
+
+Above the MUF a signal goes through, but the ionosphere still delays it, spreads it across its band and turns
+its polarisation, all as 1/f^2 (ITU-R P.531). `transiono.link` follows a straight path from a ground site at an
+azimuth and elevation, takes the electron density from the maps over the point where the path crosses 350 km,
+integrates the slant TEC, and integrates N B cos(theta) with IGRF-14 along the path for the Faraday rotation.
+
+```bash
+ew-toolbox iono-link --lat 39.78 --lon -84.08 --az 180 --el 30 --freq-mhz 250 --bandwidth-mhz 5 --time 2026-12-21T18:00
+```
+
+```text
+250 MHz at 30 deg elevation; path crosses 350 km at 35.0, -84.1
+  vertical TEC 29.8 TECU there, 51.7 TECU along the path
+  group delay 1112.2 ns, range error 333.43 m (the carrier phase leads by the same)
+  Faraday rotation 399 deg (39 deg modulo a turn)
+  across 5 MHz the delay changes by 44.50 ns
+```
+
+At 1 GHz the same path gives 21 m of range error and 25 degrees of rotation; P.531's Table 1 (1e18 electrons per
+square metre, about four times this TEC) lists 0.25 microseconds of delay and 108 degrees. The tests check the
+delay and dispersion formulas against that table and the slant TEC against the thin-shell factor.
+
 ### Targets over the ocean: range–Doppler (`rangedoppler.py`)
 
 **What changes over sea.** For skywave OTH radar, the propagation to a
@@ -457,7 +528,8 @@ three figures.
   ionospheric tilts and gradients a 3-D ray tracer handles are all left out.
 - **Spherically layered ionosphere.** There are no horizontal gradients, so
   everything is one-hop and in-plane.
-- **The layer model is a teaching and coverage model, not a forecast.**
+- **The layer model is a teaching and coverage model, not a forecast.** The F2 maps (`ccir.py`) are monthly
+  medians: a quiet-day climatology, not a forecast for a disturbed day.
 - **The ground-wave model is a smooth, homogeneous sphere**: no sea-state loss, no mixed land and sea paths, no height gain; this also applies to `hfswr.py`.
 - **The HFSWR model is calibrated, not measured.** It is set by one published detection and one site's noise curves.
 - **The sea-echo spectrum is a cartoon of the physics, not an inversion.**
@@ -483,3 +555,11 @@ three figures.
 - A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987 (transl. W. F. Barton), ch. 4–5.
 - M. I. Skolnik, *Introduction to Radar Systems*, McGraw-Hill (HF ship cross-section rule).
 - ITU-R Recommendation P.372, *Radio noise*.
+- D. Bilitza et al., "International Reference Ionosphere 2016: from ionospheric climate to real-time weather predictions," *Space Weather*, 15, 418–429, 2017.
+- ITU-R Recommendation P.1239, *ITU-R reference ionospheric characteristics* (the CCIR maps).
+- C. M. Rush et al., "Ionospheric mapping: an update of foF2 coefficients," *Telecommun. J.*, 56, 179–182, 1989 (the URSI maps).
+- D. Bilitza, N. M. Sheikh and R. Eyfrig, "A global model for the height of the F2-peak using M3000 values from the CCIR numerical map," *Telecommun. J.*, 46, 549–553, 1979.
+- B. Nava, P. Coïsson and S. M. Radicella, "A new version of the NeQuick ionosphere electron density model," *J. Atmos. Sol.-Terr. Phys.*, 70, 1856–1862, 2008.
+- P. Alken et al., "International Geomagnetic Reference Field: the thirteenth generation," *Earth Planets Space*, 73, 49, 2021 (IGRF-14 uses the same method; coefficients doi:10.5281/zenodo.14012302).
+- ITU-R Recommendation P.531, *Ionospheric propagation data and prediction methods required for the design of satellite networks and systems*.
+- J. A. Klobuchar, "Ionospheric effects on GPS," in *Global Positioning System: Theory and Applications*, AIAA, 1996, vol. 1, 485–515.

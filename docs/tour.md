@@ -1,6 +1,6 @@
 # A guided tour in Spyder
 
-This is a route through the twenty example scripts, in an order that builds up: first the arithmetic, then
+This is a route through the twenty-one example scripts, in an order that builds up: first the arithmetic, then
 the signals an ESM receiver sees, then finding where they come from, then radar processing and imaging, then
 propagation, and last the countermeasures and whole scenarios. Each stop names the script, what to look at
 once it has run, one change to try and what that change should do, and the page to read next. Setup is in
@@ -103,6 +103,13 @@ most scripts take seconds.
 
 **`03_hf.py`**: an ionosphere, ray fans, skip distance, MUF, ionograms.
 - Read next: [`hf.md`](hf.md).
+
+**`21_ionosphere_maps.py`**: the same ionosphere for a real place and time from IRI's maps, and the path to a
+satellite.
+- Look at the world map: the two crests of the equatorial anomaly either side of the dashed dip equator.
+- Try: `SSN = 10` (solar minimum). Over Dayton at 15 UT foF2 falls from 8.1 to 5.2 MHz, MUF(3000) from 27.7 to
+  18.8 MHz and the vertical TEC from 20 to 7.5 TECU.
+- Read next: the "IRI's F2 maps" and "Through the ionosphere" sections of [`hf.md`](hf.md).
 
 **`15_air_to_ground.py`**: line of sight over buildings, the best UAV altitude, a jammed control link.
 - Read next: [`a2g.md`](a2g.md).

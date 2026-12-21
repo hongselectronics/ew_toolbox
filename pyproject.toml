@@ -25,6 +25,9 @@ ew-toolbox = "ew_toolbox.cli:main"
 [tool.setuptools.packages.find]
 include = ["ew_toolbox*"]
 
+[tool.setuptools.package-data]
+ew_toolbox = ["data/*.npz", "data/*.shc"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
