@@ -24,6 +24,7 @@ pane, and every result stays in the Variable Explorer to open and poke at.
 | `15_air_to_ground.py` | line of sight over buildings, the best altitude, a link over the sea, a jammed control link | about 25 s |
 | `16_sea_clutter_cfar.py` | spiky sea, CFAR false alarms, a clutter fit, a weak ship found by the double threshold | about 30 s |
 | `17_modulation_classification.py` | constellations named from cumulants; carrier offset found and removed | about 10 s |
+| `18_stap.py` | the clutter ridge, SINR loss with a jammer, a slow mover found among clutter | about 5 s |
 
 ## Setting it up
 

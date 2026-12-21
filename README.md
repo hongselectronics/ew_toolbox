@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are twenty-two parts:
+Open-source electronic warfare analysis tools in Python. There are twenty-three parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -108,9 +108,12 @@ Open-source electronic warfare analysis tools in Python. There are twenty-two pa
     detector for weak ship traces before imaging.
 20. **Modulation classification**: an intercepted signal's constellation
     named from its fourth-order cumulants, with carrier-offset removal.
-21. **Scenarios**: a small engine for radars, jammers, data links and
+21. **STAP for airborne GMTI**: the clutter ridge, Brennan's rule, SINR loss
+    and minimum detectable velocity for five processors, and range-Doppler
+    maps of slow movers among ground clutter.
+22. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-22. **Live 3D demo**: a web page that plays eight of the scenes on relief
+23. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -803,6 +806,25 @@ using the line left by raising the symbols to the fourth power.
 
 **Details:** [`docs/modclass.md`](docs/modclass.md).
 
+## STAP for airborne GMTI
+
+```bash
+ew-toolbox stap --part clutter   # the clutter ridge and Brennan's rule
+ew-toolbox stap --part loss      # SINR loss and minimum detectable velocity for five processors
+ew-toolbox stap --part map       # range-Doppler maps of two movers among clutter
+```
+
+An airborne array sees the ground on a ridge in angle and Doppler. Adapting 8
+channels and 10 pulses together detects movers down to 5.8 m/s; adapting three
+Doppler bins at a time gets to 6.7 m/s with under a third of the weights, and
+does better on real data because it needs fewer training cells. DPCA works only
+at one PRF and has no answer to a jammer; adapting one Doppler bin at a time is
+not enough with 10 pulses.
+
+![Range-Doppler maps without adaptation and with two kinds of STAP](docs/stap/map.png)
+
+**Details:** [`docs/stap.md`](docs/stap.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -974,6 +996,9 @@ ew_toolbox/
   array/
     core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
     demos.py        patterns, errors and adaptive scenes
+  stap/
+    core.py         space-time clutter and jammer covariance, Brennan's rule, optimum, post-Doppler, factored, DPCA, SMI, data cubes
+    demos.py        clutter ridge, SINR loss and range-Doppler map scenes
   modclass/
     core.py         constellations, fourth-order cumulants, nearest-point classifier, carrier-offset removal
     demos.py        cumulant plane, accuracy and confusion scene
@@ -1121,6 +1146,7 @@ tests/
 - W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
 - D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
 - P. Zhou, X. Zhang, Y. Dai, W. Sun and Y. Wan, "Time window selection algorithm for ISAR ship imaging based on instantaneous Doppler frequency estimations of multiple scatterers," *IEEE JSTARS*, 12(10), 2019.
+- J. Ward, *Space-Time Adaptive Processing for Airborne Radar*, MIT Lincoln Laboratory TR-1015, 1994.
 - A. Swami and B. M. Sadler, "Hierarchical digital modulation classification using cumulants," *IEEE Trans. Commun.*, 48(3), 2000.
 - K. D. Ward, R. J. A. Tough and S. Watts, *Sea Clutter: Scattering, the K Distribution and Radar Performance*, 2nd ed., IET, 2013.
 - Z. Li, X. Qiu, C. Song, M. Shang and J. Chong, "An extended double threshold-based detection method for low-SNR maritime scene targets in range-compressed spaceborne SAR data," *IEEE Trans. Geosci. Remote Sens.*, vol. 64, 2026.

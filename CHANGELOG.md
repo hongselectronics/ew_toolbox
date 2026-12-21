@@ -81,6 +81,11 @@
   from their normalised fourth-order cumulants (Swami and Sadler), noise-corrected and phase-blind; accuracy
   against SNR and record length; and removal of a residual carrier offset from the second- or fourth-power line,
   without which every constellation reads as 8-PSK. Spyder script `examples/17_modulation_classification.py`.
+- **Space-time adaptive processing** (`ew_toolbox/stap/`, `stap`). Clutter covariance of a side-looking airborne
+  array with intrinsic motion, crab and barrage jammers; Brennan's rule checked against the eigenvalues; SINR loss
+  and minimum detectable velocity for the optimum, three-bin post-Doppler, factored, DPCA and unadapted
+  processors; sample-matrix inversion against Reed-Mallett-Brennan; and GMTI range-Doppler maps from simulated
+  data cubes. Spyder script `examples/18_stap.py`.
 
 ### Fixed
 
