@@ -31,6 +31,12 @@
   through the geolocation solver; and readers for recorded IQ (complex NumPy arrays, raw RTL-SDR files), for a
   KrakenSDR or any other coherent receiver. See `docs/df.md`.
 
+### Fixed
+
+- **Commands no longer need Tcl/Tk.** The command line now draws with matplotlib's file-only backend (unless
+  `MPLBACKEND` is set), so commands that save figures work on a Python installed without Tcl/Tk; before, they
+  failed on Windows with "Can't find a usable init.tcl".
+
 ## 0.4.1 (2026-12-20)
 
 A small release so that Zenodo can archive the project with a DOI.
