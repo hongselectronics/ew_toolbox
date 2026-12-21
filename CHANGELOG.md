@@ -71,6 +71,12 @@
   the published 42.44 degree optimum); aircraft-to-coast links over the sea compared with Meng and Lee's 5.7 GHz
   measurements, which sit 6 to 9 dB under every model; and where a ground jammer takes a UAV's control link,
   which over buildings depends strongly on altitude. Spyder script `examples/15_air_to_ground.py`.
+- **Ships in sea clutter** (`ew_toolbox/cfar/`, `cfar`). K-distributed and generalized-gamma clutter, a
+  log-cumulant fit, cell-averaging and order-statistic CFAR (false alarms up 150-fold when spikes change from cell
+  to cell; near the design when the sea's texture changes slowly), thresholds from the clutter law, and Li et
+  al.'s extended double threshold for weak ship traces in range-compressed data, which holds its false-alarm rate
+  and beats a per-pulse threshold but not a whole-window sum unless the trace is short. Special functions in
+  NumPy, so no SciPy dependency. Spyder script `examples/16_sea_clutter_cfar.py`.
 
 ### Fixed
 

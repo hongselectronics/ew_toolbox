@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are twenty parts:
+Open-source electronic warfare analysis tools in Python. There are twenty-one parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -103,9 +103,12 @@ Open-source electronic warfare analysis tools in Python. There are twenty parts:
 18. **Air-to-ground and UAV links**: line of sight over built-up areas, the
     altitude that covers the most ground, aircraft-to-coast links over the
     sea against measurements, and jamming a UAV's control link.
-19. **Scenarios**: a small engine for radars, jammers, data links and
+19. **Ships in sea clutter**: K and generalized-gamma sea clutter, CFAR
+    thresholds and what spiky clutter does to them, and a double-threshold
+    detector for weak ship traces before imaging.
+20. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-20. **Live 3D demo**: a web page that plays eight of the scenes on relief
+21. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -764,6 +767,24 @@ while the far jammer's stays behind buildings.
 
 **Details:** [`docs/a2g.md`](docs/a2g.md).
 
+## Ships in sea clutter
+
+```bash
+ew-toolbox cfar --part clutter    # CA and OS CFAR in K clutter of four shapes, against a K-law threshold
+ew-toolbox cfar --part edt        # a weak ship trace in range-compressed data: double threshold against simpler tests
+```
+
+Spiky sea defeats cell-averaging CFAR when the spikes change from cell to cell:
+designed for 1e-4, it false-alarms 150 times as often in K clutter of shape 0.5,
+while a threshold from the K law holds the design. For a weak ship trace along
+64 pulses, Li et al.'s extended double threshold holds its false-alarm rate and
+beats a threshold on each pulse by up to 6 dB; summing the whole window is better
+still when the ship fills it, and the double threshold wins when it does not.
+
+![Detection probability for three trace lengths](docs/cfar/edt.png)
+
+**Details:** [`docs/cfar.md`](docs/cfar.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -935,6 +956,10 @@ ew_toolbox/
   array/
     core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
     demos.py        patterns, errors and adaptive scenes
+  cfar/
+    core.py         K and generalized-gamma clutter, log-cumulant fit, CA and OS CFAR, K-law thresholds, double threshold
+    _special.py     incomplete gamma, polygamma and Bessel K in NumPy
+    demos.py        clutter false-alarm and weak-trace detection scenes
   a2g/
     core.py         P.1410 line of sight, sigmoid fit, mean loss, coverage and best altitude, sea links, control-link J/S
     demos.py        UAV coverage, over-sea link and control-link jamming scenes
@@ -1075,6 +1100,8 @@ tests/
 - W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
 - D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
 - P. Zhou, X. Zhang, Y. Dai, W. Sun and Y. Wan, "Time window selection algorithm for ISAR ship imaging based on instantaneous Doppler frequency estimations of multiple scatterers," *IEEE JSTARS*, 12(10), 2019.
+- K. D. Ward, R. J. A. Tough and S. Watts, *Sea Clutter: Scattering, the K Distribution and Radar Performance*, 2nd ed., IET, 2013.
+- Z. Li, X. Qiu, C. Song, M. Shang and J. Chong, "An extended double threshold-based detection method for low-SNR maritime scene targets in range-compressed spaceborne SAR data," *IEEE Trans. Geosci. Remote Sens.*, vol. 64, 2026.
 - Recommendation ITU-R P.1410, *Propagation data and prediction methods required for the design of terrestrial broadband radio access systems*.
 - A. Al-Hourani, S. Kandeepan and S. Lardner, "Optimal LAP altitude for maximum coverage," *IEEE Wireless Commun. Lett.*, 3(6), 2014.
 - Y. S. Meng and Y. H. Lee, "Measurements and characterizations of air-to-ground channel over sea surface at C-band with low airborne altitudes," *IEEE Trans. Veh. Technol.*, 60(4), 2011.
