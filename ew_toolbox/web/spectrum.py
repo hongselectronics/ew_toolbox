@@ -8,6 +8,7 @@ import numpy as np
 
 from ..geoloc.rss import path_loss_db
 from ..satcom.rain import specific_attenuation
+from ..sea import rays as sea_rays
 from ..terrain import clearance
 
 BINS = 256
@@ -15,6 +16,28 @@ FLOOR = -80
 REFERENCE_DB = 120.0  # loss at which an on-axis, bin-centered signal reads 0 dB
 STEPS_PER_DB = 3
 MAST_M = 25.0
+SEA_WIND_MS = 5.0     # sea state for the reflection off the water (wave height 0.13 m)
+
+
+def _sea_db(d_km, z_m, h1_m, h2_m, frequency_hz):
+    """Loss (dB; negative is a gain) from the reflection off the sea, when the reflection point is on water.
+
+    Two rays over a curved, rough sea (:mod:`ew_toolbox.sea.rays`): the direct and reflected waves add
+    or cancel as the path difference changes, so a receiver flying out from an emitter on the water
+    sees the signal fade in and out. Zero when the reflection point falls on land or there is none.
+    """
+    distance_m = float(d_km[-1]) * 1000
+    if distance_m <= 0:
+        return 0.0
+    path = sea_rays.SeaPath(frequency_hz, h1_m, h2_m, wind_ms=SEA_WIND_MS)
+    geo = sea_rays.geometry(distance_m, h1_m, h2_m)
+    if not bool(geo.visible):
+        return 0.0
+    if np.interp(float(geo.d1) / 1000, d_km, z_m) > 0.5:          # the reflection point is on land
+        return 0.0
+    k = 2 * np.pi * frequency_hz / sea_rays.C
+    field = 1 + complex(np.ravel(path.reflection(geo))[0]) * np.exp(-1j * k * float(geo.delta))
+    return float(-20 * np.log10(max(abs(field), 1e-3)))
 
 
 def _profile(chart, heights, tx, rx):
@@ -41,6 +64,7 @@ def _path(chart, heights, tx, rx, altitude_m, frequency_hz):
     ground = np.zeros(len(tx))
     altitude = np.full(len(tx), altitude_m, dtype=float)
     terrain = np.zeros(len(tx))
+    sea = np.zeros(len(tx))
     if heights is not None:
         for k, (a, b) in enumerate(zip(tx, rx)):
             d, z = _profile(chart, heights, a, b)
@@ -48,12 +72,14 @@ def _path(chart, heights, tx, rx, altitude_m, frequency_hz):
             altitude[k] = max(altitude_m, z[-1])
             if d[-1] > 0:
                 terrain[k] = clearance(d, z, MAST_M, altitude[k] - z[-1], frequency_hz / 1e6).loss_db
+                if terrain[k] < 3.0:                                # the sea's reflection only on a clear path
+                    sea[k] = _sea_db(d, z, ground[k] + MAST_M, altitude[k], frequency_hz)
     start = chart.frame.ground(*tx.T, ground + MAST_M)
     end = chart.frame.ground(*rx.T, altitude)
     distance = np.maximum(1, np.linalg.norm(end - start, axis=-1))
     fspl = path_loss_db(distance, frequency_hz)
     path = dict(km=np.round(distance / 1000, 3).tolist(), fspl_db=np.round(fspl, 3).tolist(),
-                terrain_db=np.round(terrain, 3).tolist())
+                terrain_db=np.round(terrain, 3).tolist(), sea_db=np.round(sea, 3).tolist())
     # A selectable 10 km rain cell. Do not extrapolate P.838 below 1 GHz.
     if 1e9 <= frequency_hz <= 1e12:
         rain = specific_attenuation(25, frequency_hz / 1e9) * np.minimum(distance / 1000, 10)
@@ -81,7 +107,8 @@ def tone_spectrum(model, truth, duration, seed, chart, heights, site):
         paths.append(_path(chart, heights, site, track, platform.h_m, model.f0))
 
     def encode(wet):
-        loss = np.array([p["fspl_db"] for p in paths]) + np.array([p["terrain_db"] for p in paths])
+        loss = (np.array([p["fspl_db"] for p in paths]) + np.array([p["terrain_db"] for p in paths])
+                + np.array([p["sea_db"] for p in paths]))
         if wet:
             loss += np.array([p["rain_db"] for p in paths])
         voltage = 10 ** ((REFERENCE_DB - loss) / 20)

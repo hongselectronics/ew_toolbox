@@ -185,3 +185,17 @@ def test_sea_commands(tmp_path, monkeypatch, capsys):
         assert out.stat().st_size > 20_000
     text = capsys.readouterr().out
     assert "outermost null" in text and "duct 20 m" in text and "1.39 GHz" in text and "traps frequencies above" in text
+
+
+def test_spectrum_paths_carry_the_sea_reflection_only_over_water():
+    from ew_toolbox.web.spectrum import _sea_db
+
+    d = np.linspace(0, 80, 400)                                                              # km along the path
+    sea = np.zeros_like(d)
+    land = np.where(d < 30, 50.0, 0.0)                                                       # a coast under the reflection point
+    vals = [_sea_db(np.linspace(0, r, 400), np.zeros(400), 25.0, 8000.0, 1e9) for r in np.linspace(20, 80, 300)]
+    assert min(vals) > -6.1 and max(vals) > 10 and np.ptp(vals) > 15                         # lobes: up to +6 dB, deep nulls
+    g = rays.geometry(80e3, 25.0, 8000.0)
+    assert float(g.d1) < 30e3                                                                # the point is near the low antenna
+    assert _sea_db(d, land, 25.0, 8000.0, 1e9) == 0.0 and _sea_db(d, sea, 25.0, 8000.0, 1e9) != 0.0
+    assert _sea_db(np.array([0.0]), np.array([0.0]), 25.0, 8000.0, 1e9) == 0.0

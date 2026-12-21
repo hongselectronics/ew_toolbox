@@ -9,7 +9,7 @@ buttons.forEach((b, i) => b.addEventListener('click', () => { enabled = i === 1;
 
 function level(d, rx, k, wet) {
   const path = d.paths[rx];
-  return d.reference_db - path.fspl_db[k] - path.terrain_db[k] - (wet ? path.rain_db[k] : 0)
+  return d.reference_db - path.fspl_db[k] - path.terrain_db[k] - (path.sea_db?.[k] ?? 0) - (wet ? path.rain_db[k] : 0)
     + (d.gain_db?.[rx][k] ?? 0);
 }
 
@@ -91,6 +91,8 @@ function draw(d, k) {
     $('slant').textContent = path.km[k].toFixed(2) + ' km';
     $('fspl').textContent = path.fspl_db[k].toFixed(2) + ' dB';
     $('terrain-loss').textContent = d.terrain ? path.terrain_db[k].toFixed(2) + ' dB' : 'No map';
+    const sea = path.sea_db?.[k];
+    $('sea-loss').textContent = !d.terrain || sea === undefined ? 'No map' : sea === 0 ? 'None' : sea.toFixed(2) + ' dB';   // negative: the sea adds
     $('rain-loss').textContent = lastWet ? path.rain_db[k].toFixed(3) + ' dB' : 'Off';
   }
   const depth = d.pulse_db ? 80 : 60, count = Math.min(k + 1, depth);

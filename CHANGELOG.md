@@ -13,6 +13,10 @@
   null of a 5.8 GHz land-to-ship link near 4 km; fading statistics at 1.39 GHz) and against each other (the
   parabolic equation within 1 dB of the rays inside the horizon and 0.5 dB of P.526 beyond). See `docs/sea.md`,
   which also records where the model and the measurements disagree.
+- **Live demo: the sea's reflection in the spectrum views.** Emitter hunt and Beam timing add a sea-reflection
+  term (two rays over a curved, rough sea) wherever the reflection point lies on water, shown as its own row
+  beside terrain and rain; the ship's carrier now fades in and out as the aircraft fly through the lobes. The
+  scenes' measurements and fixes are unchanged.
 
 ## 0.4.1 (2026-12-20)
 

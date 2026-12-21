@@ -140,7 +140,8 @@ def test_spectrum_scales_the_signal_and_preserves_local_noise():
 
     dry, wet = decode("receivers"), decode("wet_receivers")
     center = spec["bins"] // 2
-    assert np.mean(dry[0, :, center] - dry[1, :, center]) == pytest.approx(6.02, abs=0.35)
+    sea = np.array([p["sea_db"] for p in spec["paths"]])                     # the sea's reflection, over this all-sea chart
+    assert np.mean(dry[0, :, center] - dry[1, :, center]) == pytest.approx(6.02 + np.mean(sea[1] - sea[0]), abs=0.35)
     assert np.mean(dry[:, :, center] - wet[:, :, center]) == pytest.approx(5.34, abs=0.3)
     assert np.median(dry[:, :, :80]) == pytest.approx(np.median(wet[:, :, :80]), abs=0.1)
     assert max(spec["paths"][0]["terrain_db"]) == 0
