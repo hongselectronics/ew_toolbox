@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-21)
+
+The largest release so far: thirteen new parts of the package, each checked against its textbook or the paper
+it follows (and saying so where a measurement disagrees), a cell script for each in Spyder with a guided tour,
+recordings in SigMF and other formats for the estimators, and two more scenes on the live demo.
 
 ### Added
 
