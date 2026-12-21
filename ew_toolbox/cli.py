@@ -431,6 +431,11 @@ def _add_scene_commands(sub) -> None:
     mc.add_argument("--snr-db", type=float, default=10.0)
     mc.add_argument("--out", default="modclass.png")
 
+    st = sub.add_parser("stap", help="Space-time adaptive processing for airborne GMTI: the clutter ridge and Brennan's rule "
+                                     "(clutter); SINR loss and minimum detectable velocity (loss); a range-Doppler map (map)")
+    st.add_argument("--part", choices=["clutter", "loss", "map"], default="loss")
+    st.add_argument("--out", default=None, help="PNG (default stap_<part>.png)")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1158,6 +1163,18 @@ def main() -> None:
         figs["modclass"].savefig(args.out, dpi=130, bbox_inches="tight")
         plt.close(figs["modclass"])
         print(f"Saved {args.out}")
+
+    elif args.cmd == "stap":
+        import matplotlib.pyplot as plt
+
+        from .stap import demos as stap_demos
+
+        lines, figs, _ = getattr(stap_demos, f"run_{args.part}")()
+        out = args.out or f"stap_{args.part}.png"
+        print("\n".join(lines))
+        figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+        plt.close(figs[args.part])
+        print(f"Saved {out}")
 
     elif args.cmd == "lpi":
         import matplotlib.pyplot as plt
