@@ -47,6 +47,16 @@ print("\n".join(circuit.lines(every=3)))
 print("\n".join(circuit.budget_lines(15.0, 19.0)))
 hflink.plot(circuit, "Dayton to London")
 
+# %% The same path at 12 UT, dark at Dayton and day at London: rays through the changing ionosphere
+from ew_toolbox.hf import raytrace2d as r2
+
+slice_ = r2.path_slice(DAYTON, (51.5, -0.1), datetime(2026, 12, 21, 12), SSN)
+found = r2.modes(slice_, 14.0, max_hops=4)
+for m in found:
+    print(f"{m.label}: elevation {m.elevation_deg:.2f} deg, group path {m.group_km:.0f} km")
+fan = r2.trace(slice_, 14.0, range(2, 40), max_hops=4, record=True, max_range_km=7000)
+r2.plot(slice_, fan, found, "Dayton to London, 12 UT, 14 MHz")
+
 # %% Through the ionosphere to a satellite: UHF at 30 degrees elevation, looking south
 link = transiono.link(*DAYTON, az_deg=180.0, elev_deg=30.0, f_hz=250e6, when=datetime(2026, 12, 21, 18), ssn=SSN)
 print("\n".join(link.lines(bandwidth_hz=5e6)))

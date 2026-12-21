@@ -327,6 +327,43 @@ day-to-day variability or reliability figures, no E-layer screening, and its atm
 one-season curve (`noise.py`). Treat its SNR as good to 10 dB or so, and its MUF as good as the maps' (see
 above). The path is great-circle: no long path, no chordal hops.
 
+### Along the path: tilts at dawn (`raytrace2d.py`)
+
+Everything above treats the ionosphere as one profile per hop. On a long path across the day/night line it is
+not: at 12 UT in December it is still dark at Dayton (foF2 4 MHz) and midday at London (foF2 9 MHz). `hf-path`
+builds the vertical slice along the great circle from IRI's profile every 200 km and traces rays through it with
+the 2-D ray equations (which reduce to the stratified tracer when nothing changes along the path; the tests
+check that to 0.2 %). A ray that comes down is reflected by the ground and goes on; `modes` finds the rays that
+land on the receiver after each number of hops.
+
+```bash
+ew-toolbox hf-path --tx 39.78,-84.08 --rx 51.5,-0.1 --time 2026-12-21T12:00 --freq 14 --muf
+```
+
+```text
+6290 km from 39.78, -84.08 to 51.5, -0.1 at 2026-12-21 12:00 UT; foF2 along the path 4.2, 4.8, 5.7, 6.9, 8.0, 8.9 MHz
+Modes at 14 MHz that reach the receiver:
+  4F   elevation  7.17 deg, group path   6748 km, reflection heights 245, 202, 185, 179 km
+MUF by number of hops: through the changing ionosphere / control points with one profile each
+  1 hop :      none        none
+  2 hops:      none    16.8 MHz
+  3 hops:      none    12.6 MHz
+  4 hops:  14.2 MHz    10.1 MHz
+```
+
+![Rays at 14 MHz from Dayton to London at 12 UT](hf/hf_path_dawn.png)
+
+The layer gets denser and lower toward the sunlit end, which tilts it like a mirror turned toward the
+transmitter: each hop is shorter than the one before (2370, 1520, 1240 and 1160 km here), and even the first is
+shorter than the same layer would give if it were level (2610 km). So the long two- and three-hop modes the
+control-point method allows never form, and the path needs four hops; and because four short hops reflect
+lower in a denser layer, the four-hop MUF is higher than the control points give. Some low rays come down
+without reaching the ground and go up again (chordal hops); they land, if at all, far beyond the receiver.
+
+Left out: lateral gradients (rays stay in the great-circle plane), the magnetic field, and anything that
+changes during the few milliseconds a ray takes. `hf-link` keeps the control-point method because it needs
+thousands of paths; `hf-path` is the check on one.
+
 ### Through the ionosphere: satellite links and space radar (`transiono.py`)
 
 Above the MUF a signal goes through, but the ionosphere still delays it, spreads it across its band and turns

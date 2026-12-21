@@ -53,6 +53,8 @@ Open-source electronic warfare analysis tools in Python. There are twenty-three 
    - ionospheric delay, dispersion and Faraday rotation on satellite links
    - point-to-point circuit prediction through a day: MUF, FOT, LUF and SNR
      by frequency and hour
+   - rays through an ionosphere that changes along the path (dawn and dusk
+     tilts), with the modes that reach a receiver
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
    - ground wave over a spherical Earth (residue series) and sea-echo
@@ -347,6 +349,7 @@ ew-toolbox hf-maps --lat 39.78 --lon -84.08 --time 2026-12-21T15:00 --world f2_w
 ew-toolbox hf-muf --maps-at 45,-40 --maps-time 2026-12-21T15:00 --ranges-km 1000,2000,3000
 ew-toolbox iono-link --el 30 --freq-mhz 250 --bandwidth-mhz 5 --time 2026-12-21T18:00
 ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --bounce-ground sea
+ew-toolbox hf-path --tx 39.78,-84.08 --rx 51.5,-0.1 --time 2026-12-21T12:00 --muf
 ```
 
 **What it covers:**
