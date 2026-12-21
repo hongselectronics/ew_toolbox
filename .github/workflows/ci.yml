@@ -18,6 +18,19 @@ jobs:
           python -m pip install "ruff==0.17.7"
           python -m ruff check .
 
+  oldest:
+    # The oldest NumPy and Matplotlib that pyproject.toml allows, as an older Anaconda base still has them
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install with the oldest supported NumPy and Matplotlib
+        run: python -m pip install -e ".[dev]" "numpy==1.24.*" "matplotlib==3.7.*"
+      - name: Unit tests
+        run: python -m pytest -q -W ignore::DeprecationWarning
+
   test:
     runs-on: ${{ matrix.os }}
     strategy:

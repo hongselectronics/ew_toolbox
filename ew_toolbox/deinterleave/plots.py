@@ -214,6 +214,11 @@ def animate_stream(pdws: PDWs, out_path, config=None, frame_s: float = 0.025, em
     status = fig.text(0.012, 0.895, "", fontsize=9.5, color=ink, va="center")
     hold = int(round(1.5 * fps))
 
+    def put(line, x, y) -> None:                     # only finite points: Matplotlib 3.7 cannot draw a line whose x is all NaN
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+        ok = np.isfinite(x) & np.isfinite(y)
+        line.set_data(x[ok], y[ok])
+
     def update(i: int) -> None:
         k = min(i, len(snaps) - 1)
         fed, held = snaps[k]
@@ -221,10 +226,10 @@ def animate_stream(pdws: PDWs, out_path, config=None, frame_s: float = 0.025, em
         for cid in ids:
             idx, declared = held.get(cid, (np.zeros(0, dtype=int), None))
             taken[idx] = True
-            dots[cid][0].set_data(toa[idx], aoa[idx])
-            dots[cid][1].set_data(aoa[idx], freq[idx] / 1e9)
+            put(dots[cid][0], toa[idx], aoa[idx])
+            put(dots[cid][1], aoa[idx], freq[idx] / 1e9)
             if idx.size:
-                flags[cid].set_data([declared], [aoa[idx[0]]])
+                put(flags[cid], [declared], [aoa[idx[0]]])
                 last = idx[-min(idx.size, 20):]
                 tags[cid].set_position((float(np.degrees(np.angle(np.exp(1j * np.radians(aoa[last])).mean())) % 360) + 6,
                                         float(np.median(freq[idx])) / 1e9))
@@ -233,8 +238,8 @@ def animate_stream(pdws: PDWs, out_path, config=None, frame_s: float = 0.025, em
                 flags[cid].set_data([], [])
                 tags[cid].set_text("")
         loose = np.nonzero(~taken)[0]
-        grey[0].set_data(toa[loose], aoa[loose])
-        grey[1].set_data(aoa[loose], freq[loose] / 1e9)
+        put(grey[0], toa[loose], aoa[loose])
+        put(grey[1], aoa[loose], freq[loose] / 1e9)
         now.set_xdata([edges[k], edges[k]])
         status.set_text(f"{edges[k] - t0:.2f} s: {fed:,} pulses in, {len(held)} emitter{'s' if len(held) != 1 else ''} "
                         f"declared, {loose.size:,} pulses not assigned to one")

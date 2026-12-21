@@ -60,6 +60,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+_trapezoid = getattr(np, "trapezoid", None) or np.trapz       # NumPy 2 renamed trapz; 1.24 has only the old name
+
 from . import model
 
 C = model.C
@@ -140,8 +142,8 @@ def aasr_db(prf_hz: float, speed_ms: float, antenna_m: float, processed_hz: floa
     def g2(ff):
         return np.sinc(antenna_m * ff / (2 * speed_ms)) ** 4
 
-    signal = np.trapezoid(g2(f), f)
-    amb = sum(np.trapezoid(g2(f + k * prf_hz), f) for k in range(-orders, orders + 1) if k)
+    signal = _trapezoid(g2(f), f)
+    amb = sum(_trapezoid(g2(f + k * prf_hz), f) for k in range(-orders, orders + 1) if k)
     return float(10 * np.log10(amb / signal))
 
 

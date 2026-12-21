@@ -47,6 +47,10 @@
 
 ### Fixed
 
+- **Works with the oldest NumPy and Matplotlib it asks for** (1.24 and 3.7, as an older Anaconda base has). The
+  SAR-at-sea code used `np.trapezoid`, which arrived in NumPy 2.0, and the streaming animation handed Matplotlib 3.7
+  a line whose x was all NaN when the pulses had no bearings. A CI job now runs the tests with those versions.
+
 - **Commands no longer need Tcl/Tk.** The command line now draws with matplotlib's file-only backend (unless
   `MPLBACKEND` is set), so commands that save figures work on a Python installed without Tcl/Tk; before, they
   failed on Windows with "Can't find a usable init.tcl". Inside an IPython console (Spyder, Jupyter) the
