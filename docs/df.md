@@ -99,7 +99,8 @@ to 1.2 degrees along the road, against 2 degrees from the compass.
 
 ## Real recordings
 
-`ew-toolbox df-file` runs the estimators on a recording. It takes a complex NumPy array (channels by
+`ew-toolbox df-file` runs the estimators on a recording. It takes a SigMF recording with the channels
+interleaved (`--file`, frequency read from the file; see [`recordings.md`](recordings.md) for the formats), a complex NumPy array (channels by
 samples, or the transpose) or one raw 8-bit RTL-SDR file per channel (interleaved I and Q centred on
 127.5), all starting at the same instant:
 

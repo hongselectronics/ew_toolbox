@@ -7,6 +7,12 @@ dist/
 benchmark_results/
 # raw IQ captures are large; keep them out of git
 *.cf32
+*.cfile
+*.cs16
+*.cs8
+*.cu8
+*.sigmf-data
+*.sigmf-meta
 # rendered media from the CLI (keep docs/ assets)
 *.mp4
 *.wav

@@ -820,6 +820,23 @@ using the line left by raising the symbols to the fourth power.
 
 **Details:** [`docs/modclass.md`](docs/modclass.md).
 
+## Your own recordings
+
+```bash
+ew-toolbox iq-info capture.sigmf-meta                       # SigMF, .cfile, .cs16, .cs8, .cu8 or IQ .wav
+ew-toolbox modclass-file burst.sigmf-meta                   # carrier, symbol rate, timing found blind, then named
+ew-toolbox df-file --file kraken.sigmf-meta --sources 2     # bearings from a coherent multichannel capture
+ew-toolbox iq-make --signal 16QAM --out burst               # SigMF test captures to try it before the hardware
+```
+
+The estimators read SigMF recordings (eight sample types, several channels,
+sample rate and centre frequency from the metadata), raw sample files and IQ
+WAV. Modulation classification gets a blind front end: from a burst at 4.4
+samples a symbol, off carrier, it reads the symbol rate to 0.2 % and Es/N0 to a
+dB, and names all six constellations.
+
+**Details:** [`docs/recordings.md`](docs/recordings.md).
+
 ## STAP for airborne GMTI
 
 ```bash
@@ -1010,11 +1027,13 @@ ew_toolbox/
   array/
     core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
     demos.py        patterns, errors and adaptive scenes
+  recordings.py   SigMF, raw and WAV IQ readers and a SigMF writer
   stap/
     core.py         space-time clutter and jammer covariance, Brennan's rule, optimum, post-Doppler, factored, DPCA, SMI, data cubes
     demos.py        clutter ridge, SINR loss and range-Doppler map scenes
   modclass/
     core.py         constellations, fourth-order cumulants, nearest-point classifier, carrier-offset removal
+    blind.py        carrier, symbol rate, matched filter, timing and noise found from raw samples
     demos.py        cumulant plane, accuracy and confusion scene
   cfar/
     core.py         K and generalized-gamma clutter, log-cumulant fit, CA and OS CFAR, K-law thresholds, double threshold
