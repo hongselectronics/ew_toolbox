@@ -1455,3 +1455,121 @@ export class Bearings extends Scene {
     text(`true ${String(Math.round(s.true_deg)).padStart(3, '0')}\u00b0`, S - 24, 34, '#FF8CC6', 22, 'right');
   }
 }
+
+// ================================================================================================ GMTI
+const unpack = (b64) => { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+const RAMP = [[8, 23, 50], [27, 79, 124], [189, 239, 255], [234, 227, 210]];          // abyss, shelf, ice, bone: the chart's own colours
+const ramp = (u) => { const t = clamp(u, 0, 1) * 3, i = Math.min(2, Math.floor(t)), f = t - i; return RAMP[i].map((c, k) => Math.round(c + (RAMP[i + 1][k] - c) * f)); };
+
+export class Gmti extends Scene {
+  speeds = [0.5, 1, 2]; speed = 1; loop = false; alt = 6; big = true;
+  home = { pos: [-35, 150, 100], target: [45, 0, 97] };
+
+  constructor(world, data) {
+    super(world, data);
+    const d = data, w = world, up = (e, n, extra = 0.03) => at(e, n, w.heightAt(e, n) + extra);
+    this.up = up;
+    this.add(w.line(d.roads.coast.map(([e, n]) => up(e, n, 0.02)), { color: HEX.bone, width: 1.6, opacity: 0.4 }));
+    this.add(w.line(d.roads.inland.map(([e, n]) => up(e, n, 0.02)), { color: HEX.bone, width: 1.6, opacity: 0.4 }));
+    this.add(w.line([at(d.track.e, d.track.n0, this.alt), at(d.track.e, d.track.n1, this.alt)], { color: HEX.magenta, width: 1, opacity: 0.3 }));
+    this.plane = this.add(w.marker('aircraft', HEX.magenta, 15, 1.5)); this.planeTag = this.tag('', 'magenta'); this.planeTag.dy = -20;
+    this.plumb = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.magenta, width: 1, opacity: 0.3, dashed: true, dash: 2, gap: 2 }));
+    this.foot = this.add(w.line([at(0, 0), at(0, 0, 1), at(1, 1, 0)], { color: HEX.magenta, width: 1.4, opacity: 0.55, closed: true }));
+    this.cars = d.frames[0].movers.map((m) => ({ m: this.add(w.marker('van', HEX.bone, 10, 1.1)), tag: this.tag('', 'bone') }));
+    this.cars.forEach((c, j) => { c.tag.dx = 14; c.tag.dy = [30, -30, -30][j] ?? 20; });
+    this.hits = [0, 1, 2, 3, 4, 5].map(() => this.add(w.marker('fix', HEX.ice, 19, 1.3)));
+    this.maps = {};
+  }
+
+  get frames() { return this.d.frames; }
+  index(t) { return clamp(Math.floor(t / this.d.every_s), 0, this.frames.length - 1); }
+  get duration() { this.plan(); return this.mk.end; }
+  set duration(x) { /* set by the captions */ }
+  ticks() { this.plan(); return [{ t: this.mk.ground, cls: 'jam' }, { t: this.mk.stap, cls: 'track' }, { t: this.mk.found, cls: 'track' }]; }
+
+  update(t) {
+    const d = this.d, F = this.frames, u = clamp(t / d.every_s, 0, F.length - 1), i = Math.min(Math.floor(u), F.length - 2), f = u - i, k = this.index(t);
+    const pe = lerp(F[i].plane.e, F[i + 1].plane.e, f), pn = lerp(F[i].plane.n, F[i + 1].plane.n, f), p = at(pe, pn, this.alt);
+    this.plane.position.copy(p); this.plane.rotation.y = 0; this.planeTag.pos.copy(p); setSeg(this.plumb, p, at(pe, pn, 0.02));
+    this.planeTag.set(`GMTI aircraft<small>${d.channels} channels, ${d.pulses} pulses at ${fmt(d.freq_mhz, 0)} MHz</small>`);
+    const g0 = Math.sqrt(Math.max(d.r0_km ** 2 - d.altitude_km ** 2, 0)), r1 = d.r0_km + d.cells * d.cell_m / 1e3, g1 = Math.sqrt(r1 ** 2 - d.altitude_km ** 2), half = d.beam_deg / 2 * RAD, pts = [];
+    for (let q = 0; q <= 16; q++) { const a = -half + 2 * half * q / 16; pts.push(this.up(pe + g0 * Math.cos(a), pn + g0 * Math.sin(a), 0.05)); }
+    for (let q = 16; q >= 0; q--) { const a = -half + 2 * half * q / 16; pts.push(this.up(pe + g1 * Math.cos(a), pn + g1 * Math.sin(a), 0.05)); }
+    this.world.setLine(this.foot, pts);
+    const A = F[i].movers, B = F[i + 1].movers;
+    this.cars.forEach((c, j) => {
+      const e = lerp(A[j].e, B[j].e, f), n = lerp(A[j].n, B[j].n, f), q = this.up(e, n, 0.03);
+      c.m.position.copy(q); c.tag.pos.copy(q);
+      const dx = B[j].e - A[j].e, dy = B[j].n - A[j].n; if (Math.hypot(dx, dy) > 1e-4) c.m.rotation.y = -Math.atan2(dx, dy);
+      const M = F[k].movers[j];
+      c.tag.set(`${M.name}<small>${M.ground_ms ? `${fmt(M.ground_ms, 0)} m/s, ${fmt(Math.abs(M.radial_ms), 1)} toward or away` : 'standing still'}</small>`);
+    });
+    const show = t >= this.mk.stap, dets = F[k].detections;
+    this.hits.forEach((h, j) => { h.visible = show && j < dets.length; if (h.visible) h.position.copy(this.up(dets[j].e, dets[j].n, 0.06)); });
+    this.shown = { k, f: F[k], show };
+  }
+
+  plan() {
+    if (this.caps) return this.caps;
+    const d = this.d, F = this.frames, m0 = F[0].movers, Y = d.summary, off = m0[0].range_km;
+    const truck = m0.find((m) => m.name.startsWith('Truck')), car = m0.find((m) => m.name.startsWith('Car'));
+    const c0 = ['An aircraft off the coast looks for anything moving on land.', `It flies north at ${fmt(d.speed_ms, 0)} m/s, ${fmt(d.altitude_km, 0)} km up and about ${fmt(off, 0)} km from the coast road, with ${d.channels} receive channels along its fuselage. Each ${fmt(d.pulses / d.prf_hz * 1000, 0)} ms it sends ${d.pulses} pulses and looks across the coastal plain.`];
+    const c1 = ['The ground answers at every Doppler.', `The aircraft\u2019s own motion gives each patch of ground its own Doppler, so the ground\u2019s echo, ${fmt(d.cnr_db, 0)} dB over the noise, fills the band. Without adaptation (left) the truck sits ${fmt(truck.under_db, 0)} dB under it and the car ${fmt(car.under_db, 0)} dB.`];
+    const c2 = ['STAP cancels the ground and keeps the vehicles.', `Each patch of ground has one Doppler for its angle; a vehicle does not. Adapting the ${d.channels} channels over three Doppler bins at a time puts a null along the ground\u2019s line in angle and Doppler (right). It sees anything moving faster than ${fmt(Y.mdv_ms, 1)} m/s toward or away from the aircraft.`];
+    const c3 = ['Both moving vehicles show; the parked lorry does not.', `The truck drives at ${fmt(truck.ground_ms, 0)} m/s, but the coast road runs almost across the beam, so only ${fmt(Math.abs(truck.radial_ms), 0)} m/s of it is toward the aircraft. The car inland: ${fmt(Math.abs(car.radial_ms), 0)} m/s. Each is found in ${Math.min(...Object.values(Y.found).filter((v) => v > 0))} of ${Y.frames} intervals, with ${num(Y.false)} false alarm${Y.false === 1 ? '' : 's'}.`];
+    const c4 = ['A GMTI dot gives range and speed; the beam gives only rough azimuth.', `Each dot goes at the range measured and the look angle, of five across the beam, where it was strongest. Stationary things are in the ground\u2019s null by design; that is the price of seeing the movers.`];
+    const ground = this.read(c0), stap = ground + this.read(c1), found = stap + this.read(c2), last = found + this.read(c3);
+    this.mk = { ground, stap, found, end: Math.max(last + this.read(c4), (F.length - 1) * d.every_s + 4) };
+    return this.caps = [{ cap: c0 }, { from: ground, cap: c1 }, { from: stap, cap: c2 }, { from: found, cap: c3 }, { from: last, cap: c4 }];
+  }
+  caption(t) { return this.lay(t, this.plan()); }
+  get film() {
+    const Y = this.d.summary;
+    return { gmti: ['An aircraft cancels the ground and finds what moves on it.', `Space-time adaptive processing over eight channels and ten pulses: movers down to ${fmt(Y.mdv_ms, 1)} m/s, no false alarms.`] };
+  }
+
+  get title() { return 'Range and Doppler, before and after STAP'; }
+  note() { return 'Range down, radial speed across (toward the aircraft to the right). Left: one interval without adaptation. Right: the same beam after STAP, each interval. Rings: where the vehicles truly are. Ice squares: detections.'; }
+  readout() {
+    const d = this.d, sh = this.shown ?? {}, F = sh.f ?? this.frames[0];
+    const rows = [['Interval', `${(sh.k ?? 0) + 1} of ${this.frames.length}`]];
+    for (const m of F.movers) rows.push([m.name, m.ground_ms ? `${fmt(m.radial_ms, 1)} m/s radial${sh.show ? (m.found ? ', found' : ', missed') : ''}` : 'still', m.found && sh.show ? 'ice' : '']);
+    return rows;
+  }
+
+  image(key, b64) {                                   // one map as a canvas, drawn once
+    if (this.maps[key]) return this.maps[key];
+    const d = this.d, nd = d.dopplers_hz.length, nr = d.cells, raw = unpack(b64), c = document.createElement('canvas');
+    c.width = nd; c.height = nr; const g = c.getContext('2d'), img = g.createImageData(nd, nr);
+    for (let r = 0; r < nr; r++) for (let j = 0; j < nd; j++) { const [R, G, B] = ramp(raw[r * nd + j] / 255), o = (r * nd + j) * 4; img.data[o] = R; img.data[o + 1] = G; img.data[o + 2] = B; img.data[o + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    return this.maps[key] = c;
+  }
+
+  draw(g, S, t) {
+    this.frameCanvas(g, S);
+    const d = this.d, sh = this.shown ?? {}, k = sh.k ?? 0, F = this.frames[k], wl = 299.792458 / d.freq_mhz, vmax = d.prf_hz / 2 * wl / 2;
+    const text = (str, x, y, color = '#EAE3D2', size = 20, align = 'left') => { g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(str, x, y); g.textAlign = 'left'; };
+    const top = 64, h = S - top - 70, wmap = (S - 3 * 26) / 2, panels = [['No adaptation', this.image('conv', this.frames[0].conventional), 26], ['STAP', this.image(`s${k}`, F.stap), 52 + wmap]];
+    g.imageSmoothingEnabled = false;
+    for (const [name, im, x0] of panels) {
+      g.drawImage(im, x0, top, wmap, h);
+      g.strokeStyle = 'rgba(234,227,210,.35)'; g.lineWidth = 1; g.strokeRect(x0, top, wmap, h);
+      text(name, x0, top - 14, name === 'STAP' ? '#BDEFFF' : '#EAE3D2', 24);
+      for (const v of [-30, 0, 30]) { const x = x0 + (v / (2 * vmax) + 0.5) * wmap; g.strokeStyle = 'rgba(234,227,210,.25)'; g.beginPath(); g.moveTo(x, top + h); g.lineTo(x, top + h + 6); g.stroke(); text(`${v > 0 ? '+' : ''}${v}`, x, top + h + 24, 'rgba(234,227,210,.75)', 17, 'center'); }
+      for (const m of F.movers) {
+        if (m.cell < 0 || m.cell >= d.cells || !m.ground_ms) continue;
+        const x = x0 + (m.radial_ms / (2 * vmax) + 0.5) * wmap, y = top + (m.cell + 0.5) / d.cells * h;
+        g.strokeStyle = '#EAE3D2'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 11, 0, 7); g.stroke();
+      }
+      if (name === 'STAP' && sh.show) for (const q of F.detections) {
+        const x = x0 + (q.radial_ms / (2 * vmax) + 0.5) * wmap, y = top + (q.cell + 0.5) / d.cells * h;
+        g.strokeStyle = '#BDEFFF'; g.lineWidth = 2.5; g.strokeRect(x - 7, y - 7, 14, 14);
+      }
+    }
+    text('radial speed, m/s (toward the aircraft to the right)', S / 2, S - 14, 'rgba(234,227,210,.75)', 18, 'center');
+    const r1 = d.r0_km + d.cells * d.cell_m / 1e3;
+    text(`range ${fmt(d.r0_km, 0)} km`, 32, top + 20, 'rgba(234,227,210,.8)', 16);
+    text(`${fmt(r1, 0)} km`, 32, top + h - 10, 'rgba(234,227,210,.8)', 16);
+  }
+}

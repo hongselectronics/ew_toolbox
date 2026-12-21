@@ -98,6 +98,10 @@
   the samples alone; on test bursts it reads the rate to 0.2 % and Es/N0 to a dB and names all six
   constellations. `iq-make` writes SigMF test captures to try the chain before the hardware. Spyder script
   `examples/20_recordings.py`; `docs/recordings.md`.
+- **GMTI scene in the live demo** (`ew_toolbox/web/gmti.py`, tab "GMTI"). An aircraft off the coast cancels the
+  ground with three-bin post-Doppler STAP and finds a truck and a car on the real coastal plain in every interval,
+  with no false alarms, while a parked lorry stays in the ground's null; the panel shows the range-Doppler map
+  before and after. A shot of it is in the film.
 - **A guided tour** (`docs/tour.md`): the twenty Spyder scripts in a learning order, each with what to look at,
   one change to try and what it should do, and the page to read next.
 
