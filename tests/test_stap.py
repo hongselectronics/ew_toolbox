@@ -81,3 +81,26 @@ def test_map_finds_the_slow_mover_only_with_adaptation():
     by = {row["proc"]: row for row in d["rows"]}
     assert by["no adaptation"]["margin"] < 0
     assert by["post-Doppler, 3 bins"]["margin"] > 3 and by["full STAP"]["margin"] > 3
+
+
+def test_web_scene_finds_the_moving_vehicles_and_not_the_parked_one():
+    import base64
+
+    from ew_toolbox.web import STRAIT
+    from ew_toolbox.web.gmti import gmti
+
+    cols, rows = STRAIT.size
+    e = STRAIT.e0 + (np.arange(cols) + 0.5) * STRAIT.step
+    n = STRAIT.n1 - (np.arange(rows) + 0.5) * STRAIT.step
+    E, N = np.meshgrid(e, n)
+    z = np.where(E < 60.0, -50.0, 5.0)                                             # a straight coast running north and south
+    d = gmti(STRAIT, z, duration_s=6.0, looks_deg=(-3.0, 0.0, 3.0))
+    s, f = d["summary"], d["frames"]
+    truck = f[0]["movers"][0]
+    assert d["id"] == "gmti" and s["frames"] == 3 and s["false"] == 0
+    assert s["found"]["Car on a road inland"] == 3 and s["found"]["Parked lorry"] == 0
+    # on a straight road across the beam the truck moves almost only across it: under the slowest speed STAP can see
+    assert abs(truck["radial_ms"]) < s["mdv_ms"] and s["found"]["Truck on the coast road"] == 0
+    assert all(m["under_db"] > 10 for m in f[0]["movers"] if m["ground_ms"])        # buried in the ground's echo without STAP
+    assert len(base64.b64decode(f[0]["stap"])) == d["cells"] * len(d["dopplers_hz"]) and "conventional" not in f[1]
+    assert abs(d["prf_hz"] * (299.792458 / d["freq_mhz"] / 2) / 2 / d["speed_ms"] - 1) < 1e-3   # beta 1
