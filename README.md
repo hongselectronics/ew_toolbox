@@ -669,6 +669,19 @@ ew-toolbox sar-sea --part ghosts     # a ship at anchor and its ghosts 5.2 km ei
 ew-toolbox sar-sea --part refocus    # minimum-entropy search for the along-track speed
 ```
 
+Ocean waves (`ew_toolbox.sar.waves`, `ew-toolbox sar-waves`): the sea's orbital
+motion moves every facet in azimuth (velocity bunching). A single azimuth wave
+images as one sharp peak when the largest shift is about a quarter wavelength,
+as Yoshida found; a random sea's azimuth-travelling waves are brought out, then
+scrambled as the range-to-velocity ratio grows; and two looks a fraction of a
+second apart tell which way the waves travel, right in all 24 cases tried.
+
+```bash
+ew-toolbox sar-waves --part bunching    # one azimuth wave: caustics and the quarter-wavelength peak
+ew-toolbox sar-waves --part cutoff      # a wind sea from an aircraft and a satellite; wave visibility against R/V
+ew-toolbox sar-waves --part direction   # wave direction from the look cross spectrum
+```
+
 ![Along-track interferometry: the ship drawn off its wake, its phase, and the SIMP metric](docs/sar_sea/ati.png)
 
 **Details:** [`docs/sar.md`](docs/sar.md).
@@ -1074,7 +1087,8 @@ ew_toolbox/
   sar/
     model.py        echoes (with the antenna pattern), backprojection, relief image with layover and shadow, jamming budget
     maritime.py     ships at sea: along-track interferometry, SIMP, azimuth ghosts, minimum-entropy refocusing
-    demos.py        the sar-sea scenes
+    waves.py        ocean waves: a linear sea, velocity bunching, caustics, wave visibility, look cross spectra
+    demos.py        the sar-sea and sar-waves scenes
   ops/
     coast.py        an invented coast: relief from a seed, line of sight over it
     engine.py       radars, jamming, the network picture, batteries, missiles, emission control
