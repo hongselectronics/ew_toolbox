@@ -123,6 +123,12 @@ def _add_iono_args(p) -> None:
     g.add_argument("--foF1", type=float, default=0.0, help="F1 critical frequency, MHz (0 = no F1)")
     g.add_argument("--foE", type=float, default=3.0, help="E critical frequency, MHz (0 = no E)")
     g.add_argument("--profile", help="CSV with columns height_km,plasma_freq_mhz (e.g. from IRI or an ionosonde); overrides the layers")
+    g.add_argument("--maps-at", metavar="LAT,LON", default=None,
+                   help="Build the ionosphere over this point (path midpoint) from IRI's CCIR/URSI F2 maps instead "
+                        "of the layers")
+    g.add_argument("--maps-time", default=None, help="UTC time for --maps-at, e.g. 2026-12-21T15:00 (default now)")
+    g.add_argument("--maps-ssn", type=float, default=70.0,
+                   help="12-month sunspot number for --maps-at, on IRI's scale (0.7 x today's SILSO number)")
 
 
 def _add_skywave_args(p) -> None:
@@ -153,6 +159,28 @@ def _add_skywave_args(p) -> None:
 
 
 def _add_hf_commands(sub) -> None:
+    mp = sub.add_parser("hf-maps", help="foF2, hmF2, foE and MUF(3000) anywhere from IRI's CCIR/URSI F2 maps: a day "
+                                        "at a place, its profile and a world map (table + PNG)")
+    mp.add_argument("--lat", type=float, default=39.78, help="Latitude, deg")
+    mp.add_argument("--lon", type=float, default=-84.08, help="Longitude, deg east")
+    mp.add_argument("--time", default=None, help="UTC, e.g. 2026-12-21T15:00 (default now)")
+    mp.add_argument("--ssn", type=float, default=70.0,
+                    help="12-month sunspot number on IRI's scale (0.7 x today's SILSO number)")
+    mp.add_argument("--maps", choices=["ursi", "ccir"], default="ursi", help="foF2 map set (IRI default URSI)")
+    mp.add_argument("--mid-to", metavar="LAT,LON", default=None,
+                    help="Also give the F2 peak at the midpoint of a path to this point")
+    mp.add_argument("--out", default="hf_maps.png", help="Day and profile figure ('' for none)")
+    mp.add_argument("--world", default=None, help="Also draw world maps of foF2 and hmF2 at this UT to this PNG")
+    il = sub.add_parser("iono-link", help="Ionospheric delay, dispersion and Faraday rotation on a ground-to-space "
+                                          "path (satellite links, space radar, GNSS)")
+    il.add_argument("--lat", type=float, default=39.78)
+    il.add_argument("--lon", type=float, default=-84.08)
+    il.add_argument("--az", type=float, default=180.0, help="Azimuth of the path, deg from north")
+    il.add_argument("--el", type=float, default=30.0, help="Elevation, deg")
+    il.add_argument("--freq-mhz", type=float, default=300.0)
+    il.add_argument("--bandwidth-mhz", type=float, default=None, help="Also give the delay spread across this band")
+    il.add_argument("--time", default=None, help="UTC (default now)")
+    il.add_argument("--ssn", type=float, default=70.0, help="12-month sunspot number on IRI's scale")
     r = sub.add_parser("hf-rays", help="Ray fan over a curved Earth at one frequency (PNG)")
     _add_iono_args(r)
     r.add_argument("--freq", type=float, default=14.0, help="MHz")
@@ -1138,6 +1166,9 @@ def main() -> None:
     elif args.cmd == "iq-monobit-demo":
         _run_monobit_demo(args)
 
+    elif args.cmd in ("hf-maps", "iono-link"):
+        _run_maps_command(args)
+
     elif args.cmd.startswith("hf-"):
         _run_hf_command(args)
 
@@ -1690,9 +1721,27 @@ def _run_hf_day(args) -> None:
         print(f"Saved {args.gif} ({n} frames)")
 
 
+def _utc_time(text):
+    from datetime import datetime, timezone
+
+    if not text:
+        return datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0)
+    t = datetime.fromisoformat(text)
+    return t.astimezone(timezone.utc).replace(tzinfo=None) if t.tzinfo else t
+
+
 def _ionosphere_from_args(args):
     from .hf.ionosphere import Ionosphere, ProfileTable
 
+    if getattr(args, "maps_at", None):
+        from .hf import ccir
+
+        if getattr(args, "profile", None):
+            raise SystemExit("give either --profile or --maps-at, not both")
+        lat, lon = (float(v) for v in args.maps_at.split(","))
+        p = ccir.peak(lat, lon, _utc_time(args.maps_time), args.maps_ssn)
+        print("\n".join(ccir.summary_lines(p)))
+        return p.table()
     if getattr(args, "profile", None):
         import csv
 
@@ -1860,6 +1909,31 @@ def _run_hf_command(args) -> None:
     elif args.cmd == "hf-dashboard":
         P.hf_dashboard(iono, args.freq, args.oblique_range_km).savefig(args.out, dpi=120)
         print(f"Saved {args.out}")
+
+
+def _run_maps_command(args) -> None:
+    from .hf import ccir
+
+    when = _utc_time(args.time)
+    if args.cmd == "hf-maps":
+        p = ccir.peak(args.lat, args.lon, when, args.ssn, maps=args.maps)
+        print("\n".join(ccir.summary_lines(p)))
+        if args.mid_to:
+            lat2, lon2 = (float(v) for v in args.mid_to.split(","))
+            mlat, mlon = ccir.midpoint(args.lat, args.lon, lat2, lon2)
+            print(f"Path midpoint {mlat:.2f}, {mlon:.2f}:")
+            print("\n".join(ccir.summary_lines(ccir.peak(mlat, mlon, when, args.ssn, maps=args.maps))))
+        if args.out:
+            ccir.plot_place(args.lat, args.lon, when, args.ssn, maps=args.maps).savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
+        if args.world:
+            ccir.plot_world(when, args.ssn, mark=(args.lat, args.lon), maps=args.maps).savefig(args.world, dpi=120)
+            print(f"Saved {args.world}")
+        return
+    from .hf import transiono
+
+    eff = transiono.link(args.lat, args.lon, args.az, args.el, args.freq_mhz * 1e6, when, args.ssn)
+    print("\n".join(eff.lines(args.bandwidth_mhz * 1e6 if args.bandwidth_mhz else None)))
 
 
 def _run_geoloc_command(args) -> None:

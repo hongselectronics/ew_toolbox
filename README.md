@@ -48,6 +48,9 @@ Open-source electronic warfare analysis tools in Python. There are twenty-three 
    - emitter analysis: PRI type, antenna scan and an emitter report
 2. **HF propagation and HF radar tools**:
    - curved-Earth ionospheric ray tracing
+   - foF2, hmF2 and MUF(3000) anywhere on Earth from IRI's CCIR/URSI maps,
+     with IGRF-14 for the magnetic dip (checked against IRI-2016)
+   - ionospheric delay, dispersion and Faraday rotation on satellite links
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
    - ground wave over a spherical Earth (residue series) and sea-echo
@@ -338,11 +341,18 @@ ew-toolbox hf-antenna --out hf_antenna.png --gif antenna_ground.gif
 ew-toolbox hf-detect --foF2 9 --foE 3.5 --hour 12 --out hf_detect.png --gif skywave_sweep.gif
 ew-toolbox hf-track --foF2 9 --foE 3.5 --hour 12 --coast-km 600 --out hf_track.gif
 ew-toolbox hf-day --out hf_day.png --gif hf_day.gif
+ew-toolbox hf-maps --lat 39.78 --lon -84.08 --time 2026-12-21T15:00 --world f2_world.png
+ew-toolbox hf-muf --maps-at 45,-40 --maps-time 2026-12-21T15:00 --ranges-km 1000,2000,3000
+ew-toolbox iono-link --el 30 --freq-mhz 250 --bandwidth-mhz 5 --time 2026-12-21T18:00
 ```
 
 **What it covers:**
 - ray tracing through quasi-parabolic E/F1/F2 layers, or any tabulated
   profile such as IRI or ionosonde data
+- the ionosphere for any place and time from the CCIR/URSI numerical maps
+  IRI uses (foF2 matches IRI-2016 to six figures on its own test case),
+  a whole profile to ray-trace, and the path to space: TEC, group delay,
+  dispersion across a band, and Faraday rotation with IGRF-14
 - skip distance, MUF and coverage maps
 - target illumination by frequency, with the echo's group range by
   propagation mode (the OTH radar frequency-management view)

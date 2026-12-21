@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The ionosphere anywhere from IRI's F2 maps** (`ew_toolbox/hf/ccir.py`, `hf-maps`, `--maps-at` on the HF
+  commands). foF2 from the URSI or CCIR numerical maps and M(3000)F2 from the CCIR maps, interpolated in solar
+  activity and between months as IRI-2016 does; foE (Edinburgh method), hmF2 (Bilitza, Sheikh & Eyfrig), B0 and
+  B1 (Bilitza's table) and the NeQuick topside, giving a profile for the ray tracer and the vertical TEC.
+  Reproduces the `iri2016` package's test case (foF2 to six figures, hmF2 to 0.02 km); the ray-traced 3000 km
+  MUF agrees with the map's M(3000)F2 to 3 %. World maps of foF2 and hmF2 and a day at a place.
+  `iri2016_table` uses the full IRI model when the `iri2016` package and a Fortran compiler are present.
+- **IGRF-14** (`ew_toolbox/geomag.py`): the main field, dip, declination and modified dip latitude, 1900-2030,
+  checked against ppigrf to 2 nT. The coefficient table and the CCIR/URSI coefficients ship with the package.
+- **Through the ionosphere** (`ew_toolbox/hf/transiono.py`, `iono-link`): slant TEC, group delay and range
+  error, dispersion across a band and Faraday rotation (IGRF-14 along the path) for satellite links, space radar
+  and GNSS, checked against ITU-R P.531's Table 1.
+- `examples/21_ionosphere_maps.py` for Spyder.
+
 ## 0.5.0 (2026-12-21)
 
 The largest release so far: thirteen new parts of the package, each checked against its textbook or the paper
