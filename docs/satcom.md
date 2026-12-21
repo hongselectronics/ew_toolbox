@@ -42,6 +42,22 @@ The amplifier is Saleh's travelling-wave tube, `P_out / P_sat = 4 p / (1 + p)^2`
 that clips. Left out: the extra suppression of a weak signal by a strong one in a saturated
 amplifier, and intermodulation.
 
+### The ionosphere on the path
+
+`satcom-link` also gives what the ionosphere does to the same path, from IRI's maps and IGRF-14
+([`hf.md`](hf.md), "Through the ionosphere"):
+
+```text
+ionosphere on this path at 2026-12-21 15:00 UT (IRI maps, sunspot number 70):
+     14250 MHz: 37 TECU along the path, delay    0.24 ns, Faraday rotation    0.1 deg, 0.0 to 0.1 through the day
+       300 MHz: 37 TECU along the path, delay  548.08 ns, Faraday rotation  196.2 deg, 36.2 to 196.2 through the day
+  (a fixed linear polarisation fades whenever the rotation passes an odd multiple of 90 deg; circular polarisation does not)
+```
+
+At Ku band it is nothing. At UHF the delay is half a microsecond and the polarisation turns by
+more than half a turn over the day, which is why UHF satellite links use circular polarisation.
+`transiono.faraday_loss_db` gives the mismatch loss of a linear link for any rotation.
+
 ## Finding the jammer through two satellites
 
 ```bash
@@ -81,6 +97,20 @@ frequency difference (FDOA) between the two paths.
   known place, measured through the same two satellites: whatever its measurements differ from
   the prediction is taken as the model's error and subtracted. The closer the reference, the
   better it works.
+
+**The ionosphere** adds a group delay and a Doppler shift to each uplink, and the two uplinks leave
+the transmitter in slightly different directions. `ionosphere_bias` works out the difference:
+
+```text
+the ionosphere on the two uplinks (IRI maps, 2026-12-21 15 UT, noise left out):
+  at   14250 MHz: TDOA bias   0.001 ns, FDOA bias  -0.0005 mHz, fix moves  0.000 km
+  at     300 MHz: TDOA bias   2.812 ns, FDOA bias  -0.0227 mHz, fix moves  0.424 km
+```
+
+Even at UHF the two paths cross nearly the same ionosphere (the satellites are 3 degrees apart),
+so the bias is a fraction of a kilometre: far less than a kilometre of orbit error does. Only the
+uplinks are counted; the downlinks to the monitoring station are taken as known, as the rest of
+the scene takes them.
 
 The FDOA exists only because the two satellites move differently. `GeoSatellite` gives each a
 small orbital inclination (0.05 and 0.03 degrees here), which is a few metres per second.

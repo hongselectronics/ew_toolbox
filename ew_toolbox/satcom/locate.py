@@ -20,6 +20,11 @@ error moves the fix by 7 to 19 km, as much as the measurement noise does or more
 shows the usual remedy: measure a transmitter at a known place through the same pair, and
 subtract the error it reveals.
 
+The ionosphere adds a little to each uplink: a group delay of 40.3 TEC / (c f^2) and a Doppler shift of
+40.3 / (c f) times the rate of change of TEC. The two uplinks leave the transmitter in slightly different
+directions, so the difference biases the TDOA and FDOA. :func:`ionosphere_bias` works it out from IRI's maps
+(:mod:`ew_toolbox.hf.transiono`). At Ku band it is negligible; at UHF it is not.
+
 References: K. C. Ho and Y. T. Chan, "Geolocation of a known altitude object from TDOA and FDOA
 measurements," IEEE TAES 33(3), 1997; D. P. Haworth et al., "Interference localization for
 EUTELSAT satellites: the first European transmitter location system," Int. J. Satellite
@@ -101,3 +106,48 @@ def calibrated(scene: Scene, z, wrong: TDOAFDOA, reference_km, z_reference) -> F
     ref = scene.frame.ground(*reference_km)
     corrected = np.asarray(z, float) - (np.asarray(z_reference, float) - wrong.model(ref))
     return locate_jammer(scene, corrected, wrong)
+
+
+@dataclass
+class IonoBias:
+    f_hz: float
+    stec_tecu: tuple            # slant TEC towards each satellite
+    tdoa_bias_s: float
+    fdoa_bias_hz: float
+    fix_shift_km: float
+
+
+def ionosphere_bias(scene: Scene, when, ssn: float = 70.0, f_hz: float | None = None) -> IonoBias:
+    """What the ionosphere on the two uplinks does to the TDOA, the FDOA and the fix (noise left out).
+
+    ``f_hz`` defaults to the scene's uplink frequency; give another to see the same geometry at, say, UHF
+    (the scene is rebuilt at that frequency so the FDOA scales with it).
+    """
+    from ..geoloc.geodesy import ecef2lla
+    from ..hf import transiono
+
+    f = scene.problem.f0 if f_hz is None else float(f_hz)
+    sc = scene
+    if f_hz is not None and f != scene.problem.f0:
+        p = scene.problem
+        prob = TDOAFDOA(p.platforms, f, p.times, p.sig[0], p.sig[1])
+        sc = Scene(scene.frame, prob, scene.x_true, scene.h_m, scene.sensors_en_km, scene.note)
+    lat, lon, _ = ecef2lla(np.asarray(sc.x_true, dtype=float))
+    lat, lon = float(np.squeeze(lat)), float(np.squeeze(lon))
+    k = 40.3 / transiono.C
+    bias = []
+    stecs = []
+    for t in sc.problem.times:
+        from datetime import timedelta
+        at = when + timedelta(seconds=float(t))
+        rates = [transiono.stec_rate(lat, lon, p.state(t)[0], at, ssn) for p in sc.problem.platforms]
+        stecs = [r[0] / 1e16 for r in rates]
+        tdoa = [k * (rates[i][0] - rates[0][0]) / f ** 2 for i in range(1, len(rates))]
+        fdoa = [k * (rates[i][1] - rates[0][1]) / f for i in range(1, len(rates))]
+        bias += tdoa + fdoa
+    bias = np.array(bias)
+    clean = sc.problem.model(sc.x_true)
+    fix = locate_jammer(sc, clean + bias)
+    shift = float(np.hypot(*fix.offset_en(sc.x_true))) / 1e3
+    n = len(sc.problem.platforms) - 1
+    return IonoBias(f, tuple(stecs), float(bias[0]), float(bias[n]), shift)

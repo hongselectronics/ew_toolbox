@@ -11,10 +11,34 @@ from .locate import believed, calibrated, ephemeris_bias_km, jammer_scene, locat
 from .rain import rain_attenuation_db
 
 
+def _iono_lines(site, sat_lon: float, f_up_hz: float, when, ssn: float) -> list[str]:
+    """The ionosphere on the uplink path, at the link's frequency and at UHF (IRI's maps, IGRF-14)."""
+    from datetime import datetime
+
+    from ..hf import transiono
+
+    when = datetime(2026, 12, 21, 15) if when is None else when
+    out = [f"ionosphere on this path at {when:%Y-%m-%d %H:%M} UT (IRI maps, sunspot number {ssn:g}):"]
+    from datetime import timedelta
+
+    day = datetime(when.year, when.month, when.day)
+    for f in (f_up_hz, 300e6):
+        e = transiono.to_target(site[0], site[1], geo_ecef(sat_lon), f, when, ssn)
+        rot = [np.degrees(transiono.to_target(site[0], site[1], geo_ecef(sat_lon), f, day + timedelta(hours=h),
+                                              ssn).faraday_rad) for h in range(0, 24, 3)]
+        out.append(f"  {f / 1e6:8.0f} MHz: {e.stec_tecu:.0f} TECU along the path, delay {e.delay_s * 1e9:7.2f} ns, "
+                   f"Faraday rotation {np.degrees(e.faraday_rad):6.1f} deg, {min(rot):.1f} to {max(rot):.1f} through "
+                   "the day")
+    out.append("  (a fixed linear polarisation fades whenever the rotation passes an odd multiple of 90 deg; "
+               "circular polarisation does not)")
+    return out
+
+
 def run_link(dish_m: float = 2.4, power_w: float = 10.0, bit_rate_mbps: float = 2.0, noise_temp_k: float = 150.0,
              required_ebn0_db: float = 4.5, site=(40.0, -35.0), sat_lon: float = -30.0, r001_mm_h: float = 40.0,
-             availability_pct: float = 99.9, jammer_dbw: float = 70.0, plots: bool = True):
-    """A generic Ku-band link through a transparent transponder: clear sky, rain, then a jammer on the uplink."""
+             availability_pct: float = 99.9, jammer_dbw: float = 70.0, plots: bool = True, when=None, ssn: float = 70.0):
+    """A generic Ku-band link through a transparent transponder: clear sky, rain, then a jammer on the uplink,
+    and what the ionosphere does to the same path at Ku band and at UHF (``when``, UTC; default 2026-12-21 15:00)."""
     bp = BentPipe()
     az, el, slant = look_angles(site[0], site[1], 0.0, geo_ecef(sat_lon))
     eirp = dish_gain_dbi(dish_m, bp.f_up_hz) + 10 * np.log10(power_w)
@@ -37,6 +61,7 @@ def run_link(dish_m: float = 2.4, power_w: float = 10.0, bit_rate_mbps: float = 
              f"over the {required_ebn0_db:g} dB needed",
              f"rain exceeded {p:g} % of the year ({r001_mm_h:g} mm/h at 0.01 %): {a_up:.1f} dB up, {a_dn:.1f} dB down "
              f"-> margin {wet.margin_db:.1f} dB",
+             *_iono_lines(site, sat_lon, bp.f_up_hz, when, ssn),
              "jammer on the uplink, in the satellite's beam:",
              "  bandwidth      EIRP to break the link    at %g dBW: Eb/N0   J/S    power robbed" % jammer_dbw]
     for bw, name in ((bp.bandwidth_hz, "barrage"), (1.2 * link["bit_rate_hz"], "spot")):
@@ -60,8 +85,9 @@ def run_link(dish_m: float = 2.4, power_w: float = 10.0, bit_rate_mbps: float = 
 
 
 def run_locate(emitter_km=(120.0, 80.0), sigma_tdoa_us: float = 0.5, sigma_fdoa_mhz: float = 10.0, hours=(0.0,),
-               trials: int = 300, seed: int = 1, plots: bool = True):
-    """Find a transmitter from the TDOA and FDOA between two satellites, then see what orbit errors do."""
+               trials: int = 300, seed: int = 1, plots: bool = True, iono: bool = True):
+    """Find a transmitter from the TDOA and FDOA between two satellites, then see what orbit errors do, and
+    what the ionosphere does (``iono``)."""
     rng = np.random.default_rng(seed)
     sc = jammer_scene(emitter_km, times_s=[h * 3600.0 for h in hours], sigma_tdoa_us=sigma_tdoa_us,
                       sigma_fdoa_mhz=sigma_fdoa_mhz)
@@ -89,6 +115,15 @@ def run_locate(emitter_km=(120.0, 80.0), sigma_tdoa_us: float = 0.5, sigma_fdoa_
         cal = calibrated(sc, clean, wrong, ref, sc.problem.model(sc.frame.ground(*ref)))
         away = float(np.hypot(ref[0] - emitter_km[0], ref[1] - emitter_km[1]))
         rows.append((f"  the same, with a reference {away:.0f} km away", float(np.hypot(*cal.offset_en(sc.x_true))) / 1e3))
+    if iono:
+        from datetime import datetime
+
+        from .locate import ionosphere_bias
+        lines.append("the ionosphere on the two uplinks (IRI maps, 2026-12-21 15 UT, noise left out):")
+        for f in (None, 300e6):
+            b = ionosphere_bias(sc, datetime(2026, 12, 21, 15), 70.0, f)
+            lines.append(f"  at {b.f_hz / 1e6:7.0f} MHz: TDOA bias {b.tdoa_bias_s * 1e9:7.3f} ns, FDOA bias "
+                         f"{b.fdoa_bias_hz * 1e3:8.4f} mHz, fix moves {b.fix_shift_km:6.3f} km")
     lines.append("one satellite's orbit wrong by (noise left out):")
     lines += [f"  {name:44s} fix moves {km:6.1f} km" for name, km in rows]
     figs = {}
