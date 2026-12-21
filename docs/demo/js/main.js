@@ -1,6 +1,6 @@
 // Boot: load the chart and the scenes, then run the clock, the timeline, the instrument panel and the film.
 import { World, lerp, smooth } from './world.js';
-import { Hunt, Scan, Sar, Stand, Form, Ops, Oth, readSeconds } from './scenes.js';
+import { Hunt, Scan, Sar, Stand, Form, Ops, Oth, Bearings, readSeconds } from './scenes.js';
 import { updateSpectrum } from './spectrum.js';
 
 const $ = (id) => document.getElementById(id);
@@ -163,11 +163,13 @@ function route() {
 
 async function boot() {
   const [geo, hunt, scan, stand, form, sar, coast, ops, pacific, oth] = await Promise.all(['geo', 'hunt', 'scan', 'standoff', 'formation', 'sar', 'coast_geo', 'ops', 'pacific_geo', 'oth'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
+  const dfind = await fetch('data/df.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);      // written only when the relief is baked
   await world.loadSheet(geo, 'strait'); await world.loadSheet(coast, 'coast'); await world.loadSheet(pacific, 'pacific');
   const [image, chip, gnss] = await Promise.all([world.gray(`data/${sar.file}`), world.gray(`data/${sar.chip.file}`), world.gray(`data/${ops.gnss_file}`)]);
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
   const more = {};                                                    // pictures for the extra radar scenarios: fetched once the page is up
   state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip, more }), stand: new Stand(world, stand), form: new Form(world, form) };
+  if (dfind) state.scenes.df = new Bearings(world, dfind); else document.querySelector('#tabs a[data-chapter="df"]')?.remove();
   demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ...(sar.more.ghosts ? [['ghosts', sar.more.ghosts.file]] : []), ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
     .filter(([, file]) => file).map(([key, file, nearest]) => world.gray(`data/${file}`, nearest).then((a) => { more[key] = a; }))).catch(() => {});
   world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('pacific'); state.scenes.oth = new Oth(world, oth, pacific); world.use('strait');     // rings are laid on the relief of the sheet in use

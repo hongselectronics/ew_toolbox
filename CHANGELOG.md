@@ -38,6 +38,12 @@
   sidelobes draw 5.15 km up and down the track, 27 dB below it as the antenna pattern predicts, shown side by side
   on one scale; split into six looks, the ship stays within 4 m in range while the copies walk 43 and 52 m and are
   called ghosts. From `ew_toolbox.sar.maritime.ghosts`, which now takes the ship's brightness.
+- **Live demo: Direction finding**, an eighth scene (`ew_toolbox/web/dfscene.py`). A van with a five-channel
+  coherent receiver drives 86 km of the real coastal plain and takes a MUSIC bearing every 2 km on a transmitter
+  on a hill 39 to 61 km inland; the knife-edge loss over the real relief sets each stop's signal (a shoulder of the
+  hill takes up to 22 dB), and the geolocation solver's fix closes to 0.9 km off, inside a 5.4 by 2.4 km ellipse.
+  The side panel is the latest MUSIC spectrum on a compass. Written only when the relief is baked; the page hides
+  the tab without it.
 
 ### Fixed
 

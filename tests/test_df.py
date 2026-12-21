@@ -171,3 +171,26 @@ def test_command_line_leaves_an_ipython_console_backend_alone(monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "IPython", types.SimpleNamespace(get_ipython=lambda: None))
     cli._file_backend()
     assert calls == [("Agg",)]
+
+
+def test_web_scene_fixes_the_transmitter_on_a_coast():
+    from ew_toolbox.web import STRAIT
+    from ew_toolbox.web.dfscene import df as df_scene
+
+    cols, rows = STRAIT.size
+    e = STRAIT.e0 + (np.arange(cols) + 0.5) * STRAIT.step
+    n = STRAIT.n1 - (np.arange(rows) + 0.5) * STRAIT.step
+    E, N = np.meshgrid(e, n)
+    z = np.where(E < 60.0, -50.0, 5.0)                                             # sea to the west, a plain to the east
+    z = z + 700.0 * np.exp(-(((E - 105.0) / 6.0) ** 2 + ((N + 61.0) / 6.0) ** 2))   # one hill
+    d = df_scene(STRAIT, z)
+    stops, s = d["stops"], d["summary"]
+    assert d["id"] == "df" and len(stops) == s["stops"] > 30
+    assert all(abs(p["e"] - 67.0) < 0.5 for p in stops)                            # the road runs 7 km inland of the coast
+    assert s["bearings"] == len(stops) and s["blocked"] == 0                       # nothing between the plain and the hill
+    assert 1.5 < s["rms_error_deg"] < 6.0                                          # 2 deg compass and 3 deg site error
+    fix = s["fix"]
+    assert fix["inside"] and fix["miss_km"] < 3.0 and fix["major_km"] < 5.0
+    majors = [p["fix"]["major_km"] for p in stops if "fix" in p]
+    assert majors[-1] < 0.3 * majors[2]                                             # the ellipse tightens as bearings cross
+    assert all(len(p["spectrum_db"]) == 180 and max(p["spectrum_db"]) == 0 for p in stops)
