@@ -124,6 +124,56 @@ the flight needed, 15 km for 1.4 m from 759 km, a 2 s dwell. The demo forms the 
 with the strip pass (5 m, with a 50 MHz pulse) and with that dwell and 150 MHz; a mooring buoy measures
 1.24 m along the track and 1.43 m in range.
 
+## Ships at sea
+
+`ew_toolbox.sar.maritime` puts a ship on a C-band pass from 600 km (`Pass`: 10 m antenna, 7.5 km/s,
+PRF 1.25 times the Doppler band) and works three problems a maritime analyst meets. `ew-toolbox sar-sea
+--part ati|ghosts|refocus` draws each.
+
+**Along-track interferometry.** Two receive antennas a baseline `B` apart along the track see the same
+patch of sea `B / 2V` apart in time (one transmitter, so half the baseline counts). A scatterer closing
+at `v_r` turns the phase between the two images by `2 pi B v_r / (lambda V)`, which wraps at the blind
+speed `lambda V / B`. The same motion draws the ship `R v_r / V` along the track from where it is. A
+15 kn ship heading 60 degrees off the track closes at 4.01 m/s; the measured phase gives 4.01 m/s, and
+moving the brightest pixel back by `R v_r / V` puts it 28 m from the centre of a 120 m hull, where it
+had been drawn 416 m away. The sea's orbital motion (0.6 m/s here) spreads its phase; three times that
+spread sets the smallest range rate the phase can see; that minimum detectable velocity and the blind
+speed are the measures Makhoul et al. use to compare maritime GMTI missions. SIMP (Gao, Wang and Lai) multiplies the
+interferometric magnitude by `1 - cos(phase - sea phase)`, so it is large only where a pixel is both
+bright and moving; here the ship scores 227 and the sea, away from the ship, 0.01 at its 99.9th
+percentile.
+
+![ATI](sar_sea/ati.png)
+
+**Azimuth ghosts.** The antenna's pattern is not zero outside its main beam, and the pulse rate samples
+the Doppler spectrum, so a bright ship's sidelobe echoes fold back in as copies `lambda R PRF / 2V` along
+the track: 5.2 km here. `echoes(..., antenna_m=)` now weights each echo by the two-way pattern
+`sinc^2(D sin(theta) / lambda)`, so the ghosts appear without being put in. Their level matches the
+azimuth-ambiguity-to-signal ratio over the processed band (`aasr_db`): -27.4 dB measured against
+-27.3 dB per side without sea clutter. A ghost can be brighter than a small real ship, so it has to be
+told apart some other way. Split the aperture into looks, as Kang, Lee and Han do: a real ship sits at
+the same range in every look, but a ghost is made from echoes at a different squint, so its range walks
+from look to look, by about `offset x beam / sin(incidence)` across the aperture (40 m here). With six
+looks the ship drifts 5 m and the ghosts 26 and 37 m, and lining a ghost's looks up sharpens it
+(its Renyi entropy falls), which the ship's does not. `ghosts()` calls a chip a ghost when it drifts more
+than 15 m. Xu, Xia and Hong take the other route and keep the ghosts out of the image as it is formed.
+
+![Ghosts](sar_sea/ghosts.png)
+
+**Refocusing.** A ship moving along the track changes the Doppler history the image was formed for, so
+it smears along the track. Forming the chip again with the pixels moving (`backproject(...,
+velocity=, times=)`) at a trial speed and keeping the speed with the lowest image entropy refocuses it,
+the idea behind minimum-entropy refocusing (Dong, Liu and Jin give a fast, space-variant version). For a
+14 kn ship 15 degrees off the track the search finds 7.0 m/s along the track (true 6.96); with the range
+rate from the image shift, that is 14.1 kn on 14.9 degrees.
+
+![Refocus](sar_sea/refocus.png)
+
+These scenes keep the simplifications below, except that they use the antenna pattern and so have
+azimuth ambiguities. The ship is a cloud of point scatterers moving rigidly, with no roll, pitch or yaw,
+which in rough seas often blur a ship more than its speed does. The sea is points with Gaussian orbital
+velocities and no waves, and the two receive channels are perfectly matched.
+
 ## What is simplified
 
 Flat earth and a straight track; the radar stands still for each pulse; scatterers are isotropic; no
@@ -145,3 +195,14 @@ atmosphere and errors in the baseline; real height maps are limited by those, no
 - P. A. Rosen and others, "Synthetic aperture radar interferometry", *Proceedings of the IEEE* 88, 2000.
 - R. Bamler and P. Hartl, "Synthetic aperture radar interferometry", *Inverse Problems* 14, 1998.
 - W. W. Goj, *Synthetic Aperture Radar and Electronic Warfare*, Artech House, 1993.
+- G. Gao, X. Wang and T. Lai, "Detection of moving ships based on a combination of magnitude and phase in
+  along-track interferometric SAR, Part I: SIMP metric and its performance", *IEEE Trans. Geoscience and
+  Remote Sensing* 53(7), 2015.
+- E. Makhoul, A. Broquetas, J. Ruiz Rodon, Y. Zhan and F. Ceba, "A performance evaluation of SAR-GMTI
+  missions for maritime applications", *IEEE Trans. Geoscience and Remote Sensing* 53(5), 2015.
+- M.-S. Kang, S.-J. Lee and S. Han, "Image-domain discrimination of real ship targets and azimuth-ambiguity
+  ghosts in maritime SAR images", *IEEE Access*, 2026, doi:10.1109/ACCESS.2026.3703874.
+- G. Xu, X.-G. Xia and W. Hong, "Nonambiguous SAR image formation of maritime targets using weighted sparse
+  approach", *IEEE Trans. Geoscience and Remote Sensing* 56(3), 2018.
+- J. Dong, P. Liu and Y.-Q. Jin, "Refocusing of moving ships in spaceborne SAR imagery via space-variant
+  phase compensation", *IEEE Trans. Geoscience and Remote Sensing* 64, 2026, 5211114.

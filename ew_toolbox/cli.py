@@ -403,6 +403,15 @@ def _add_scene_commands(sub) -> None:
     sf.add_argument("--seed", type=int, default=3)
     sf.add_argument("--out", default="sea_fading.png")
 
+    ss = sub.add_parser("sar-sea", help="Ships in SAR images: along-track interferometry puts a moving ship back on "
+                                        "its wake, azimuth ghosts told from ships, and a smeared ship refocused")
+    ss.add_argument("--part", choices=["ati", "ghosts", "refocus"], default="ati")
+    ss.add_argument("--speed-kn", type=float, default=None, help="Ship speed (default 15 kn for ati, 14 kn for refocus)")
+    ss.add_argument("--heading-deg", type=float, default=None, help="Heading from the track (default 60 for ati, 15 for refocus)")
+    ss.add_argument("--baseline-m", type=float, default=5.0, help="ATI receive baseline")
+    ss.add_argument("--no-clutter", action="store_true", help="Ghosts without sea clutter")
+    ss.add_argument("--out", default=None, help="PNG (default sar_<part>.png)")
+
     sk = sub.add_parser("satcom-link", help="Satellite link through a transparent transponder: clear sky, rain "
                                             "(ITU-R P.618), and a jammer on the uplink")
     sk.add_argument("--dish-m", type=float, default=2.4)
@@ -591,6 +600,25 @@ def _run_sea_command(args) -> None:
     figs[key].savefig(args.out, dpi=130, bbox_inches="tight")
     plt.close(figs[key])
     print(f"Saved {args.out}")
+
+
+def _run_sar_sea(args) -> None:
+    import matplotlib.pyplot as plt
+
+    from .sar import demos
+
+    kw = {k: v for k, v in (("speed_kn", args.speed_kn), ("heading_deg", args.heading_deg)) if v is not None}
+    if args.part == "ati":
+        lines, figs, _ = demos.run_ati(baseline_m=args.baseline_m, **kw)
+    elif args.part == "ghosts":
+        lines, figs, _ = demos.run_ghosts(clutter=not args.no_clutter)
+    else:
+        lines, figs, _ = demos.run_refocus(**kw)
+    out = args.out or f"sar_{args.part}.png"
+    print("\n".join(lines))
+    figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+    plt.close(figs[args.part])
+    print(f"Saved {out}")
 
 
 def _run_terrain_los(args) -> None:
@@ -885,6 +913,9 @@ def main() -> None:
 
     elif args.cmd.startswith("sea-"):
         _run_sea_command(args)
+
+    elif args.cmd == "sar-sea":
+        _run_sar_sea(args)
 
     elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission"):
         _run_scene_command(args)

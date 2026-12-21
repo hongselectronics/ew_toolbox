@@ -74,7 +74,7 @@ class History:
 
 def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz: float, margin_m: float = 60.0,
            oversample: float = 1.5, noise: float = 0.0, jam=0.0, seed: int = 0, velocities=None, times=None,
-           range_offset_m=0.0, doppler_hz=0.0, receivers=None) -> History:
+           range_offset_m=0.0, doppler_hz=0.0, receivers=None, antenna_m: float | None = None) -> History:
     """Range-compressed echoes of point scatterers, seen from each radar position.
 
     ``scatterers`` is (n, 3) and ``positions`` (n_pulses, 3), in metres. ``amplitudes`` may be
@@ -86,6 +86,12 @@ def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz:
     or one per scatterer, turn it into a repeater's copy: the pulse comes back from the repeater's
     place, later by the offset and turning in phase at the Doppler rate. ``receivers`` gives a
     receive antenna somewhere other than the transmitter, one position per pulse.
+
+    ``antenna_m`` weights each echo by the two-way pattern of a uniform antenna that long, pointed
+    broadside (perpendicular to the track, along x): ``sinc^2(D sin(theta) / lambda)``, with ``theta``
+    the angle off broadside. Without it every echo has full strength, as if the antenna saw everywhere.
+    Echoes from the pattern's sidelobes, sampled at the pulse rate, are what put azimuth-ambiguity
+    ghosts in an image.
     """
     sc, pos = np.atleast_2d(np.asarray(scatterers, float)), np.atleast_2d(np.asarray(positions, float))
     amp = np.broadcast_to(np.asarray(amplitudes, complex), (len(sc),))
@@ -99,6 +105,9 @@ def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz:
         dist = 0.5 * (dist + np.linalg.norm(rx[:, None, :] - where, axis=2))             # out from one antenna, back to the other
     dist = dist + np.broadcast_to(np.asarray(range_offset_m, float), (len(sc),))[None, :]
     turn = np.exp(2j * np.pi * np.broadcast_to(np.asarray(doppler_hz, float), (len(sc),))[None, :] * when[:, None])
+    if antenna_m is not None:
+        off = (where[..., 0] - pos[:, None, 0]) / np.maximum(np.linalg.norm(pos[:, None, :] - where, axis=2), 1.0)
+        turn = turn * np.sinc(antenna_m * off / wavelength_m) ** 2                       # two-way pattern, sin(theta) = along / range
     r0 = float(dist.min() - margin_m)
     n_bins = int(np.ceil((dist.max() + margin_m - r0) / dr)) + 1
     out = np.zeros(len(pos) * n_bins, complex)
@@ -120,11 +129,18 @@ def echoes(scatterers, amplitudes, positions, wavelength_m: float, bandwidth_hz:
     return History(pulses, pos, r0, dr, wavelength_m, res, rx)
 
 
-def backproject(history: History, x, y, z=0.0, snapshots=None, upsample: int = 8):
+def backproject(history: History, x, y, z=0.0, snapshots=None, upsample: int = 8, beam_rad: float | None = None,
+                velocity=None, times=None, pulses=None):
     """Form the image on the ground grid ``x`` (columns) by ``y`` (rows) at height ``z``, metres.
 
     Returns the complex image, (len(y), len(x)). With ``snapshots``, a list of pulse counts, it
     returns the list of images formed from the first so many pulses instead.
+
+    ``beam_rad`` limits each pixel to the pulses that saw it within half that angle of broadside,
+    the processed Doppler bandwidth of a real processor; without it every pulse counts everywhere.
+    ``velocity`` (3,) in m/s, with the pulse ``times``, focuses on scatterers moving that way: each
+    pixel is followed along the track it would have had. ``pulses`` (an index array or a slice)
+    uses only those pulses, for sub-aperture looks.
     """
     h = history
     n_p, n_b = h.pulses.shape
@@ -137,17 +153,27 @@ def backproject(history: History, x, y, z=0.0, snapshots=None, upsample: int = 8
     gz = np.broadcast_to(np.asarray(z, float), gx.shape)
     image, shots, last = np.zeros(gx.shape, complex), [], n_b * upsample - 2
     want = sorted(set(int(s) for s in snapshots)) if snapshots is not None else []
-    for p in range(n_p):
+    use = np.arange(n_p)[pulses] if pulses is not None else np.arange(n_p)
+    vel = None if velocity is None else np.asarray(velocity, float)
+    for p in use:
         px, py, pz = h.positions[p]
-        d = np.sqrt((gx - px) ** 2 + (gy - py) ** 2 + (gz - pz) ** 2)
+        if vel is not None:
+            t = float(times[p])
+            ax, ay, az = gx + vel[0] * t, gy + vel[1] * t, gz + vel[2] * t
+        else:
+            ax, ay, az = gx, gy, gz
+        d = np.sqrt((ax - px) ** 2 + (ay - py) ** 2 + (az - pz) ** 2)
         if h.receivers is not None:
             qx, qy, qz = h.receivers[p]
-            d = 0.5 * (d + np.sqrt((gx - qx) ** 2 + (gy - qy) ** 2 + (gz - qz) ** 2))
+            d = 0.5 * (d + np.sqrt((ax - qx) ** 2 + (ay - qy) ** 2 + (az - qz) ** 2))
         u = np.clip((d - h.r0) / h.dr * upsample, 0, last)
         i = u.astype(int)
         f = u - i
         row = fine[p]
-        image += ((1 - f) * row[i] + f * row[i + 1]) * np.exp(4j * np.pi * d / h.wavelength_m)
+        term = ((1 - f) * row[i] + f * row[i + 1]) * np.exp(4j * np.pi * d / h.wavelength_m)
+        if beam_rad is not None:
+            term = term * (np.abs(ax - px) <= 0.5 * beam_rad * d)
+        image += term
         if p + 1 in want:
             shots.append(image.copy())
     return shots if snapshots is not None else image
