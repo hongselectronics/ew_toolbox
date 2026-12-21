@@ -29,6 +29,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `17_modulation_classification.py` | constellations named from cumulants; carrier offset found and removed | about 10 s |
 | `18_stap.py` | the clutter ridge, SINR loss with a jammer, a slow mover found among clutter | about 5 s |
 | `19_sar_ocean_waves.py` | a wind sea imaged from the air and from space; wave direction from two looks | about 5 s |
+| `20_recordings.py` | SigMF and raw IQ files; bearings from a five-channel capture; a modulation named blind | seconds |
 
 ## Setting it up
 

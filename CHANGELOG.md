@@ -91,7 +91,14 @@
   wavelength, as Yoshida found); wave visibility against R/V by direction (bunching first strengthens azimuth
   waves, then scrambles them); and wave direction from the imaginary part of two looks' cross spectrum (Bao and
   Alpers), right in all 24 cases tried. Spyder script `examples/19_sar_ocean_waves.py`.
-- **A guided tour** (`docs/tour.md`): the nineteen Spyder scripts in a learning order, each with what to look at,
+- **Your own recordings** (`ew_toolbox/recordings.py`, `iq-info`, `iq-make`, `modclass-file`; `df-file --file`).
+  SigMF read and write (eight data types, several channels, sample rate and centre frequency from the metadata),
+  raw `.cfile`/`.cs16`/`.cs8`/`.cu8` and two-channel IQ WAV. A blind front end for modulation classification
+  (`modclass.blind`): carrier, symbol rate, root-raised-cosine matched filter, timing and noise floor found from
+  the samples alone; on test bursts it reads the rate to 0.2 % and Es/N0 to a dB and names all six
+  constellations. `iq-make` writes SigMF test captures to try the chain before the hardware. Spyder script
+  `examples/20_recordings.py`; `docs/recordings.md`.
+- **A guided tour** (`docs/tour.md`): the twenty Spyder scripts in a learning order, each with what to look at,
   one change to try and what it should do, and the page to read next.
 
 ### Fixed

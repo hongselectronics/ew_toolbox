@@ -55,10 +55,15 @@ ew-toolbox modclass               # --symbols 4096 --snr-db 5
 
 ![The cumulant plane, accuracy against SNR, and the confusion matrix at 5 dB](modclass/modclass.png)
 
+## From a recording
+
+`modclass-file` finds the carrier, symbol rate, matched filter and timing blind, then classifies
+(`ew_toolbox.modclass.blind`); [`recordings.md`](recordings.md) has the steps, the file formats and the limits.
+
 ## Limits
 
-- One sample a symbol with known timing: in practice the symbol rate comes first (the cyclic features in
-  `ew_toolbox.lpi` find it) and then matched filtering and timing recovery.
+- `classify` itself wants one sample a symbol at the right timing; `modclass.blind.analyse` gets there from
+  raw samples.
 - Noise power is taken as known; it can be estimated from an empty channel nearby.
 - Only fourth-order features: constellations whose fourth-order cumulants nearly coincide need
   sixth-order ones as well.

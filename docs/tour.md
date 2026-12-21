@@ -1,6 +1,6 @@
 # A guided tour in Spyder
 
-This is a route through the nineteen example scripts, in an order that builds up: first the arithmetic, then
+This is a route through the twenty example scripts, in an order that builds up: first the arithmetic, then
 the signals an ESM receiver sees, then finding where they come from, then radar processing and imaging, then
 propagation, and last the countermeasures and whole scenarios. Each stop names the script, what to look at
 once it has run, one change to try and what that change should do, and the page to read next. Setup is in
@@ -118,6 +118,14 @@ most scripts take seconds.
 **`10_scenarios_and_tacview.py`**: the mission run six ways, and a Tacview recording written next to the script.
 - Open the `.acmi` file in Tacview to watch it.
 - Read next: [`ops.md`](ops.md) and [`tacview.md`](tacview.md).
+
+## 8. Your own data (15 minutes)
+
+**`20_recordings.py`**: SigMF files written and read back, a modulation named blind, bearings from a five-channel
+capture.
+- Look at `rec.describe()` and at `a`, the blind analysis: carrier offset, symbol rate, Es/N0 and the name.
+- Try: point `recordings.read` at one of your own captures (SigMF, `.cfile`, `.cs16`, `.cs8`, `.cu8` or IQ `.wav`).
+- Read next: [`recordings.md`](recordings.md).
 
 ## Where next
 

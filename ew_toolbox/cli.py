@@ -475,11 +475,14 @@ def _add_scene_commands(sub) -> None:
     dff.add_argument("--compass-deg", type=float, default=2.0, help="Heading error of the car (deg rms)")
     dff.add_argument("--snr-1km-db", type=float, default=12.0)
     dff.add_argument("--out", default="df_fix.png")
-    dfi = sub.add_parser("df-file", help="Bearings from recorded multichannel IQ (a .npy array or raw RTL-SDR "
+    dfi = sub.add_parser("df-file", help="Bearings from recorded multichannel IQ (SigMF, a .npy array or raw RTL-SDR "
                                          "files, one per channel)")
     dfi.add_argument("--npy", default=None, help="Complex array, (channels, samples)")
     dfi.add_argument("--rtl", nargs="+", default=None, help="Raw 8-bit RTL-SDR files, one per channel, in order")
-    dfi.add_argument("--freq-mhz", type=float, required=True)
+    dfi.add_argument("--file", default=None, help="A SigMF recording (channels interleaved) or a raw file with --channels")
+    dfi.add_argument("--channels", type=int, default=None, help="Channels interleaved in a raw --file")
+    dfi.add_argument("--fmt", default=None, help="Raw --file format (SigMF datatype name, e.g. ci16_le); default from the extension")
+    dfi.add_argument("--freq-mhz", type=float, default=None, help="Carrier (default: the SigMF file's centre frequency)")
     dfi.add_argument("--array", choices=["circle", "line", "adcock"], default="circle")
     dfi.add_argument("--elements", type=int, default=5)
     dfi.add_argument("--radius-m", type=float, default=None, help="Circle radius (default: neighbours half a wavelength apart)")
@@ -491,6 +494,38 @@ def _add_scene_commands(sub) -> None:
     dfi.add_argument("--cal-npy", default=None, help="Recording of a source at a known bearing, for channel calibration")
     dfi.add_argument("--cal-az-deg", type=float, default=None)
     dfi.add_argument("--out", default="df_file.png")
+
+    ii = sub.add_parser("iq-info", help="Describe an IQ recording: SigMF, raw (.cfile .cs16 .cs8 .cu8) or IQ WAV")
+    ii.add_argument("file")
+    ii.add_argument("--fmt", default=None)
+    ii.add_argument("--channels", type=int, default=1)
+    ii.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) for files that do not say it")
+
+    im = sub.add_parser("iq-make", help="Write a test recording as SigMF: a pulse-shaped digital signal (for "
+                                        "modclass-file) or a multichannel DF capture (for df-file)")
+    im.add_argument("--kind", choices=["signal", "df"], default="signal")
+    im.add_argument("--signal", choices=["BPSK", "4PAM", "QPSK", "8PSK", "16QAM", "64QAM"], default="QPSK")
+    im.add_argument("--symbols", type=int, default=4000)
+    im.add_argument("--sps", type=float, default=5.3, help="Samples a symbol (need not be whole)")
+    im.add_argument("--esn0-db", type=float, default=15.0)
+    im.add_argument("--offset", type=float, default=0.01, help="Carrier offset, cycles a sample")
+    im.add_argument("--fs", type=float, default=1.0e6)
+    im.add_argument("--freq-mhz", type=float, default=446.0)
+    im.add_argument("--elements", type=int, default=5, help="DF capture: channels on a circle")
+    im.add_argument("--az-deg", type=float, nargs="+", default=[95.0], help="DF capture: transmitter bearings")
+    im.add_argument("--datatype", default="ci16_le")
+    im.add_argument("--out", default="test_recording", help="Base name; writes <out>.sigmf-data and .sigmf-meta")
+
+    mf = sub.add_parser("modclass-file", help="Name a recorded signal's modulation: carrier, symbol rate, matched "
+                                              "filter and timing found blind, then the cumulant classifier")
+    mf.add_argument("file")
+    mf.add_argument("--fmt", default=None)
+    mf.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) if the file does not say it")
+    mf.add_argument("--channel", type=int, default=0)
+    mf.add_argument("--start", type=int, default=0, help="First sample")
+    mf.add_argument("--samples", type=int, default=None)
+    mf.add_argument("--rolloff", type=float, default=0.35)
+    mf.add_argument("--out", default="modclass_file.png")
 
     ss = sub.add_parser("sar-sea", help="Ships in SAR images: along-track interferometry puts a moving ship back on "
                                         "its wake, azimuth ghosts told from ships, and a smeared ship refocused")
@@ -696,7 +731,7 @@ def _run_df_command(args) -> None:
 
     from .df import demos
 
-    f = args.freq_mhz * 1e6
+    f = args.freq_mhz * 1e6 if args.freq_mhz is not None else None
     if args.cmd == "df-file":
         lines, figs, _ = _df_file(args)
         key = "file"
@@ -723,12 +758,20 @@ def _df_file(args):
     import matplotlib.pyplot as plt
     import numpy as np
 
+    from . import recordings
     from .df import arrays, estimate, files
 
+    rec = None
+    if sum(a is not None for a in (args.npy, args.rtl, args.file)) != 1:
+        raise SystemExit("give exactly one of --npy, --rtl or --file")
+    if args.file:
+        rec = recordings.read(args.file, channels=args.channels or args.elements, fmt=args.fmt)
+    if args.freq_mhz is None:
+        if rec is None or not rec.center_freq:
+            raise SystemExit("--freq-mhz is needed: the recording does not say its centre frequency")
+        args.freq_mhz = rec.center_freq / 1e6
     f = args.freq_mhz * 1e6
     lam = arrays.C / f
-    if (args.npy is None) == (args.rtl is None):
-        raise SystemExit("give exactly one of --npy or --rtl")
     if args.array == "circle":
         radius = args.radius_m or arrays.uca_radius_for(f, args.elements)
         arr = arrays.uca(args.elements, radius, args.first_az_deg, clockwise=not args.counterclockwise)
@@ -736,7 +779,10 @@ def _df_file(args):
         arr = arrays.ula(args.elements, args.spacing_m or lam / 2)
     else:
         arr = arrays.adcock(args.spacing_m or 0.15 * lam)
-    x = files.load_npy(args.npy, arr.size) if args.npy else files.load_rtl_u8(args.rtl)
+    if rec is not None:
+        x = rec.x
+    else:
+        x = files.load_npy(args.npy, arr.size) if args.npy else files.load_rtl_u8(args.rtl)
     if len(x) != arr.size:
         raise SystemExit(f"the recording has {len(x)} channels; the {arr.name} has {arr.size}")
     lines = [f"{arr.name} at {args.freq_mhz:g} MHz, {x.shape[1]} samples per channel"]
@@ -1192,6 +1238,66 @@ def main() -> None:
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])
         print(f"Saved {out}")
+
+    elif args.cmd == "iq-info":
+        from . import recordings
+
+        rec = recordings.read(args.file, fmt=args.fmt, channels=args.channels, sample_rate=args.fs)
+        if args.fs and not rec.sample_rate:
+            rec.sample_rate = args.fs
+        print(rec.describe())
+        for a in rec.annotations[:10]:
+            print("  annotation:", {k: v for k, v in a.items() if k.startswith("core:")})
+
+    elif args.cmd == "iq-make":
+        import numpy as np
+
+        from . import recordings
+
+        if args.kind == "signal":
+            from .modclass import blind
+
+            x = blind.waveform(args.signal, args.symbols, 8, 0.35, args.esn0_db, 0.0, rng=1)
+            x = blind._resample(x, args.sps / 8)
+            x = x * np.exp(2j * np.pi * args.offset * np.arange(len(x)))
+            x = 0.25 * x / np.sqrt(np.mean(np.abs(x) ** 2))
+            desc = (f"ew_toolbox test: {args.signal}, {args.sps} samples a symbol, Es/N0 {args.esn0_db} dB, "
+                    f"carrier offset {args.offset} cycles a sample")
+        else:
+            from .df import arrays, simulate
+
+            f = args.freq_mhz * 1e6
+            arr = arrays.uca(args.elements, arrays.uca_radius_for(f, args.elements))
+            x = simulate.snapshots(arr, f, [simulate.Source(a, 15.0) for a in args.az_deg], int(args.symbols), seed=1)
+            x = 0.05 * x
+            desc = f"ew_toolbox test: {arr.name}, sources at {args.az_deg} deg, 15 dB per element"
+        d, m = recordings.write_sigmf(args.out, x, args.fs, args.freq_mhz * 1e6, args.datatype, desc)
+        print(f"wrote {d} and {m}: {desc}")
+
+    elif args.cmd == "modclass-file":
+        import matplotlib.pyplot as plt
+        import numpy as np
+
+        from . import recordings
+        from .modclass import blind
+
+        rec = recordings.read(args.file, fmt=args.fmt, samples=args.samples, offset=args.start)
+        fs = rec.sample_rate or args.fs
+        a = blind.analyse(rec.x[args.channel], rolloff=args.rolloff)
+        print(rec.describe())
+        rate = f"{a.symbol_rate * fs / 1e3:.3f} kBd" if fs else f"{a.symbol_rate:.5f} symbols a sample"
+        off = f"{a.carrier_offset * fs / 1e3:+.3f} kHz" if fs else f"{a.carrier_offset:+.5f} cycles a sample"
+        print(f"  carrier offset {off}, symbol rate {rate} ({1 / a.symbol_rate:.3f} samples a symbol)")
+        print(f"  Es/N0 about {a.esn0_db:.1f} dB; residual offset {a.residual_offset:+.5f} cycles a symbol removed")
+        print(f"  |C40| {abs(a.cumulants['c40']):.3f}, C42 {a.cumulants['c42']:.3f}: {a.label}")
+        fig, ax = plt.subplots(figsize=(5, 5), layout="constrained")
+        s = a.symbols / np.sqrt(np.mean(np.abs(a.symbols) ** 2))
+        ax.plot(s.real, s.imag, ".", ms=2, alpha=0.5)
+        ax.set_aspect("equal")
+        ax.set_title(f"Recovered symbols: {a.label}", fontsize=10)
+        fig.savefig(args.out, dpi=130)
+        plt.close(fig)
+        print(f"Saved {args.out}")
 
     elif args.cmd == "lpi":
         import matplotlib.pyplot as plt
