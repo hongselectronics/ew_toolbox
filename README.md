@@ -51,6 +51,8 @@ Open-source electronic warfare analysis tools in Python. There are twenty-three 
    - foF2, hmF2 and MUF(3000) anywhere on Earth from IRI's CCIR/URSI maps,
      with IGRF-14 for the magnetic dip (checked against IRI-2016)
    - ionospheric delay, dispersion and Faraday rotation on satellite links
+   - point-to-point circuit prediction through a day: MUF, FOT, LUF and SNR
+     by frequency and hour
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
    - ground wave over a spherical Earth (residue series) and sea-echo
@@ -344,6 +346,7 @@ ew-toolbox hf-day --out hf_day.png --gif hf_day.gif
 ew-toolbox hf-maps --lat 39.78 --lon -84.08 --time 2026-12-21T15:00 --world f2_world.png
 ew-toolbox hf-muf --maps-at 45,-40 --maps-time 2026-12-21T15:00 --ranges-km 1000,2000,3000
 ew-toolbox iono-link --el 30 --freq-mhz 250 --bandwidth-mhz 5 --time 2026-12-21T18:00
+ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --bounce-ground sea
 ```
 
 **What it covers:**

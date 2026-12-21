@@ -171,6 +171,27 @@ def _add_hf_commands(sub) -> None:
                     help="Also give the F2 peak at the midpoint of a path to this point")
     mp.add_argument("--out", default="hf_maps.png", help="Day and profile figure ('' for none)")
     mp.add_argument("--world", default=None, help="Also draw world maps of foF2 and hmF2 at this UT to this PNG")
+    hl = sub.add_parser("hf-link", help="Point-to-point HF circuit through a day: MUF, FOT, LUF and SNR by frequency "
+                                         "and hour, from IRI's maps at the control points (table + PNG)")
+    hl.add_argument("--tx", default="39.78,-84.08", metavar="LAT,LON", help="Transmitter (default Dayton)")
+    hl.add_argument("--rx", default="51.5,-0.1", metavar="LAT,LON", help="Receiver (default London)")
+    hl.add_argument("--date", default=None, help="UTC day, e.g. 2026-12-21 (default today)")
+    hl.add_argument("--ssn", type=float, default=70.0, help="12-month sunspot number on IRI's scale")
+    hl.add_argument("--power-w", type=float, default=100.0)
+    hl.add_argument("--tx-ant", default="dipole", help="Antenna kit at the transmitter (see hf-antenna)")
+    hl.add_argument("--rx-ant", default="dipole", help="Antenna kit at the receiver")
+    hl.add_argument("--design-mhz", type=float, default=None,
+                    help="Cut the antennas for this frequency (default: scaled to every frequency)")
+    hl.add_argument("--ground", default="wet", help="Ground under both antennas: perfect, sea, wet, dry, very dry")
+    hl.add_argument("--bounce-ground", default="wet", help="Ground at the reflections between hops (sea for an ocean)")
+    hl.add_argument("--bandwidth-hz", type=float, default=3000.0)
+    hl.add_argument("--snr-db", type=float, default=10.0, help="SNR the service needs in that bandwidth")
+    hl.add_argument("--excess-db", type=float, default=9.0, help="Lumped losses the model leaves out")
+    hl.add_argument("--noise-env", default="rural", choices=["quiet rural", "rural", "residential", "business"])
+    hl.add_argument("--maps", choices=["ursi", "ccir"], default="ursi")
+    hl.add_argument("--budget", default=None, metavar="UT,MHZ", help="Also print the link budget at this hour and "
+                                                                     "frequency")
+    hl.add_argument("--out", default="hf_link.png")
     il = sub.add_parser("iono-link", help="Ionospheric delay, dispersion and Faraday rotation on a ground-to-space "
                                           "path (satellite links, space radar, GNSS)")
     il.add_argument("--lat", type=float, default=39.78)
@@ -1166,7 +1187,7 @@ def main() -> None:
     elif args.cmd == "iq-monobit-demo":
         _run_monobit_demo(args)
 
-    elif args.cmd in ("hf-maps", "iono-link"):
+    elif args.cmd in ("hf-maps", "iono-link", "hf-link"):
         _run_maps_command(args)
 
     elif args.cmd.startswith("hf-"):
@@ -1914,7 +1935,7 @@ def _run_hf_command(args) -> None:
 def _run_maps_command(args) -> None:
     from .hf import ccir
 
-    when = _utc_time(args.time)
+    when = _utc_time(getattr(args, "time", None) or getattr(args, "date", None))
     if args.cmd == "hf-maps":
         p = ccir.peak(args.lat, args.lon, when, args.ssn, maps=args.maps)
         print("\n".join(ccir.summary_lines(p)))
@@ -1929,6 +1950,25 @@ def _run_maps_command(args) -> None:
         if args.world:
             ccir.plot_world(when, args.ssn, mark=(args.lat, args.lon), maps=args.maps).savefig(args.world, dpi=120)
             print(f"Saved {args.world}")
+        return
+    if args.cmd == "hf-link":
+        from .hf import link
+
+        tx = tuple(float(v) for v in args.tx.split(","))
+        rx = tuple(float(v) for v in args.rx.split(","))
+        print(f"Predicting {link.great_circle_km(*tx, *rx):.0f} km through 24 hours (about 20 s)...", flush=True)
+        pred = link.predict(tx, rx, when, args.ssn, power_w=args.power_w, tx_antenna=args.tx_ant,
+                            rx_antenna=args.rx_ant, design_mhz=args.design_mhz, tx_ground=args.ground,
+                            rx_ground=args.ground, bounce_ground=args.bounce_ground, bandwidth_hz=args.bandwidth_hz,
+                            required_snr_db=args.snr_db, excess_db=args.excess_db, noise_env=args.noise_env,
+                            maps=args.maps)
+        print("\n".join(pred.lines()))
+        if args.budget:
+            ut, f = (float(v) for v in args.budget.split(","))
+            print("\n".join(pred.budget_lines(ut, f)))
+        if args.out:
+            link.plot(pred).savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
         return
     from .hf import transiono
 

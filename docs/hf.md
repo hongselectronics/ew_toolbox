@@ -271,6 +271,56 @@ an alpha-Chapman layer joined to the F2 bottomside by the larger density), and I
 These are monthly medians for a quiet day. With a Fortran compiler and `pip install iri2016`,
 `ccir.iri2016_table(when, lat, lon)` gives the full IRI profile as a `ProfileTable` instead.
 
+### A circuit through the day (`link.py`)
+
+`hf-link` answers the question VOACAP or ITU-R P.533 answer for a fixed link: which frequencies work between two
+places, and when. Each n-hop mode reflects at the middle of each hop; the profile there comes from the maps and
+each hop is ray-traced through its own profile, which gives the hop's MUF, the elevation of the low ray and its
+group path. The signal is transmit power, both antennas' gains at that elevation over their ground, spreading
+over the group path, D-region absorption for each hop with the sun's zenith angle at its control point, the
+loss at each ground bounce, and a lumped excess loss (`--excess-db`, 9 dB) for what is left out. The noise is
+P.372's atmospheric, galactic and man-made noise at the receiver's local time; the LUF is the lowest frequency
+whose SNR reaches what the service needs. The optimum working frequency is 0.85 MUF.
+
+```bash
+ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --ssn 70 --bounce-ground sea --budget 15,19
+```
+
+```text
+6290 km path, 2026-12-21, sunspot number 70; SNR needed 10 dB
+   UT    MUF    FOT    LUF   best freq / SNR   mode
+   0.0    9.7    8.2      -     7.5 MHz /  -1.0 dB   3F
+   3.0   10.5    8.9      -     6.5 MHz /   5.8 dB   4F
+   6.0    8.1    6.8      -     5.0 MHz /   2.7 dB   4F
+   9.0    9.4    8.0      -     6.0 MHz /   5.2 dB   4F
+  12.0   16.8   14.2      -    12.5 MHz /   2.9 dB   3F
+  15.0   29.1   24.7   17.5    19.0 MHz /  14.4 dB   4F
+  18.0   19.9   16.9      -    14.5 MHz /   3.4 dB   3F
+  21.0   12.0   10.2      -     8.5 MHz /  -2.2 dB   3F
+15 UT, 19 MHz, strongest mode 4F at 14.6 deg elevation
+  transmit power           20.0 dBW
+  transmit antenna         +5.2 dBi
+  receive antenna          +5.2 dBi
+  spreading (6734 km)   -134.6 dB
+  D-region absorption      -7.8 dB
+  ground bounces           -1.1 dB
+  excess loss              -9.0 dB
+  signal                 -122.0 dBW
+  noise in bandwidth     -136.0 dBW (F_a 33.2 dB)
+  SNR (all modes)          14.4 dB
+```
+
+(The table above is every third hour; the command prints every second.) With 100 W and dipoles the path is open
+for 10 dB SSB only in the early afternoon UT, on 17.5 to 24 MHz.
+
+![Dayton to London through a December day](hf/hf_link_dayton_london.png)
+
+`--budget UT,MHZ` prints the strongest mode's budget term by term, so you can see what sets the answer (here
+the spreading over 6700 km of group path dominates). This is a median-day prediction that has **not been compared with VOACAP or P.533 output**: it has no
+day-to-day variability or reliability figures, no E-layer screening, and its atmospheric noise is a one-site,
+one-season curve (`noise.py`). Treat its SNR as good to 10 dB or so, and its MUF as good as the maps' (see
+above). The path is great-circle: no long path, no chordal hops.
+
 ### Through the ionosphere: satellite links and space radar (`transiono.py`)
 
 Above the MUF a signal goes through, but the ionosphere still delays it, spreads it across its band and turns
