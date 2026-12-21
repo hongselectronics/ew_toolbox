@@ -491,6 +491,10 @@ def plot_world(when: datetime, ssn, mark=None, step_deg: float = 2.0, **kw):
                    linewidths=1.4, linestyles="--")
         ax.contour(lon_plot[0][order], lat, np.asarray(p.chi)[:, order], levels=[90.0], colors="#c47a00",
                    linewidths=1.4, linestyles=":")
+        from .area import world_outlines
+
+        for ring in world_outlines():
+            ax.plot(ring[:, 0], ring[:, 1], color="#4d4d4d", lw=0.4)
         if mark is not None:
             ax.plot(((mark[1] + 180) % 360) - 180, mark[0], marker="o", ms=6, mfc="white", mec="black")
         ax.set_ylabel("Latitude, deg")
