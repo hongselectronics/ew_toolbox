@@ -27,6 +27,11 @@
   the day at the link's frequency and at UHF; `satcom-locate` gives the TDOA and FDOA bias the two uplinks'
   ionosphere puts on the jammer's fix (`satcom.locate.ionosphere_bias`: nothing at Ku band, under half a
   kilometre at UHF). `transiono.faraday_loss_db`, `to_target` and `stec_rate`.
+- **Rays through an ionosphere that changes along the path** (`ew_toolbox/hf/raytrace2d.py`, `hf-path`): a
+  vertical slice from IRI's maps every 200 km along the great circle, the 2-D ray equations with ground
+  reflection, the modes that land on a receiver and the MUF by number of hops. Reduces to the stratified tracer
+  to 0.2 % when nothing changes along the path; across the dawn line it shows hops shortening toward the
+  sunlit end.
 - `examples/21_ionosphere_maps.py` for Spyder.
 
 ## 0.5.0 (2026-12-21)

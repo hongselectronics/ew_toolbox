@@ -192,6 +192,16 @@ def _add_hf_commands(sub) -> None:
     hl.add_argument("--budget", default=None, metavar="UT,MHZ", help="Also print the link budget at this hour and "
                                                                      "frequency")
     hl.add_argument("--out", default="hf_link.png")
+    hp = sub.add_parser("hf-path", help="Rays along a real path through an ionosphere that changes along it (IRI's "
+                                         "maps every 200 km): the modes that reach the receiver and the MUF by hops")
+    hp.add_argument("--tx", default="39.78,-84.08", metavar="LAT,LON")
+    hp.add_argument("--rx", default="51.5,-0.1", metavar="LAT,LON")
+    hp.add_argument("--time", default=None, help="UTC, e.g. 2026-12-21T12:00 (default now)")
+    hp.add_argument("--ssn", type=float, default=70.0, help="12-month sunspot number on IRI's scale")
+    hp.add_argument("--freq", type=float, default=14.0, help="MHz")
+    hp.add_argument("--max-hops", type=int, default=4)
+    hp.add_argument("--muf", action="store_true", help="Also find the MUF for each number of hops (tens of seconds)")
+    hp.add_argument("--out", default="hf_path.png")
     il = sub.add_parser("iono-link", help="Ionospheric delay, dispersion and Faraday rotation on a ground-to-space "
                                           "path (satellite links, space radar, GNSS)")
     il.add_argument("--lat", type=float, default=39.78)
@@ -1187,7 +1197,7 @@ def main() -> None:
     elif args.cmd == "iq-monobit-demo":
         _run_monobit_demo(args)
 
-    elif args.cmd in ("hf-maps", "iono-link", "hf-link"):
+    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path"):
         _run_maps_command(args)
 
     elif args.cmd.startswith("hf-"):
@@ -1975,6 +1985,41 @@ def _run_maps_command(args) -> None:
         if args.world:
             ccir.plot_world(when, args.ssn, mark=(args.lat, args.lon), maps=args.maps).savefig(args.world, dpi=120)
             print(f"Saved {args.world}")
+        return
+    if args.cmd == "hf-path":
+        import numpy as np
+
+        from .hf import link as hflink
+        from .hf import raytrace2d as r2
+
+        tx = tuple(float(v) for v in args.tx.split(","))
+        rx = tuple(float(v) for v in args.rx.split(","))
+        sl = r2.path_slice(tx, rx, when, args.ssn)
+        d = hflink.great_circle_km(*tx, *rx)
+        print(f"{d:.0f} km from {tx[0]:g}, {tx[1]:g} to {rx[0]:g}, {rx[1]:g} at {when:%Y-%m-%d %H:%M} UT; foF2 along the "
+              f"path {', '.join(f'{p.foF2:.1f}' for p in sl.peaks[:: max(1, len(sl.peaks) // 6)])} MHz")
+        found = r2.modes(sl, args.freq, max_hops=args.max_hops)
+        if found:
+            print(f"Modes at {args.freq:g} MHz that reach the receiver:")
+            for m in found:
+                print(f"  {m.label:4s} elevation {m.elevation_deg:5.2f} deg, group path {m.group_km:6.0f} km, "
+                      f"reflection heights {', '.join(f'{a:.0f}' for a in m.apex_km)} km")
+        else:
+            print(f"No mode reaches the receiver at {args.freq:g} MHz with up to {args.max_hops} hops")
+        if args.muf:
+            pred = hflink.predict(tx, rx, when, args.ssn, hours=[when.hour + when.minute / 60.0])
+            print("MUF by number of hops: through the changing ionosphere / control points with one profile each")
+            for n in range(1, args.max_hops + 1):
+                f2d = r2.muf(sl, n)
+                cp = pred.muf_by_hops.get(n, [np.nan])[0]
+                fmt = (lambda v: f"{v:5.1f} MHz" if np.isfinite(v) else "     none")
+                print(f"  {n} hop{'s' if n > 1 else ' '}: {fmt(f2d)}   {fmt(cp)}")
+        if args.out:
+            fan = r2.trace(sl, args.freq, np.arange(2.0, 40.0, 1.0), max_hops=args.max_hops, record=True,
+                           max_range_km=d + 700.0)
+            r2.plot(sl, fan, found, f"{when:%Y-%m-%d %H:%M} UT, {args.freq:g} MHz, sunspot number {args.ssn:g}"
+                    ).savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
         return
     if args.cmd == "hf-link":
         from .hf import link
