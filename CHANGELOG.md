@@ -17,6 +17,12 @@
   term (two rays over a curved, rough sea) wherever the reflection point lies on water, shown as its own row
   beside terrain and rain; the ship's carrier now fades in and out as the aircraft fly through the lobes. The
   scenes' measurements and fixes are unchanged.
+- **Ships at sea in SAR images** (`ew_toolbox/sar/maritime.py`, `sar-sea`). Along-track interferometry (range
+  rate from the phase, the ship moved back onto its wake, minimum detectable and blind speeds, the SIMP metric
+  of Gao et al.); azimuth-ambiguity ghosts from the antenna's two-way pattern, checked against the
+  azimuth-ambiguity-to-signal ratio, and told from the ship by their range drift across sub-aperture looks
+  (after Kang et al. 2026); and minimum-entropy refocusing of a ship moving along the track. `echoes` takes
+  `antenna_m=` for the pattern, and `backproject` takes a pixel velocity, a beam limit and a subset of pulses.
 
 ## 0.4.1 (2026-12-20)
 

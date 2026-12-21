@@ -598,6 +598,20 @@ echo really came from. Two passes a few metres apart give fringes over a relief
 grid (`interferogram`), and two pairs of passes give the heights back without
 unwrapping (`heights_from_phases`).
 
+Ships at sea (`ew_toolbox.sar.maritime`, `ew-toolbox sar-sea`): an along-track
+interferometer's phase measures a ship's range rate and puts it back on its
+wake, with the SIMP metric picking it out of the sea; azimuth-ambiguity ghosts
+are told from the ship by how they drift between sub-aperture looks; and a ship
+smeared by its along-track speed is refocused by searching for the sharpest image.
+
+```bash
+ew-toolbox sar-sea --part ati        # a 15 kn ship drawn 400 m off its wake, and put back
+ew-toolbox sar-sea --part ghosts     # a ship at anchor and its ghosts 5.2 km either side
+ew-toolbox sar-sea --part refocus    # minimum-entropy search for the along-track speed
+```
+
+![Along-track interferometry: the ship drawn off its wake, its phase, and the SIMP metric](docs/sar_sea/ati.png)
+
 **Details:** [`docs/sar.md`](docs/sar.md).
 
 ## Scenarios: one mission, six ways
