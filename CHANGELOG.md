@@ -57,6 +57,11 @@
   intercept factor for an FMCW radar against wideband and matched receivers and against a pulsed radar of the same
   reach. Spyder script `examples/12_lpi_intercept.py`.
 
+- **Phased arrays and adaptive nulling** (`ew_toolbox/array/`, `array`). Taylor and Dolph-Chebyshev tapers, grating
+  lobes, squint against true time delay, random excitation errors and phase-shifter bits, each checked against
+  its textbook rule; MVDR nulls on sidelobe jammers, sample-matrix inversion converging as Reed, Mallett and
+  Brennan predict, sidelobe cancellers and monopulse. Spyder script `examples/13_phased_arrays.py`.
+
 ### Fixed
 
 - **Works with the oldest NumPy and Matplotlib it asks for** (1.24 and 3.7, as an older Anaconda base has). The
