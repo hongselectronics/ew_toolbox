@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are seventeen parts:
+Open-source electronic warfare analysis tools in Python. There are eighteen parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -93,9 +93,13 @@ Open-source electronic warfare analysis tools in Python. There are seventeen par
 15. **LPI radar interception**: FMCW, Frank and P4 waveforms found in noise
     by the Wigner-Ville distribution and cyclic features, their parameters
     measured, and Schleher's intercept factor.
-16. **Scenarios**: a small engine for radars, jammers, data links and
+16. **Phased arrays and adaptive nulling**: tapers, grating lobes, squint,
+    excitation errors and phase-shifter bits against the textbook rules; MVDR
+    nulls on jammers, sample-matrix inversion against Reed-Mallett-Brennan,
+    and sidelobe cancellers.
+17. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-17. **Live 3D demo**: a web page that plays eight of the scenes on relief
+18. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -691,6 +695,28 @@ receiver matched to its sweep hears it at 64 km.
 
 **Details:** [`docs/lpi.md`](docs/lpi.md).
 
+## Phased arrays and adaptive nulling
+
+```bash
+ew-toolbox array --part patterns    # tapers, grating lobes, beam squint against true time delay
+ew-toolbox array --part errors      # random errors and phase-shifter bits on a -40 dB design
+ew-toolbox array --part adaptive    # two jammers nulled; how many snapshots it takes; sidelobe cancellers
+```
+
+Patterns are summed from the element weights, so every number is the array's
+own. They land on the rules: Chebyshev and Taylor tapers at their design
+sidelobes, grating lobes and squint where the formulas put them, random errors
+raising the floor `(sigma_a^2 + sigma_phi^2) / (N eta)` predicts to within
+0.2 dB, and phase shifters leaving lobes about 6 dB lower per bit. Adaptive
+weights null two sidelobe jammers by more than 100 dB and give back all of the
+array's gain; estimated from `K` snapshots they converge exactly as Reed,
+Mallett and Brennan say, and a sidelobe canceller needs an auxiliary channel
+for each jammer.
+
+![Adaptive nulls on two jammers, and convergence against Reed-Mallett-Brennan](docs/array/adaptive.png)
+
+**Details:** [`docs/array.md`](docs/array.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -859,6 +885,9 @@ ew_toolbox/
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
+  array/
+    core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
+    demos.py        patterns, errors and adaptive scenes
   lpi/
     core.py         FMCW, Frank and P4 waveforms; pseudo-Wigner-Ville; cyclic profile; FMCW and code estimates; intercept budget
     demos.py        interception and budget scenes

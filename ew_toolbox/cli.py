@@ -403,6 +403,11 @@ def _add_scene_commands(sub) -> None:
     sf.add_argument("--seed", type=int, default=3)
     sf.add_argument("--out", default="sea_fading.png")
 
+    ar = sub.add_parser("array", help="Phased arrays: tapers, grating lobes and squint (patterns); errors and phase-shifter "
+                                      "bits (errors); adaptive nulling of jammers (adaptive)")
+    ar.add_argument("--part", choices=["patterns", "errors", "adaptive"], default="adaptive")
+    ar.add_argument("--out", default=None, help="PNG (default array_<part>.png)")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1068,6 +1073,18 @@ def main() -> None:
 
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
+
+    elif args.cmd == "array":
+        import matplotlib.pyplot as plt
+
+        from .array import demos as array_demos
+
+        lines, figs, _ = getattr(array_demos, f"run_{args.part}")()
+        out = args.out or f"array_{args.part}.png"
+        print("\n".join(lines))
+        figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+        plt.close(figs[args.part])
+        print(f"Saved {out}")
 
     elif args.cmd == "lpi":
         import matplotlib.pyplot as plt
