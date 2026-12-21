@@ -408,6 +408,13 @@ def _add_scene_commands(sub) -> None:
     ar.add_argument("--part", choices=["patterns", "errors", "adaptive"], default="adaptive")
     ar.add_argument("--out", default=None, help="PNG (default array_<part>.png)")
 
+    isr = sub.add_parser("isar", help="Inverse SAR of a rolling, pitching ship: choosing the imaging window (windows); "
+                                      "a rotating antenna's flashes and rate (rotor)")
+    isr.add_argument("--part", choices=["windows", "rotor"], default="windows")
+    isr.add_argument("--window-s", type=float, default=2.0, help="Imaging window (windows)")
+    isr.add_argument("--rpm", type=float, default=24.0, help="Antenna rotation (rotor)")
+    isr.add_argument("--out", default=None, help="PNG (default isar_<part>.png)")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1081,6 +1088,21 @@ def main() -> None:
 
         lines, figs, _ = getattr(array_demos, f"run_{args.part}")()
         out = args.out or f"array_{args.part}.png"
+        print("\n".join(lines))
+        figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+        plt.close(figs[args.part])
+        print(f"Saved {out}")
+
+    elif args.cmd == "isar":
+        import matplotlib.pyplot as plt
+
+        from .isar import demos as isar_demos
+
+        if args.part == "windows":
+            lines, figs, _ = isar_demos.run_windows(window_s=args.window_s)
+        else:
+            lines, figs, _ = isar_demos.run_rotor(rpm=args.rpm)
+        out = args.out or f"isar_{args.part}.png"
         print("\n".join(lines))
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])

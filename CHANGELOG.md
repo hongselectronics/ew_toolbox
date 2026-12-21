@@ -61,6 +61,11 @@
   lobes, squint against true time delay, random excitation errors and phase-shifter bits, each checked against
   its textbook rule; MVDR nulls on sidelobe jammers, sample-matrix inversion converging as Reed, Mallett and
   Brennan predict, sidelobe cancellers and monopulse. Spyder script `examples/13_phased_arrays.py`.
+- **ISAR of a ship at sea** (`ew_toolbox/isar/`, `isar`). A generic frigate rolling, pitching and yawing; range-Doppler
+  images; choosing the imaging window from straight-line fits to several scatterers' Doppler tracks (after Zhou et
+  al.), checked against the known rotation and compared with image contrast, which picks windows where the ship
+  hardly turns; and a rotating search antenna whose face flashes once a turn, its rate read from the flash times to
+  within 0.6 rpm in 80 cases (after Lu and Krolik). Spyder script `examples/14_isar.py`.
 
 ### Fixed
 
