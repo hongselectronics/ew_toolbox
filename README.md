@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are nineteen parts:
+Open-source electronic warfare analysis tools in Python. There are twenty parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -100,9 +100,12 @@ Open-source electronic warfare analysis tools in Python. There are nineteen part
 17. **ISAR of ships**: a rolling, pitching ship imaged by its own turning;
     choosing the window where the turning holds steady, checked against the
     true motion; and a rotating antenna's rate read from its flashes.
-18. **Scenarios**: a small engine for radars, jammers, data links and
+18. **Air-to-ground and UAV links**: line of sight over built-up areas, the
+    altitude that covers the most ground, aircraft-to-coast links over the
+    sea against measurements, and jamming a UAV's control link.
+19. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-19. **Live 3D demo**: a web page that plays eight of the scenes on relief
+20. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -740,6 +743,27 @@ within 0.6 rpm across 80 cases.
 
 **Details:** [`docs/isar.md`](docs/isar.md).
 
+## Air-to-ground and UAV links
+
+```bash
+ew-toolbox a2g --part uav     # line of sight over four built-up areas; coverage against altitude
+ew-toolbox a2g --part sea     # an aircraft to a coastal station over the sea, against measurements
+ew-toolbox a2g --part jam     # where a ground jammer takes a UAV's control link, at three altitudes
+```
+
+Line of sight from the air comes from ITU-R P.1410's building statistics; the
+sigmoid Al-Hourani et al. fitted to it is refitted here, and with their urban
+pair the best edge elevation lands on their published 42.44 degrees. Over the
+sea at 5.7 GHz, Meng and Lee's measured losses sit 6 to 9 dB under free space
+and under every model here; an evaporation duct closes part of the gap. A UAV
+over suburban ground keeps its control link over 9 km^2 at 60 m but 115 km^2 at
+1500 m against the same jammer, because climbing clears its station's path
+while the far jammer's stays behind buildings.
+
+![Where a UAV's control link holds at three altitudes](docs/a2g/jam.png)
+
+**Details:** [`docs/a2g.md`](docs/a2g.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -911,6 +935,9 @@ ew_toolbox/
   array/
     core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
     demos.py        patterns, errors and adaptive scenes
+  a2g/
+    core.py         P.1410 line of sight, sigmoid fit, mean loss, coverage and best altitude, sea links, control-link J/S
+    demos.py        UAV coverage, over-sea link and control-link jamming scenes
   isar/
     core.py         frigate, roll/pitch/yaw, echoes with a rotating antenna, images, window scores, flash timing
     demos.py        window-selection and rotating-antenna scenes
@@ -1048,6 +1075,9 @@ tests/
 - W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
 - D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
 - P. Zhou, X. Zhang, Y. Dai, W. Sun and Y. Wan, "Time window selection algorithm for ISAR ship imaging based on instantaneous Doppler frequency estimations of multiple scatterers," *IEEE JSTARS*, 12(10), 2019.
+- Recommendation ITU-R P.1410, *Propagation data and prediction methods required for the design of terrestrial broadband radio access systems*.
+- A. Al-Hourani, S. Kandeepan and S. Lardner, "Optimal LAP altitude for maximum coverage," *IEEE Wireless Commun. Lett.*, 3(6), 2014.
+- Y. S. Meng and Y. H. Lee, "Measurements and characterizations of air-to-ground channel over sea surface at C-band with low airborne altitudes," *IEEE Trans. Veh. Technol.*, 60(4), 2011.
 - J. Lu and J. Krolik, "Ship classification by cyclostationary analysis of preimage formation ISAR data," *IEEE Trans. Radar Systems*, vol. 4, 2026.
 - R. S. Sutton and A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
 - Tacview technical documentation: "ACMI Telemetry File Format" and "Real-Time Telemetry Public Protocol", Raia Software.

@@ -12,7 +12,7 @@ import pytest
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 SCRIPTS = sorted(EXAMPLES.glob("[0-9][0-9]_*.py"))
-SLOW = {"03_hf.py", "06_sea_propagation.py", "08_sar.py", "14_isar.py"}
+SLOW = {"03_hf.py", "06_sea_propagation.py", "08_sar.py", "14_isar.py", "15_air_to_ground.py"}
 
 
 def test_every_script_is_split_into_cells_and_compiles():
