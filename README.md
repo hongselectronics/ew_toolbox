@@ -33,7 +33,7 @@ The demo plays seven scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are thirteen parts:
+Open-source electronic warfare analysis tools in Python. There are fifteen parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -60,29 +60,35 @@ Open-source electronic warfare analysis tools in Python. There are thirteen part
    - GDOP maps
    - cross-correlation TDOA against the Cramér–Rao bound
    - the cross-ambiguity function
-4. **ESM chain**: deinterleave the pulses at several receivers, then geolocate
+4. **Direction finding**: bearings from a phase-coherent multichannel
+   receiver (written for a KrakenSDR's five channels): MUSIC, Capon and
+   Bartlett against the Cramér–Rao bound, Watson-Watt on an Adcock with its
+   octantal error, interferometry, calibration, coherent reflections, a fix
+   from a moving car, and recorded IQ.
+5. **ESM chain**: deinterleave the pulses at several receivers, then geolocate
    each emitter from pulse arrival times. Rotating radars can also be located
    from the moment their beams sweep past each receiver, with two receivers
    or with clocks a thousand times looser than TDOA needs.
-5. **Wideband search receiver**: find signals in wideband IQ, give each a
+6. **Wideband search receiver**: find signals in wideband IQ, give each a
    narrowband channel, demodulate FM and read its CTCSS tone.
-6. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
+7. **EW calculators**: quick-look link-budget, J/S, burn-through, radar horizon
    and related formulas with CLI, GUI and plots.
-7. **Received power and terrain**: range from signal strength, alone or with
+8. **Received power and terrain**: range from signal strength, alone or with
    bearings, and line of sight over terrain with knife-edge loss.
-8. **Propagation over the sea**: two rays over a rough, curved sea,
+9. **Propagation over the sea**: two rays over a rough, curved sea,
    diffraction past the horizon, evaporation ducts, and a parabolic-equation
    solver for coverage diagrams, checked against published measurements.
-9. **Satellite links**: a link budget with ITU-R rain, a transponder under
+10. **Satellite links**: a link budget with ITU-R rain, a transponder under
    uplink jamming, and the jammer located through two satellites.
-10. **Jamming policies**: an aircraft with a noise jammer against
+11. **Jamming policies**: an aircraft with a noise jammer against
     search-and-track radars, with a policy learned by Q-learning.
-11. **Tacview output**: scenes written as ACMI recordings or streamed live.
-12. **Synthetic aperture radar**: echoes, image formation by backprojection, a
-    radar image of real relief, and what a noise jammer does to it.
-13. **Scenarios**: a small engine for radars, jammers, data links and
+12. **Tacview output**: scenes written as ACMI recordings or streamed live.
+13. **Synthetic aperture radar**: echoes, image formation by backprojection, a
+    radar image of real relief, what a noise jammer does to it, and ships at
+    sea (along-track interferometry, azimuth ghosts, refocusing).
+14. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-14. **Live 3D demo**: a web page that plays seven of the scenes on relief
+15. **Live 3D demo**: a web page that plays seven of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -458,6 +464,30 @@ ew-toolbox geo-crlb                                    # cross-correlation TDOA 
 
 **Details:** [`docs/geolocation.md`](docs/geolocation.md).
 
+## Direction finding
+
+```bash
+ew-toolbox df-spectra      # two transmitters 20 deg apart on a five-element circle; channel calibration
+ew-toolbox df-accuracy     # MUSIC and Watson-Watt against the Cramer-Rao bound; Adcock octantal error
+ew-toolbox df-multipath    # a coherent reflection, with and without spatial smoothing
+ew-toolbox df-fix          # bearings from a car driving past a transmitter, fixed by least squares
+ew-toolbox df-file --npy kraken.npy --freq-mhz 446     # bearings from a recording
+```
+
+Arrays (circle, line, Adcock or any positions), simulated samples with
+coherent reflections and channel errors, and bearing estimators: Bartlett,
+Capon, MUSIC with a minimum-description-length count of arrivals, Watson-Watt
+with a sense antenna, and a two-channel interferometer that lists every
+ambiguous answer. MUSIC on a KrakenSDR-sized circle meets the Cramér–Rao bound
+from 0 dB per element; the Adcock levels off at its octantal error, as Jenkins
+gives it. Bearings come out as compass azimuths, ready for the geolocation
+solver's `AOA` measurement, and `df-file` reads a complex NumPy array or raw
+RTL-SDR files, one per channel.
+
+![Bearings from a moving car, and the fix](docs/df/fix.png)
+
+**Details:** [`docs/df.md`](docs/df.md).
+
 ## Received power and terrain
 
 ```bash
@@ -782,6 +812,12 @@ ew_toolbox/
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
+  df/
+    arrays.py       circle, line, Adcock and general arrays; steering vectors; lookalike bearings
+    estimate.py     Bartlett, Capon, MUSIC, MDL count, smoothing, Watson-Watt, interferometer, calibration, bound
+    simulate.py     multichannel samples: sources, coherent reflections, channel gain and phase errors
+    files.py        recorded IQ: complex NumPy arrays, raw 8-bit RTL-SDR files
+    demos.py        spectra, accuracy, multipath and mobile-fix scenes
   geoloc/
     geodesy.py      WGS-84: ECEF, LLA, local ENU frame
     observables.py  TDOA, TDOA+FDOA (moving platforms), AOA and scan-angle measurement models
@@ -830,7 +866,9 @@ ew_toolbox/
     host.py         real-time telemetry host
     scenes.py       recordings of the toolbox's scenes
   sar/
-    model.py        echoes, backprojection, relief image with layover and shadow, jamming budget
+    model.py        echoes (with the antenna pattern), backprojection, relief image with layover and shadow, jamming budget
+    maritime.py     ships at sea: along-track interferometry, SIMP, azimuth ghosts, minimum-entropy refocusing
+    demos.py        the sar-sea scenes
   ops/
     coast.py        an invented coast: relief from a seed, line of sight over it
     engine.py       radars, jamming, the network picture, batteries, missiles, emission control
