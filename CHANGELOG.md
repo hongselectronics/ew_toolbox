@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-21)
+
+The ionosphere, for real places and times: IRI's F2 maps and IGRF-14 in NumPy, checked against IRI itself,
+and what they feed: HF circuit prediction, rays along a path that crosses the day/night line, a fit to
+ionosonde data, and the ionosphere's effect on satellite links and on finding a jammer through two satellites.
 
 ### Added
 

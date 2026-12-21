@@ -5,7 +5,9 @@ title: "ew_toolbox: electronic warfare and radar tools in Python"
 abstract: >-
   An open-source Python package for electronic warfare and radar analysis: pulse
   deinterleaving and ELINT, emitter location from time, frequency, angle and power
-  measurements, HF propagation and over-the-horizon radar detection, synthetic
+  measurements, HF propagation (the ionosphere anywhere from IRI's F2 maps and IGRF,
+  circuit prediction, ray tracing along the path) and over-the-horizon radar detection,
+  trans-ionospheric link effects, synthetic
   aperture radar and ISAR, propagation over the sea, direction finding, phased arrays
   and space-time adaptive processing, DRFM and LPI radar, detection in sea clutter,
   modulation classification, air-to-ground links, terrain line of sight, satellite
@@ -15,7 +17,7 @@ abstract: >-
 authors:
   - family-names: Hong
     given-names: Jeremy
-version: 0.5.0
+version: 0.6.0
 date-released: 2026-12-21
 license: MIT
 repository-code: "https://github.com/hongselectronics/ew_toolbox"
@@ -36,3 +38,6 @@ keywords:
   - STAP
   - ISAR
   - CFAR
+  - IRI
+  - IGRF
+  - HF propagation
