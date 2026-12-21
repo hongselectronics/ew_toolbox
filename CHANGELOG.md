@@ -23,6 +23,10 @@
   instead of the generic diurnal model.
 - **Live demo: the OTH radar scene uses a real ionosphere**: 21 June 2026 from the maps over a point 1,500 km out
   along the boresight, hour by hour, in place of the teaching model (`oth(maps=False)` brings that back).
+- **The ionosphere in the SATCOM tools**: `satcom-link` gives the path's TEC, delay and Faraday rotation through
+  the day at the link's frequency and at UHF; `satcom-locate` gives the TDOA and FDOA bias the two uplinks'
+  ionosphere puts on the jammer's fix (`satcom.locate.ionosphere_bias`: nothing at Ku band, under half a
+  kilometre at UHF). `transiono.faraday_loss_db`, `to_target` and `stec_rate`.
 - `examples/21_ionosphere_maps.py` for Spyder.
 
 ## 0.5.0 (2026-12-21)

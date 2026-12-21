@@ -147,3 +147,38 @@ def link(lat_deg: float, lon_deg: float, az_deg: float, elev_deg: float, f_hz: f
     return LinkEffects(f_hz=f_hz, elev_deg=elev_deg, vtec_tecu=p.tec(top_km), stec_tecu=stec / 1e16,
                        pierce_lat=float(lat[k]), pierce_lon=float(lon[k]), delay_s=float(group_delay_s(stec, f_hz)),
                        range_error_m=float(range_error_m(stec, f_hz)), faraday_rad=abs(omega), peak=p)
+
+
+def faraday_loss_db(faraday_rad):
+    """Polarisation mismatch loss when a linearly polarised wave arrives turned by ``faraday_rad`` from the
+    receiving antenna's polarisation: -20 log10 |cos(Omega)|, capped at 40 dB. A circularly polarised link has
+    none."""
+    c = np.abs(np.cos(np.asarray(faraday_rad, dtype=float)))
+    return np.minimum(-20.0 * np.log10(np.maximum(c, 1e-12)), 40.0)
+
+
+def to_target(lat_deg: float, lon_deg: float, target_ecef_m, f_hz: float, when: datetime, ssn, **kw) -> LinkEffects:
+    """:func:`link` from a ground site towards a point given in Earth-fixed metres (a satellite)."""
+    from ..geoloc.geodesy import enu_basis, lla2ecef
+
+    site = lla2ecef(lat_deg, lon_deg, 0.0)
+    e, n, u = enu_basis(lat_deg, lon_deg)
+    d = np.asarray(target_ecef_m, dtype=float) - site
+    rng = float(np.linalg.norm(d))
+    az = float(np.degrees(np.arctan2(d @ e, d @ n)) % 360.0)
+    el = float(np.degrees(np.arcsin(d @ u / rng)))
+    if el <= 0.0:
+        raise ValueError("the target is below the horizon")
+    return link(lat_deg, lon_deg, az, el, f_hz, when, ssn, **kw)
+
+
+def stec_rate(lat_deg: float, lon_deg: float, target_ecef_m, when: datetime, ssn, dt_s: float = 600.0,
+              **kw) -> tuple[float, float]:
+    """Slant TEC towards a target (electrons / m^2) and its rate of change (per second), by a difference over
+    ``dt_s`` centred on ``when``."""
+    from datetime import timedelta
+
+    a = to_target(lat_deg, lon_deg, target_ecef_m, 1e9, when - timedelta(seconds=dt_s / 2), ssn, **kw)
+    b = to_target(lat_deg, lon_deg, target_ecef_m, 1e9, when + timedelta(seconds=dt_s / 2), ssn, **kw)
+    mid = to_target(lat_deg, lon_deg, target_ecef_m, 1e9, when, ssn, **kw)
+    return mid.stec_tecu * 1e16, (b.stec_tecu - a.stec_tecu) * 1e16 / dt_s

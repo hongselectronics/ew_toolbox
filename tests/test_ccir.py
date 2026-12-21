@@ -160,3 +160,29 @@ def test_hf_day_takes_the_maps(tmp_path, capsys, monkeypatch):
     assert "IRI's maps over 39.78, -84.08" in out
     noon = [ln for ln in out.splitlines() if ln.strip().startswith("12.0")][0].split()
     assert 9.0 < float(noon[2]) < 10.5 and 2.5 < float(noon[3]) < 3.5       # foF2, foE at local noon
+
+
+def test_faraday_loss_and_satellite_paths():
+    from ew_toolbox.satcom.geometry import geo_ecef
+
+    assert transiono.faraday_loss_db(0.0) == pytest.approx(0.0)
+    assert transiono.faraday_loss_db(np.pi / 3) == pytest.approx(6.02, abs=0.01)
+    assert transiono.faraday_loss_db(np.pi / 2) == 40.0
+    e = transiono.to_target(40.0, -35.0, geo_ecef(-30.0), 300e6, datetime(2026, 12, 21, 15), 70)
+    assert 40 < e.elev_deg < 47 and 10 < e.stec_tecu < 80
+    with pytest.raises(ValueError):
+        transiono.to_target(40.0, -35.0, geo_ecef(150.0), 300e6, datetime(2026, 12, 21, 15), 70)
+
+
+def test_ionosphere_bias_on_jammer_location():
+    from ew_toolbox.satcom.locate import ionosphere_bias, jammer_scene
+
+    sc = jammer_scene()
+    w = datetime(2026, 12, 21, 15)
+    ku = ionosphere_bias(sc, w, 70)
+    uhf = ionosphere_bias(sc, w, 70, 300e6)
+    lower = ionosphere_bias(sc, w, 70, 250e6)
+    assert abs(ku.tdoa_bias_s) < 1e-11 and ku.fix_shift_km < 0.01
+    assert lower.tdoa_bias_s / uhf.tdoa_bias_s == pytest.approx((300 / 250) ** 2, rel=1e-6)
+    assert lower.fdoa_bias_hz / uhf.fdoa_bias_hz == pytest.approx(300 / 250, rel=1e-6)
+    assert 0.05 < uhf.fix_shift_km < 5.0          # far less than a kilometre of orbit error does
