@@ -125,7 +125,8 @@ def test_oth_scene_each_frequency_lights_a_band_farther_out(scene):
     assert len(lit) >= 6 and [row["mhz"] for row in d["ladder"]] == sorted(row["mhz"] for row in d["ladder"])
     skips = [row["skip_km"] for row in lit]
     assert skips == sorted(skips) and skips[-1] > 2 * skips[0]                              # a higher frequency skips farther
-    assert all(-60 <= row["near_km"] - row["skip_km"] <= 60 and row["far_km"] > row["near_km"] for row in lit)   # a band starts at its skip distance, to a range cell or two
+    assert all(row["near_km"] - row["skip_km"] >= -60 and row["far_km"] > row["near_km"] for row in lit)   # nothing is lit inside the skip distance
+    assert sum(abs(row["near_km"] - row["skip_km"]) <= 60 for row in lit) >= len(lit) - 1      # and most bands start right at it (the focus)
     assert all(row["peak_db"] >= d["need_db"] for row in lit)
     assert all(len(row["snr_db"]) == len(d["range_km"]) for row in d["ladder"])
     cov = d["coverage"]

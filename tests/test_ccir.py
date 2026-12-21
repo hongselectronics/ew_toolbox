@@ -147,3 +147,16 @@ def test_full_iri_cross_check():
     except Exception as exc:  # no Fortran compiler on this machine
         pytest.skip(f"iri2016 could not run: {exc}")
     assert t.fmax_mhz == pytest.approx(2.494, rel=0.05)
+
+
+def test_hf_day_takes_the_maps(tmp_path, capsys, monkeypatch):
+    from ew_toolbox.cli import main
+
+    monkeypatch.setattr("sys.argv", ["ew-toolbox", "hf-day", "--maps-at", "39.78,-84.08", "--maps-time", "2026-12-21",
+                                     "--hour-step", "12", "--fstep", "4", "--workers", "1",
+                                     "--out", str(tmp_path / "d.png")])
+    main()
+    out = capsys.readouterr().out
+    assert "IRI's maps over 39.78, -84.08" in out
+    noon = [ln for ln in out.splitlines() if ln.strip().startswith("12.0")][0].split()
+    assert 9.0 < float(noon[2]) < 10.5 and 2.5 < float(noon[3]) < 3.5       # foF2, foE at local noon

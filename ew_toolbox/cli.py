@@ -1726,14 +1726,39 @@ def _run_hf_day(args) -> None:
     hours = np.arange(0.0, 24.0 - 1e-9, args.hour_step)
     workers = args.workers if args.workers > 0 else min(8, os.cpu_count() or 1)
     label = f"{args.tx} by the sea" if args.tx_ground == "sea" else f"{args.tx} on {args.tx_ground} ground"
-    print(f"{what}; {label}, {args.power_kw:g} kW; latitude {args.lat:g}, day {args.day}, sunspot number {args.ssn:g}")
-    print(f"foF2 from {args.foF2_night:g} MHz before sunrise to {args.foF2:g} MHz after noon; the E layer follows the sun")
+    peaks = {}
+    if args.maps_at:
+        from datetime import datetime, timedelta
+
+        from .hf import ccir
+
+        mlat, mlon = (float(v) for v in args.maps_at.split(","))
+        t0 = _utc_time(args.maps_time)
+        date = datetime(t0.year, t0.month, t0.day)
+        args.lat, args.day, args.ssn = mlat, date.timetuple().tm_yday, args.maps_ssn
+
+        def iono_at(hour):
+            ut = (hour - mlon / 15.0) % 24.0
+            p = ccir.peak(mlat, mlon, date + timedelta(hours=ut), args.maps_ssn)
+            peaks[hour] = p
+            return p.table()
+
+        print(f"{what}; {label}, {args.power_kw:g} kW; ionosphere from IRI's maps over {mlat:g}, {mlon:g} on "
+              f"{date:%Y-%m-%d} (hours are local time there), sunspot number {args.maps_ssn:g}")
+    else:
+        iono_at = None
+        print(f"{what}; {label}, {args.power_kw:g} kW; latitude {args.lat:g}, day {args.day}, sunspot number "
+              f"{args.ssn:g}")
+        print(f"foF2 from {args.foF2_night:g} MHz before sunrise to {args.foF2:g} MHz after noon; the E layer follows "
+              "the sun")
     print(f"Scanning {freqs.size} frequencies at {hours.size} times of day on {workers} thread"
           f"{'s' if workers > 1 else ''} (a few minutes at the default steps)...", flush=True)
     day = scan_day(radar, rcs, freqs, hours, args.lat, args.day, args.ssn, args.noise_env, args.need_db,
-                   workers=workers, foF2_day=args.foF2, foF2_night=args.foF2_night, hmF2_day=args.hmF2,
-                   hmF2_night=args.hmF2_night, ymF2_day=args.ymF2, ymF2_night=args.ymF2_night,
+                   iono_at=iono_at, workers=workers, foF2_day=args.foF2, foF2_night=args.foF2_night,
+                   hmF2_day=args.hmF2, hmF2_night=args.hmF2_night, ymF2_day=args.ymF2, ymF2_night=args.ymF2_night,
                    loss_hours=args.loss_hours)
+    if peaks:
+        day.foE_mhz = np.array([peaks[float(h)].foE for h in day.hours])
     print("\n".join(day_lines(day)))
     plot_day(day, label).savefig(args.out, dpi=130)
     print(f"Saved {args.out}")
