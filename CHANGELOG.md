@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Propagation over the sea** (`ew_toolbox/sea/`, `sea-link`, `sea-coverage`, `sea-fading`). Two rays over a
+  rough, curved sea (Fresnel reflection of sea water, divergence, Miller-Brown roughness from the wind, optional
+  Smith shadowing), smooth-earth diffraction past the horizon (ITU-R P.526), a third ray from an evaporation duct
+  with frequency-dependent leakage (Feng et al. 2026), Dahman et al.'s jittered two-ray model of small-scale
+  fading, modified-refractivity profiles (standard air, Paulus-Jeske evaporation duct, surface duct) and a
+  split-step parabolic-equation solver for coverage diagrams. Checked against published measurements (the
+  null of a 5.8 GHz land-to-ship link near 4 km; fading statistics at 1.39 GHz) and against each other (the
+  parabolic equation within 1 dB of the rays inside the horizon and 0.5 dB of P.526 beyond). See `docs/sea.md`,
+  which also records where the model and the measurements disagree.
+
 ## 0.4.1 (2026-12-20)
 
 A small release so that Zenodo can archive the project with a DOI.
