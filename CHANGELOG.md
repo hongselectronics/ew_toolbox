@@ -7,6 +7,7 @@
 - **Where one HF transmitter is heard** (`ew_toolbox/hf/area.py`, `hf-area`): SNR over a latitude/longitude grid
   at one frequency and time, each receiver treated as an `hf-link` path, with country outlines, range rings, the
   day/night line and the required-SNR contour. Checked against `hf-link` at a grid point.
+- `examples/21_ionosphere_maps.py` draws the coverage map too.
 - Natural Earth 1:110m country outlines (public domain) ship with the package and are drawn on the `hf-maps`
   world map.
 
