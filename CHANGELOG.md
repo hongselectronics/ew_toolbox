@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-20)
+
+A small release so that Zenodo can archive the project with a DOI.
 
 ### Added
 

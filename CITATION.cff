@@ -12,8 +12,8 @@ abstract: >-
 authors:
   - family-names: Hong
     given-names: Jeremy
-version: 0.4.0
-date-released: 2026-12-19
+version: 0.4.1
+date-released: 2026-12-20
 license: MIT
 repository-code: "https://github.com/hongselectronics/ew_toolbox"
 url: "https://hongselectronics.github.io/ew_toolbox/demo/"
