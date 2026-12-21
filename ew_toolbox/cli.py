@@ -425,6 +425,12 @@ def _add_scene_commands(sub) -> None:
     cf.add_argument("--part", choices=["clutter", "edt"], default="clutter")
     cf.add_argument("--out", default=None, help="PNG (default cfar_<part>.png)")
 
+    mc = sub.add_parser("modclass", help="Digital modulation classification from fourth-order cumulants: the cumulant "
+                                          "plane, accuracy against SNR and length, a confusion matrix, carrier offset")
+    mc.add_argument("--symbols", type=int, default=1024)
+    mc.add_argument("--snr-db", type=float, default=10.0)
+    mc.add_argument("--out", default="modclass.png")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1141,6 +1147,17 @@ def main() -> None:
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])
         print(f"Saved {out}")
+
+    elif args.cmd == "modclass":
+        import matplotlib.pyplot as plt
+
+        from .modclass import demos as mc_demos
+
+        lines, figs, _ = mc_demos.run_classify(args.symbols, args.snr_db)
+        print("\n".join(lines))
+        figs["modclass"].savefig(args.out, dpi=130, bbox_inches="tight")
+        plt.close(figs["modclass"])
+        print(f"Saved {args.out}")
 
     elif args.cmd == "lpi":
         import matplotlib.pyplot as plt

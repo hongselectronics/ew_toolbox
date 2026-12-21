@@ -77,6 +77,10 @@
   al.'s extended double threshold for weak ship traces in range-compressed data, which holds its false-alarm rate
   and beats a per-pulse threshold but not a whole-window sum unless the trace is short. Special functions in
   NumPy, so no SciPy dependency. Spyder script `examples/16_sea_clutter_cfar.py`.
+- **Modulation classification** (`ew_toolbox/modclass/`, `modclass`). BPSK, 4-PAM, QPSK, 8-PSK, 16- and 64-QAM named
+  from their normalised fourth-order cumulants (Swami and Sadler), noise-corrected and phase-blind; accuracy
+  against SNR and record length; and removal of a residual carrier offset from the second- or fourth-power line,
+  without which every constellation reads as 8-PSK. Spyder script `examples/17_modulation_classification.py`.
 
 ### Fixed
 

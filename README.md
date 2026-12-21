@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are twenty-one parts:
+Open-source electronic warfare analysis tools in Python. There are twenty-two parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -106,9 +106,11 @@ Open-source electronic warfare analysis tools in Python. There are twenty-one pa
 19. **Ships in sea clutter**: K and generalized-gamma sea clutter, CFAR
     thresholds and what spiky clutter does to them, and a double-threshold
     detector for weak ship traces before imaging.
-20. **Scenarios**: a small engine for radars, jammers, data links and
+20. **Modulation classification**: an intercepted signal's constellation
+    named from its fourth-order cumulants, with carrier-offset removal.
+21. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-21. **Live 3D demo**: a web page that plays eight of the scenes on relief
+22. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -785,6 +787,22 @@ still when the ship fills it, and the double threshold wins when it does not.
 
 **Details:** [`docs/cfar.md`](docs/cfar.md).
 
+## Modulation classification
+
+```bash
+ew-toolbox modclass        # the cumulant plane, accuracy against SNR, a confusion matrix, carrier offset
+```
+
+Six constellations are told apart by their fourth-order cumulants, which noise
+does not touch: from 1,024 symbols, 90 % are named right from 6 dB, and only
+16- and 64-QAM, whose cumulants are 0.086 apart, are still confused at 5 dB. A
+residual carrier offset makes everything look like 8-PSK until it is taken out
+using the line left by raising the symbols to the fourth power.
+
+![The cumulant plane, accuracy against SNR, and the confusion matrix](docs/modclass/modclass.png)
+
+**Details:** [`docs/modclass.md`](docs/modclass.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -956,6 +974,9 @@ ew_toolbox/
   array/
     core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
     demos.py        patterns, errors and adaptive scenes
+  modclass/
+    core.py         constellations, fourth-order cumulants, nearest-point classifier, carrier-offset removal
+    demos.py        cumulant plane, accuracy and confusion scene
   cfar/
     core.py         K and generalized-gamma clutter, log-cumulant fit, CA and OS CFAR, K-law thresholds, double threshold
     _special.py     incomplete gamma, polygamma and Bessel K in NumPy
@@ -1100,6 +1121,7 @@ tests/
 - W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
 - D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
 - P. Zhou, X. Zhang, Y. Dai, W. Sun and Y. Wan, "Time window selection algorithm for ISAR ship imaging based on instantaneous Doppler frequency estimations of multiple scatterers," *IEEE JSTARS*, 12(10), 2019.
+- A. Swami and B. M. Sadler, "Hierarchical digital modulation classification using cumulants," *IEEE Trans. Commun.*, 48(3), 2000.
 - K. D. Ward, R. J. A. Tough and S. Watts, *Sea Clutter: Scattering, the K Distribution and Radar Performance*, 2nd ed., IET, 2013.
 - Z. Li, X. Qiu, C. Song, M. Shang and J. Chong, "An extended double threshold-based detection method for low-SNR maritime scene targets in range-compressed spaceborne SAR data," *IEEE Trans. Geosci. Remote Sens.*, vol. 64, 2026.
 - Recommendation ITU-R P.1410, *Propagation data and prediction methods required for the design of terrestrial broadband radio access systems*.
