@@ -909,8 +909,23 @@ def _common(p: argparse.ArgumentParser):
     p.add_argument("--jr-range-m", type=float, required=True)
 
 
+def _file_backend() -> None:
+    """Draw to files only: the commands save figures and never open a window.
+
+    Without this, matplotlib picks a window backend on a desktop (Tk on Windows), which fails on a Python
+    installed without Tcl/Tk. A backend chosen with the MPLBACKEND environment variable is kept.
+    """
+    import os
+
+    if not os.environ.get("MPLBACKEND"):
+        import matplotlib
+
+        matplotlib.use("Agg")
+
+
 def main() -> None:
     args = build_parser().parse_args()
+    _file_backend()
     if args.cmd == "js":
         val = jammer_to_signal_ratio_db(
             args.jammer_eirp_dbw,

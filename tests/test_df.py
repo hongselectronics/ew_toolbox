@@ -137,3 +137,18 @@ def test_recordings_round_trip(tmp_path):
     assert z.shape == (5, 4096)
     b = df.bearing(df.apply_calibration(z, g), arr, F)[0][0]
     assert abs(np.degrees(_err(b, np.radians(211.0)))) < 1.0           # 8 bits are enough
+
+
+def test_commands_draw_to_files_without_a_window(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if k != "MPLBACKEND"}
+    out = tmp_path / "mp.png"
+    code = ("import sys, matplotlib; from ew_toolbox import cli; "
+            f"sys.argv = ['ew-toolbox', 'df-multipath', '--out', r'{out}']; cli.main(); "
+            "print('backend', matplotlib.get_backend().lower())")
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=300)
+    assert run.returncode == 0, run.stderr
+    assert "backend agg" in run.stdout and out.exists()
