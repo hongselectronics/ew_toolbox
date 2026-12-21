@@ -91,6 +91,8 @@
   wavelength, as Yoshida found); wave visibility against R/V by direction (bunching first strengthens azimuth
   waves, then scrambles them); and wave direction from the imaginary part of two looks' cross spectrum (Bao and
   Alpers), right in all 24 cases tried. Spyder script `examples/19_sar_ocean_waves.py`.
+- **A guided tour** (`docs/tour.md`): the nineteen Spyder scripts in a learning order, each with what to look at,
+  one change to try and what it should do, and the page to read next.
 
 ### Fixed
 

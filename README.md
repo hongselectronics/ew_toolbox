@@ -214,8 +214,9 @@ This installs the `ew-toolbox` command. `python -m ew_toolbox.cli` works the
 same way.
 
 For Spyder (or any editor that runs `# %%` cells), [`examples/`](examples) has
-a cell script for each part of the toolbox, and [`docs/spyder.md`](docs/spyder.md)
-says how to point Spyder at the package.
+a cell script for each part of the toolbox, [`docs/spyder.md`](docs/spyder.md)
+says how to point Spyder at the package, and [`docs/tour.md`](docs/tour.md) is a
+guided route through the scripts with something to try at each stop.
 
 ## Deinterleaving quick start
 

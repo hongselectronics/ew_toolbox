@@ -5,6 +5,9 @@ The toolbox is a plain Python package, so Spyder can use it like any other. The 
 so a cell runs with Ctrl+Enter (Shift+Enter runs it and moves to the next), figures land in the Plots
 pane, and every result stays in the Variable Explorer to open and poke at.
 
+For a route through them in a sensible order, with something to try at each stop, see
+[`tour.md`](tour.md).
+
 | Script | What it does | Time |
 | --- | --- | --- |
 | `01_calculators.py` | J/S, burn-through, radar horizon, pulse arithmetic | instant |
