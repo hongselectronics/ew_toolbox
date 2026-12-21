@@ -1347,3 +1347,111 @@ export class Oth extends Scene {
     for (const [name, km] of places) { g.setLineDash([3, 5]); g.strokeStyle = 'rgba(234,227,210,.45)'; g.beginPath(); g.moveTo(x0, Y(km)); g.lineTo(x1, Y(km)); g.stroke(); g.setLineDash([]); text(name === 'Bonin Islands' ? 'Bonins' : name, x1 - 6, Y(km) - 5, 'rgba(234,227,210,.85)', 17, 'right'); }
   }
 }
+
+// ================================================================================================ direction finding
+export class Bearings extends Scene {
+  speeds = [0.5, 1, 2, 4]; speed = 1; loop = false; big = true;
+  home = { pos: [-40, 150, 175], target: [84, 0, 58] };
+
+  constructor(world, data) {
+    super(world, data);
+    const d = data, w = world, T = d.tx, up = (e, n, extra = 0.03) => at(e, n, w.heightAt(e, n) + extra);
+    this.up = up;
+    this.add(w.line(d.stops.map((s) => up(s.e, s.n, 0.02)), { color: HEX.bone, width: 2, opacity: 0.45 }));
+    const tp = up(T.e, T.n, 0.04), tm = this.add(w.marker('site', HEX.magenta, 10, 1.6)); tm.position.copy(tp);
+    this.txTag = this.tag(`Transmitter<small>${fmt(d.eirp_w, 0)} W at ${fmt(d.freq_mhz, 0)} MHz, on a ${fmt(T.ground_m, 0)} m hill</small>`, 'magenta', tp); this.txTag.dx = 16; this.txTag.dy = -30;
+    this.van = this.add(w.marker('van', HEX.ice, 13, 1.6)); this.vanTag = this.tag('', 'ice'); this.vanTag.dy = 18;
+    this.lines = d.stops.map((s) => {
+      if (s.bearing_deg === undefined) return null;
+      const b = s.bearing_deg * RAD, far = s.range_km * 1.35;
+      return this.add(w.line([up(s.e, s.n, 0.05), at(s.e + far * Math.sin(b), s.n + far * Math.cos(b), 0.9)], { color: s.clear ? HEX.ice : HEX.sodium, width: 1.2, opacity: 0.4, depthTest: false }));
+    });
+    this.now = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 2.4, gain: 1.8, depthTest: false }));
+    this.ellipse = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 2.2, gain: 1.7, depthTest: false }));
+    this.fixMark = this.add(w.marker('fix', HEX.ice, 12, 1.7)); this.fixTag = this.tag('', 'ice'); this.fixTag.dx = 16; this.fixTag.dy = 34;
+  }
+
+  get stopsAt() { this.plan(); return this.mk.drive; }
+  index(t) { const d = this.d; return clamp(Math.floor((t - this.stopsAt) / d.step_s), -1, d.stops.length - 1); }
+  get duration() { this.plan(); return this.mk.end; }
+  set duration(x) { /* set by the captions */ }
+  ticks() { this.plan(); return [{ t: this.mk.drive, cls: 'track' }, { t: this.mk.hill, cls: 'jam' }, { t: this.mk.cross, cls: 'track' }, { t: this.mk.done, cls: 'track' }]; }
+
+  update(t) {
+    const d = this.d, k = this.index(t), S = d.stops, u = clamp((t - this.stopsAt) / d.step_s, 0, S.length - 1), i = Math.min(Math.floor(u), S.length - 2), f = u - i;
+    const e = lerp(S[i].e, S[i + 1].e, f), n = lerp(S[i].n, S[i + 1].n, f), p = this.up(e, n, 0.03);
+    this.van.position.copy(p); this.van.rotation.y = -S[Math.max(k, 0)].heading_deg * RAD; this.vanTag.pos.copy(p);
+    const s = k >= 0 ? S[k] : null;
+    this.vanTag.set(s ? `DF van<small>stop ${k + 1} of ${S.length}, ${fmt(s.range_km, 0)} km away</small>` : 'DF van<small>five whips on the roof</small>');
+    this.lines.forEach((l, j) => { if (l) { l.visible = j <= k; l.material.opacity = j === k ? 0 : 0.4; } });
+    this.now.visible = !!(s && s.bearing_deg !== undefined);
+    if (this.now.visible) { const b = s.bearing_deg * RAD, far = s.range_km * 1.35; setSeg(this.now, this.up(s.e, s.n, 0.05), at(s.e + far * Math.sin(b), s.n + far * Math.cos(b), 0.9)); this.now.material.color.copy(new THREE.Color(s.clear ? HEX.ice : HEX.sodium).multiplyScalar(1.8)); }
+    let F = null; for (let j = k; j >= 0; j--) if (S[j].fix) { F = S[j].fix; break; }
+    this.ellipse.visible = this.fixMark.visible = this.fixTag.show = !!F && F.major_km < 40;
+    if (this.ellipse.visible && F !== this.shownFix) {
+      this.shownFix = F; const lie = F.lie_deg * RAD, pts = [];
+      for (let q = 0; q <= 72; q++) { const a = q / 72 * 2 * Math.PI, uu = F.major_km * Math.cos(a), vv = F.minor_km * Math.sin(a); pts.push(this.up(F.e + uu * Math.sin(lie) + vv * Math.cos(lie), F.n + uu * Math.cos(lie) - vv * Math.sin(lie), 0.06)); }
+      this.world.setLine(this.ellipse, pts); this.fixMark.position.copy(this.up(F.e, F.n, 0.06)); this.fixTag.pos.copy(this.up(F.e, F.n, 0.06));
+      this.fixTag.set(`Fix<small>95 %: ${fmt(2 * F.major_km, 1)} by ${fmt(2 * F.minor_km, 1)} km, ${fmt(F.miss_km, 1)} km off</small>`);
+    }
+    this.shown = { k, s, F };
+  }
+
+  plan() {
+    if (this.caps) return this.caps;
+    const d = this.d, A = d.array, S = d.stops, Y = d.summary, hidden = S.filter((s) => !s.clear), first = S.findIndex((s) => s.clear), F = Y.fix;
+    const med = (xs) => { const v = [...xs].sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+    const open = med(S.filter((s) => s.clear && s.receiver_deg !== undefined).map((s) => s.receiver_deg)), over = med(hidden.filter((s) => s.receiver_deg !== undefined).map((s) => s.receiver_deg));
+    const c0 = ['A transmitter is on the air somewhere in the hills.', `A van carries ${A.elements} whips on a circle ${fmt(2 * A.radius_m * 100, 0)} cm across, half a wavelength apart at ${fmt(d.freq_mhz, 0)} MHz, into one ${A.elements}-channel coherent receiver. It drives the coast road, ${fmt(Y.range_km[0], 0)} to ${fmt(Y.range_km[1], 0)} km from the hill.`];
+    const c1 = ['At each stop the five channels give a bearing.', `MUSIC on ${d.samples} samples, ${fmt(d.bandwidth_khz, 1)} kHz wide, finds the direction to within ${fmt(open, 2)}\u00b0 in the open and ${fmt(over, 2)}\u00b0 behind the ridge. The van\u2019s compass and reflections close to it add about ${fmt(d.compass_deg, 0)}\u00b0 and ${fmt(d.site_deg, 0)}\u00b0 more. The bearing on the chart is relative to north.`];
+    const c2 = ['At first the hill\u2019s own shoulder is in the way.', `The signal comes over the ridge ${fmt(Math.max(...hidden.map((s) => s.loss_db)), 0)} dB down, computed from the real relief: ${fmt(Y.snr_db[0], 0)} dB over the noise instead of ${fmt(Y.snr_db[1], 0)}. Weak, but enough for a bearing. Yellow bearings came over a ridge.`];
+    const mid = S[Math.min(S.length - 1, Math.round(S.length * 0.45))].fix ?? F;
+    const c3 = ['The bearings cross, and the fix tightens.', `After ${Math.round(S.length * 0.45) + 1} stops the 95 % ellipse is ${fmt(2 * mid.major_km, 1)} by ${fmt(2 * mid.minor_km, 1)} km. It is longest along the bearings: from a road on one side, range is the hard part.`];
+    const c4 = [`${Y.bearings} bearings over ${fmt(d.road_km, 0)} km of road put it ${fmt(F.miss_km, 1)} km from the transmitter.`, `The 95 % ellipse is <b>${fmt(2 * F.major_km, 1)} by ${fmt(2 * F.minor_km, 1)} km</b>, and the transmitter is ${F.inside ? 'inside it' : 'just outside it'}. The bearings were off by ${fmt(Y.rms_error_deg, 1)}\u00b0 rms, mostly from the compass and the reflections, not the receiver.`];
+    const drive = this.read(c0), end = drive + (S.length - 1) * d.step_s;
+    const hill = drive + Math.max(1, first > 0 ? 0.5 : 0) * d.step_s;
+    const t1 = Math.max(drive + 1, hill + this.read(c2)), cross = Math.max(drive + Math.round(S.length * 0.45) * d.step_s, t1 + this.read(c1));
+    const done = Math.max(end + 2, cross + this.read(c3));
+    this.mk = { drive, hill, cross, done, end: done + this.read(c4) + 6 };
+    return this.caps = [{ cap: c0 }, { from: hill, cap: c2 }, { from: t1, cap: c1 }, { from: cross, cap: c3 }, { from: done, cap: c4 }];
+  }
+  caption(t) { return this.lay(t, this.plan()); }
+  get film() {
+    const d = this.d, F = d.summary.fix;
+    return { bearings: [`${d.summary.bearings} bearings from a moving van put a transmitter within ${fmt(F.miss_km, 1)} km.`, `Five whips, one coherent receiver, MUSIC. The ellipse ends ${fmt(2 * F.major_km, 1)} by ${fmt(2 * F.minor_km, 1)} km.`] };
+  }
+
+  get title() { return 'What the five whips hear'; }
+  note() { return 'The MUSIC spectrum at the latest stop on a compass, north up, 0 dB at the edge. Ice: the bearing taken (yellow when it came over a ridge). Magenta tick: the true direction. Arrow: the van\u2019s heading.'; }
+  readout(t) {
+    const d = this.d, sh = this.shown ?? {}, s = sh.s, F = sh.F;
+    if (!s) return [['Receiver', `${d.array.elements} coherent channels`], ['Circle across', `${fmt(2 * d.array.radius_m * 100, 0)} cm`], ['Frequency', `${fmt(d.freq_mhz, 0)} MHz`], ['Road', `${fmt(d.road_km, 0)} km, a bearing every ${fmt(d.stops[1].s_km - d.stops[0].s_km, 0)} km`]];
+    return [['Stop', `${sh.k + 1} of ${d.stops.length}`], ['Range to the transmitter', `${fmt(s.range_km, 1)} km`], ['Lost over the hills', `${fmt(s.loss_db, 1)} dB`, s.clear ? '' : 'sodium'], ['Signal over noise', `${fmt(s.snr_db, 1)} dB`],
+      ['Bearing error', s.error_deg === undefined ? 'none taken' : `${fmt(s.error_deg, 1)}\u00b0`, 'ice'], ['Fix, 95 %', F ? `${fmt(2 * F.major_km, 1)} by ${fmt(2 * F.minor_km, 1)} km` : 'needs two bearings', 'ice']];
+  }
+
+  draw(g, S, t) {
+    this.frameCanvas(g, S);
+    const d = this.d, sh = this.shown ?? {}, s = sh.s, cx = S / 2, cy = S / 2 + 10, R = S / 2 - 52;
+    const text = (str, x, y, color = '#EAE3D2', size = 22, align = 'left') => { g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(str, x, y); g.textAlign = 'left'; };
+    const P = (deg, r) => [cx + r * Math.sin(deg * RAD), cy - r * Math.cos(deg * RAD)];
+    g.lineWidth = 1; g.strokeStyle = 'rgba(234,227,210,.18)';
+    for (const db of [-30, -20, -10]) { g.beginPath(); g.arc(cx, cy, R * (1 + db / 40), 0, 7); g.stroke(); }
+    for (let a = 0; a < 360; a += 30) { const [x, y] = P(a, R); g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke(); }
+    g.strokeStyle = 'rgba(234,227,210,.45)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+    for (const [a, l] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']]) { const [x, y] = P(a, R + 22); text(l, x, y + 8, 'rgba(234,227,210,.8)', 22, 'center'); }
+    text('-10 dB', cx + 4, cy - R * 0.75 + 18, 'rgba(234,227,210,.5)', 17);
+    if (!s || s.spectrum_db === undefined) { text('driving to the first stop', 24, 34); return; }
+    const sp = s.spectrum_db, step = d.spectrum_step_deg;
+    g.beginPath(); sp.forEach((v, j) => { const [x, y] = P(j * step, R * Math.max(0, 1 + v / 40)); if (j) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath();
+    g.fillStyle = 'rgba(189,239,255,.16)'; g.fill(); g.strokeStyle = '#BDEFFF'; g.lineWidth = 2; g.stroke();
+    const col = s.clear ? '#BDEFFF' : '#FFC53A', [bx, by] = P(s.bearing_deg, R);
+    g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(bx, by); g.stroke();
+    const [t0x, t0y] = P(s.true_deg, R - 14), [t1x, t1y] = P(s.true_deg, R + 10);
+    g.strokeStyle = '#FF3D9E'; g.lineWidth = 4; g.beginPath(); g.moveTo(t0x, t0y); g.lineTo(t1x, t1y); g.stroke();
+    const h = s.heading_deg, [hx, hy] = P(h, 46), [ax, ay] = P(h + 150, 30), [bx2, by2] = P(h - 150, 30);
+    g.fillStyle = '#EAE3D2'; g.beginPath(); g.moveTo(hx, hy); g.lineTo(cx + (ax - cx) * 0.6, cy + (ay - cy) * 0.6); g.lineTo(cx + (bx2 - cx) * 0.6, cy + (by2 - cy) * 0.6); g.closePath(); g.fill();
+    text(`stop ${sh.k + 1}: bearing ${String(Math.round(s.bearing_deg)).padStart(3, '0')}\u00b0`, 24, 34, col, 24);
+    text(`true ${String(Math.round(s.true_deg)).padStart(3, '0')}\u00b0`, S - 24, 34, '#FF8CC6', 22, 'right');
+  }
+}

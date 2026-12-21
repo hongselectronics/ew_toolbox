@@ -18,7 +18,7 @@ three minutes.
 
 Select **Spectrum** in [Emitter hunt](https://hongselectronics.github.io/ew_toolbox/demo/#hunt) or [Beam timing](https://hongselectronics.github.io/ew_toolbox/demo/#scan) to compare the cyan trace with the gold **Max hold** trace. In [Radar image](https://hongselectronics.github.io/ew_toolbox/demo/#sar), watch Ship A come into focus or select **Fakes** to see how noise obscures two ships.
 
-The demo plays seven scenes that this package computes from fixed seeds:
+The demo plays eight scenes that this package computes from fixed seeds:
 
 | Scene | What it shows | Result |
 | --- | --- | --- |
@@ -27,6 +27,7 @@ The demo plays seven scenes that this package computes from fixed seeds:
 | Radar image | A radar satellite images the strait from its real relief; a 1 kW jammer stripes the picture, and one ship is brought into focus from simulated echoes. A picker adds five more: a spotlight dwell on ships at anchor, a moving ship drawn off its own wake, a ship's azimuth ghosts told from the ship, a repeater that draws ships that are not there and the second antenna that exposes them, and height from fringes between two passes | 4.3 km of flight resolves 5 m from 768 km; the jammer lands 12 dB above the land echo; a 2 s dwell resolves 1.4 m; a 16-knot ship is drawn 464 m off its wake; its ghosts sit 27 dB down and drift 43 and 52 m; 91 mW passes for a ship; the relief comes back to 9 m |
 | Stand-off | An aircraft jams three ships from outside their weapons: noise, then a repeater, then decoys with repeaters | noise cuts what the radars cover from 215 km to about 96, yet three bearings cross within 3 km; a repeater walks a range tracker 3.9 km off; a quarter of a watt makes a decoy an aircraft |
 | Formation | Four aircraft close on a tracking radar in three shapes, and a homing missile is flown at two aircraft at three spacings; then a wider pair jams in turn | abreast 60 m apart, four aircraft are one target until 2.3 km; a pair 40 to 120 m apart is told apart too late and passed between in two flights of three; jamming in turns of 1.5 s or less, a pair 400 m apart is never hit |
+| Direction finding | A van with a five-channel coherent receiver drives the real coastal plain taking MUSIC bearings on a transmitter in the hills; the real relief sets each stop's signal, and the geolocation solver closes the fix as the bearings cross | 44 bearings over 86 km, 39 to 61 km out; a hill's shoulder takes up to 22 dB; 3 degrees rms of bearing error, mostly compass and reflections; the fix lands 0.9 km off, inside a 5.4 by 2.4 km ellipse |
 | Operations | One mission on an invented coast, run six ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries that shoot back. Each radar's cover is a dome that the relief lifts and jamming shrinks, jammed links are drawn cut, and the clock slows while missiles are in the air | flown straight in, none of six aircraft comes home; low through the pass, two; with jamming, towed decoys and chaff, five; link jamming takes the defender's last four minutes of warning; with one anti-radiation missile on the battery, all six come home; a defender that hops its links, goes dark and lights a decoy takes one back |
 | OTH radar | An invented over-the-horizon radar well inland looks out over the western Pacific, drawn on a curved Earth. Rays are turned back by the ionosphere or go through; each frequency lights one band of ranges; an aircraft is followed in; then a day passes | nothing lands inside 1,510 km at 18 MHz; stepping 11 to 28 MHz paints the sea from 650 to 3,625 km, past the first island chain to the second; a 20 m aircraft is first seen 3,325 km out and held on 56 looks of 67 |
 
@@ -88,7 +89,7 @@ Open-source electronic warfare analysis tools in Python. There are fifteen parts
     sea (along-track interferometry, azimuth ghosts, refocusing).
 14. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-15. **Live 3D demo**: a web page that plays seven of the scenes on relief
+15. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
