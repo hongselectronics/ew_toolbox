@@ -6,14 +6,17 @@ abstract: >-
   An open-source Python package for electronic warfare and radar analysis: pulse
   deinterleaving and ELINT, emitter location from time, frequency, angle and power
   measurements, HF propagation and over-the-horizon radar detection, synthetic
-  aperture radar, terrain line of sight, satellite links, jamming and engagement
-  models, Tacview output, and a live 3D web demo computed from the package. All
-  scenarios use invented units with generic textbook parameters.
+  aperture radar and ISAR, propagation over the sea, direction finding, phased arrays
+  and space-time adaptive processing, DRFM and LPI radar, detection in sea clutter,
+  modulation classification, air-to-ground links, terrain line of sight, satellite
+  links, jamming and engagement models, IQ recordings (SigMF), Tacview output, and a
+  live 3D web demo computed from the package. All scenarios use invented units with
+  generic textbook parameters.
 authors:
   - family-names: Hong
     given-names: Jeremy
-version: 0.4.1
-date-released: 2026-12-20
+version: 0.5.0
+date-released: 2026-12-21
 license: MIT
 repository-code: "https://github.com/hongselectronics/ew_toolbox"
 url: "https://hongselectronics.github.io/ew_toolbox/demo/"
@@ -29,3 +32,7 @@ keywords:
   - synthetic aperture radar
   - ionosphere
   - jamming
+  - direction finding
+  - STAP
+  - ISAR
+  - CFAR
