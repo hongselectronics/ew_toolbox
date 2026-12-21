@@ -213,6 +213,20 @@ def _add_hf_commands(sub) -> None:
                      help="Write a made-up day of soundings (the maps at IG12 95 plus 5 %% noise) to try it on, and fit it")
     hf_.add_argument("--date", default="2026-12-21", help="Day for --make-example")
     hf_.add_argument("--out", default="hf_fit.png")
+    ha = sub.add_parser("hf-area", help="Where one HF transmitter is heard: SNR over a map at one frequency and time, "
+                                         "from IRI's maps at every path's control points (table + PNG)")
+    ha.add_argument("--tx", default="39.78,-84.08", metavar="LAT,LON")
+    ha.add_argument("--time", default=None, help="UTC, e.g. 2026-12-21T15:00 (default now)")
+    ha.add_argument("--freq", type=float, default=14.0, help="MHz")
+    ha.add_argument("--ssn", type=float, default=70.0, help="12-month sunspot number on IRI's scale")
+    ha.add_argument("--region", default="-10,80,-160,60", metavar="LAT0,LAT1,LON0,LON1")
+    ha.add_argument("--step", type=float, default=2.0, help="Grid step, deg")
+    ha.add_argument("--power-w", type=float, default=100.0)
+    ha.add_argument("--antenna", default="dipole", help="Antenna kit at both ends (cut for --freq)")
+    ha.add_argument("--bandwidth-hz", type=float, default=3000.0)
+    ha.add_argument("--snr-db", type=float, default=10.0)
+    ha.add_argument("--bounce-ground", default="wet")
+    ha.add_argument("--out", default="hf_area.png")
     il = sub.add_parser("iono-link", help="Ionospheric delay, dispersion and Faraday rotation on a ground-to-space "
                                           "path (satellite links, space radar, GNSS)")
     il.add_argument("--lat", type=float, default=39.78)
@@ -1208,7 +1222,7 @@ def main() -> None:
     elif args.cmd == "iq-monobit-demo":
         _run_monobit_demo(args)
 
-    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path", "hf-fit"):
+    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path", "hf-fit", "hf-area"):
         _run_maps_command(args)
 
     elif args.cmd.startswith("hf-"):
@@ -1996,6 +2010,20 @@ def _run_maps_command(args) -> None:
         if args.world:
             ccir.plot_world(when, args.ssn, mark=(args.lat, args.lon), maps=args.maps).savefig(args.world, dpi=120)
             print(f"Saved {args.world}")
+        return
+    if args.cmd == "hf-area":
+        from .hf import area as ha
+
+        tx = tuple(float(v) for v in args.tx.split(","))
+        la0, la1, lo0, lo1 = (float(v) for v in args.region.split(","))
+        print("Working out every receiver on the grid (10 to 60 s)...", flush=True)
+        a = ha.area(tx, when, args.freq, args.ssn, (la0, la1), (lo0, lo1), args.step, power_w=args.power_w,
+                    tx_antenna=args.antenna, rx_antenna=args.antenna, bounce_ground=args.bounce_ground,
+                    bandwidth_hz=args.bandwidth_hz, required_snr_db=args.snr_db)
+        print("\n".join(a.lines()))
+        if args.out:
+            ha.plot(a).savefig(args.out, dpi=120)
+            print(f"Saved {args.out}")
         return
     if args.cmd == "hf-fit":
         from .hf import ccir as cc

@@ -354,6 +354,29 @@ day-to-day variability or reliability figures, no E-layer screening, and its atm
 one-season curve (`noise.py`). Treat its SNR as good to 10 dB or so, and its MUF as good as the maps' (see
 above). The path is great-circle: no long path, no chordal hops.
 
+### Where one transmitter is heard (`area.py`)
+
+`hf-area` is the map view of `hf-link`: every receiver on a latitude/longitude grid gets the same treatment
+(control points from the maps, a ray-traced low ray per hop, antenna gains, spreading, absorption, bounces,
+excess loss and P.372 noise), at one frequency and one time. Control points are snapped to a 2 degree grid so
+each one's ray fan is traced once; a full North Atlantic map takes about 10 seconds.
+
+```bash
+ew-toolbox hf-area --tx 39.78,-84.08 --time 2026-12-21T15:00 --freq 14 --ssn 70
+```
+
+```text
+14 MHz from 39.78, -84.08 at 2026-12-21 15:00 UT, sunspot number 70
+  a mode reaches 75 % of the grid; 19 % has the 10 dB needed
+  usable from 839 to 4831 km
+```
+
+![14 MHz from Dayton at 15 UT](hf/hf_area_14mhz.png)
+
+The grey disc around the transmitter is the skip zone; the black line is the 10 dB contour; the dashed line is
+sunrise and sunset. The tests check one grid point against `hf-link` on the same path (same mode, SNR within
+3 dB). Country outlines are Natural Earth's 1:110m (public domain), also drawn on the `hf-maps` world map.
+
 ### Along the path: tilts at dawn (`raytrace2d.py`)
 
 Everything above treats the ionosphere as one profile per hop. On a long path across the day/night line it is

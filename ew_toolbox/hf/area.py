@@ -1,0 +1,185 @@
+"""Where one HF transmitter can be heard: SNR over a map at one frequency and time.
+
+The area view of a circuit prediction. Every receiver on a latitude/longitude grid gets the same treatment as a
+path in :mod:`ew_toolbox.hf.link`: each n-hop mode reflects at the middle of each hop, where IRI's maps give the
+profile; the hop is ray-traced through it for the low ray's elevation and group path; the signal is power,
+antenna gains at that elevation, spreading, absorption at each control point, ground bounces and the excess
+loss; the noise is P.372's at the receiver's local time. To keep it quick, control points are snapped to a grid
+(``node_deg``, 2 degrees by default) and each node's ray fan is traced once.
+
+Same limits as :mod:`ew_toolbox.hf.link` (median day, no variability, no lateral gradients, great-circle short
+path only, one-site atmospheric noise). Country outlines are Natural Earth's 1:110m (public domain).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from . import ccir
+from .antennas import kit
+from .link import MAX_HOP_KM, RE_KM, _low_ray, great_circle_km, intermediate
+from .noise import external_noise_fa_db
+from .skywave import KT0_DBW_HZ, absorption_db, bounce_loss_db, hop_paths
+
+_WORLD = Path(__file__).resolve().parent.parent / "data" / "world_110m.npz"
+
+
+@lru_cache(maxsize=1)
+def world_outlines() -> list[np.ndarray]:
+    """Natural Earth 1:110m country outlines as a list of (lon, lat) arrays."""
+    with np.load(_WORLD) as z:
+        xy, lens = z["lonlat"], z["lengths"]
+    return np.split(xy.astype(float), np.cumsum(lens)[:-1])
+
+
+def destination(lat_deg, lon_deg, bearing_deg, dist_km):
+    """The point ``dist_km`` from a start along an initial bearing, on a sphere."""
+    p1, l1, b = np.radians(lat_deg), np.radians(lon_deg), np.radians(bearing_deg)
+    d = np.asarray(dist_km, dtype=float) / RE_KM
+    p2 = np.arcsin(np.sin(p1) * np.cos(d) + np.cos(p1) * np.sin(d) * np.cos(b))
+    l2 = l1 + np.arctan2(np.sin(b) * np.sin(d) * np.cos(p1), np.cos(d) - np.sin(p1) * np.sin(p2))
+    return np.degrees(p2), (np.degrees(l2) + 540.0) % 360.0 - 180.0
+
+
+@dataclass
+class Area:
+    tx: tuple
+    when: datetime
+    f_mhz: float
+    ssn: float
+    lat: np.ndarray
+    lon: np.ndarray
+    snr_db: np.ndarray         # (lat, lon), nan where no mode reaches
+    mode: np.ndarray           # (lat, lon) strongest mode, "" if none
+    distance_km: np.ndarray
+    required_snr_db: float
+
+    def lines(self) -> list[str]:
+        ok = np.isfinite(self.snr_db)
+        good = ok & (self.snr_db >= self.required_snr_db)
+        d_ok = self.distance_km[good]
+        out = [f"{self.f_mhz:g} MHz from {self.tx[0]:g}, {self.tx[1]:g} at {self.when:%Y-%m-%d %H:%M} UT, sunspot "
+               f"number {self.ssn:g}",
+               f"  a mode reaches {ok.mean() * 100:.0f} % of the grid; {good.mean() * 100:.0f} % has the "
+               f"{self.required_snr_db:g} dB needed"]
+        if d_ok.size:
+            out.append(f"  usable from {d_ok.min():.0f} to {d_ok.max():.0f} km")
+        return out
+
+    def at(self, lat_deg: float, lon_deg: float) -> tuple[float, str]:
+        i = int(np.argmin(np.abs(self.lat - lat_deg)))
+        j = int(np.argmin(np.abs(self.lon - lon_deg)))
+        return float(self.snr_db[i, j]), str(self.mode[i, j])
+
+
+def area(tx, when: datetime, f_mhz: float, ssn: float, lat_range=(-10.0, 80.0), lon_range=(-160.0, 60.0),
+         step_deg: float = 2.0, node_deg: float = 2.0, power_w: float = 100.0, tx_antenna: str = "dipole",
+         rx_antenna: str = "dipole", ground="wet", bounce_ground="wet", bandwidth_hz: float = 3000.0,
+         required_snr_db: float = 10.0, excess_db: float = 9.0, noise_env: str = "rural", max_hops: int = 3,
+         maps: str = "ursi") -> Area:
+    """SNR at ``f_mhz`` from a transmitter at ``tx`` (lat, lon) over a grid of receivers, at UTC ``when``."""
+    lat = np.arange(lat_range[0], lat_range[1] + 1e-9, step_deg)
+    lon = np.arange(lon_range[0], lon_range[1] + 1e-9, step_deg)
+    elev = np.r_[np.arange(1.0, 30.0, 0.5), np.arange(30.0, 86.0, 2.0)]
+    eg = np.arange(0.0, 90.01, 0.5)
+    g_tx = kit(tx_antenna, f_mhz).gain_dbi(eg, 0.0, f_mhz, ground)
+    g_rx = kit(rx_antenna, f_mhz).gain_dbi(eg, 0.0, f_mhz, ground)
+    la, lo = np.meshgrid(lat, lon, indexing="ij")
+    rx_peak = ccir.peak(la, lo, when, ssn, maps=maps)
+    ut = when.hour + when.minute / 60.0
+    nodes: dict = {}
+
+    def node(pt):
+        key = (round(pt[0] / node_deg) * node_deg, round(pt[1] / node_deg) * node_deg)
+        if key not in nodes:
+            p = ccir.peak(*key, when, ssn, maps=maps)
+            h = hop_paths(p.table(top_km=float(p.hmF2) + 30.0), f_mhz, elev, dh_km=0.5)
+            nodes[key] = (p, h.ground_km[None, :], h.group_km[None, :], h.apex_km[None, :])
+        return nodes[key]
+
+    snr = np.full(la.shape, np.nan)
+    mode = np.full(la.shape, "", dtype=object)
+    dist = np.zeros(la.shape)
+    p_dbw = 10 * np.log10(power_w)
+    for i in range(la.shape[0]):
+        for j in range(la.shape[1]):
+            rx = (float(la[i, j]), float(lo[i, j]))
+            d = great_circle_km(*tx, *rx)
+            dist[i, j] = d
+            if d < 50.0:
+                continue
+            n0 = max(1, int(np.ceil(d / MAX_HOP_KM)))
+            total, best, best_lab = 0.0, -np.inf, ""
+            for n in range(n0, n0 + max_hops):
+                hop = d / n
+                es, gs, absb, ap = [], 0.0, 0.0, 0.0
+                ok = True
+                for k in range(n):
+                    p, g, gp, apx = node(intermediate(*tx, *rx, (2 * k + 1) / (2 * n)))
+                    e, grp = _low_ray(g, gp, elev, hop)
+                    if not np.isfinite(e[0]):
+                        ok = False
+                        break
+                    _, a = _low_ray(g, apx, elev, hop)
+                    es.append(e[0])
+                    gs += grp[0]
+                    ap = max(ap, a[0])
+                    absb += float(absorption_db(f_mhz, e[0], p.chi, ssn))
+                if not ok:
+                    continue
+                em = float(np.mean(es))
+                bounce = (n - 1) * float(bounce_loss_db(em, f_mhz, bounce_ground))
+                lbf = 32.45 + 20 * np.log10(f_mhz) + 20 * np.log10(gs)
+                s = p_dbw + np.interp(em, eg, g_tx) + np.interp(em, eg, g_rx) - lbf - absb - bounce - excess_db
+                total += 10 ** (s / 10)
+                if s > best:
+                    best, best_lab = s, f"{n}{'E' if ap < 160.0 else 'F'}"
+            if total > 0:
+                local = (ut + rx[1] / 15.0) % 24.0
+                fa = external_noise_fa_db(f_mhz, local, noise_env, fo_mhz=float(rx_peak.foF2[i, j]))
+                snr[i, j] = 10 * np.log10(total) - (KT0_DBW_HZ + 10 * np.log10(bandwidth_hz) + fa)
+                mode[i, j] = best_lab
+    return Area(tuple(tx), when, float(f_mhz), float(ssn), lat, lon, snr, mode, dist, required_snr_db)
+
+
+def plot(a: Area, title: str = ""):
+    """The SNR map with country outlines, range rings from the transmitter and the day/night line."""
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(11, 6.2), constrained_layout=True)
+    ax.set_facecolor("#e3e3e3")
+    dl = a.lat[1] - a.lat[0] if len(a.lat) > 1 else 1.0
+    dn = a.lon[1] - a.lon[0] if len(a.lon) > 1 else 1.0
+    mesh = ax.pcolormesh(np.r_[a.lon, a.lon[-1] + dn] - dn / 2, np.r_[a.lat, a.lat[-1] + dl] - dl / 2,
+                         np.ma.masked_invalid(a.snr_db), cmap="YlGnBu", vmin=a.required_snr_db - 20,
+                         vmax=a.required_snr_db + 30, shading="flat")
+    fig.colorbar(mesh, ax=ax, label=f"SNR, dB (needed {a.required_snr_db:g}; grey: no mode)", shrink=0.85)
+    ax.contour(a.lon, a.lat, np.nan_to_num(a.snr_db, nan=-99.0), levels=[a.required_snr_db], colors="#1a1a1a",
+               linewidths=1.2)
+    for ring in world_outlines():
+        ax.plot(ring[:, 0], ring[:, 1], color="#4d4d4d", lw=0.5)
+    for d in range(2000, 20001, 2000):
+        b = np.linspace(0, 360, 361)
+        rl, ro = destination(a.tx[0], a.tx[1], b, d)
+        jumps = np.r_[0, np.nonzero(np.abs(np.diff(ro)) > 180)[0] + 1, len(ro)]
+        for s0, s1 in zip(jumps[:-1], jumps[1:]):
+            ax.plot(ro[s0:s1], rl[s0:s1], color="#7a7a7a", lw=0.6, ls=":")
+    glat, glon = np.meshgrid(np.linspace(-89, 89, 179), np.linspace(-180, 180, 361), indexing="ij")
+    ut = a.when.hour + a.when.minute / 60.0
+    _, chi, _, _ = ccir.solar(a.when.timetuple().tm_yday, (ut + glon / 15.0) % 24.0, glat, glon)
+    ax.contour(glon, glat, chi, levels=[90.0], colors="#c47a00", linewidths=1.4, linestyles="--")
+    ax.plot(a.tx[1], a.tx[0], marker="*", ms=14, mfc="#c47a00", mec="black")
+    ax.set_xlim(a.lon[0] - dn / 2, a.lon[-1] + dn / 2)
+    ax.set_ylim(a.lat[0] - dl / 2, a.lat[-1] + dl / 2)
+    ax.set_aspect(1.0 / np.cos(np.radians(np.clip(np.mean(a.lat), -60, 60))))
+    ax.set_xlabel("Longitude, deg")
+    ax.set_ylabel("Latitude, deg")
+    ax.set_title(title or (f"{a.f_mhz:g} MHz from {a.tx[0]:.1f}, {a.tx[1]:.1f} at {a.when:%Y-%m-%d %H:%M} UT, "
+                           f"sunspot number {a.ssn:g}\ndotted: every 2000 km; dashed: sunrise/sunset; "
+                           f"black: {a.required_snr_db:g} dB"), fontsize=10)
+    return fig
