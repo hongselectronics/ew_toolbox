@@ -32,6 +32,9 @@
   reflection, the modes that land on a receiver and the MUF by number of hops. Reduces to the stratified tracer
   to 0.2 % when nothing changes along the path; across the dawn line it shows hops shortening toward the
   sunlit end.
+- **Fitting the maps to an ionosonde** (`ccir.fit_index`, `read_ionosonde_csv`, `hf-fit`): the effective IG12
+  and sunspot number that make the map's foF2 best match measured soundings, in one least-squares step (the map
+  is linear in IG12); made-up soundings to try it on.
 - `examples/21_ionosphere_maps.py` for Spyder.
 
 ## 0.5.0 (2026-12-21)
