@@ -34,6 +34,10 @@
   part of the toolbox, split into `# %%` cells so each runs with Ctrl+Enter, plots go to the Plots pane and
   results stay in the Variable Explorer. `docs/spyder.md` covers setup: installing into Spyder's environment,
   or pointing Spyder at the toolbox's own. The tests run the quick scripts end to end and compile the slow ones.
+- **Live demo: Ghosts.** A sixth Radar image scenario: a large ship at anchor and the copies its antenna's
+  sidelobes draw 5.15 km up and down the track, 27 dB below it as the antenna pattern predicts, shown side by side
+  on one scale; split into six looks, the ship stays within 4 m in range while the copies walk 43 and 52 m and are
+  called ghosts. From `ew_toolbox.sar.maritime.ghosts`, which now takes the ship's brightness.
 
 ### Fixed
 

@@ -305,9 +305,53 @@ def height(chart, heights_m=None, swath_km=(220.0, 620.0), ambiguities_m=(5000.0
                         "true": [round(float(truth[r, k]), 0) for k in cols], "got": [round(float(got[r, k]), 0) if valid[r, k] else None for k in cols]}}
 
 
+def ghosts(e_km: float = 16.0, n_km: float = -96.0, looks: int = 6, seed: int = 6, floor_db: float = -68.0,
+           brightness: float = 400.0, detail: float = 1.0, **look) -> dict:
+    """A ship at anchor and the copies its own echoes draw up and down the track: azimuth ambiguities.
+
+    From :func:`ew_toolbox.sar.maritime.ghosts`, on this pass: the antenna's sidelobes, sampled at the pulse
+    rate, fold the ship back in ``lambda R PRF / 2V`` along the track either side. Each chip is split into
+    sub-aperture looks; a real ship stays at one range in all of them, a ghost walks.
+    The picture holds three chips side by side (south copy, ship, north copy) on one dB scale.
+    ``brightness`` sets the ship against the sea; the copies are as far below the ship whatever it is.
+    ``detail`` below 1 leaves out the sea and shrinks the patches, for a quicker, rougher picture.
+    """
+    from ..sar import maritime
+
+    p = {**PASS, **look}
+    ground, slant, off = _look(e_km, p["track_e_km"], p["altitude_km"])
+    pas = maritime.Pass(wavelength_m=p["wavelength_m"], altitude_m=p["altitude_km"] * 1e3, speed_ms=p["speed_kms"] * 1e3,
+                        antenna_m=p["antenna_m"], ground_range_m=ground)
+    side = 160.0 if detail >= 1 else 120.0
+    g = maritime.ghosts(pas, looks=looks, chip_m=(side, side), clutter=detail >= 1, seed=seed,
+                        brightness=brightness)                                  # a large merchant ship: well over the sea
+    ref = g["chips"]["ship"]["peak"]
+    frames, size = [], None
+    order = ("ghost-", "ship", "ghost+")                                  # south, centre, north: the satellite flies north
+    for name in order:
+        c = g["chips"][name]
+        img = np.abs(c["image"]) ** 2                                       # rows ground range (east), columns along the track (north)
+        x, y = c["x"] - c["x"].mean(), c["y"] - c["y"].mean()
+        grid = x                                                            # square pixels: range resampled onto the along-track spacing
+        img = np.array([np.interp(grid, y, img[:, k]) for k in range(img.shape[1])]).T
+        db = 10 * np.log10(img / ref + 1e-12)
+        pic = np.clip((db - floor_db) / -floor_db, 0.0, 1.0)[::-1].T[::-1]  # north up, east to the right
+        frames.append(np.round(255 * pic ** 0.9).astype(np.uint8))
+        size = pic.shape[0]
+    tests = {name: {"drift_m": round(float(t["drift_m"]), 1), "ghost": bool(t["ghost"]), "entropy_drop": round(float(t["entropy_drop"]), 3),
+                    "offsets_m": [round(float(o), 1) for o in t["offsets_m"]]} for name, t in g["tests"].items()}
+    return {"e": e_km, "n": n_km, "range_km": round(slant / 1e3, 1), "incidence_deg": round(float(np.degrees(off)), 1),
+            "prf_hz": round(g["prf_hz"], 0), "band_hz": round(2 * pas.speed_ms / pas.antenna_m, 0), "offset_km": round(g["offset_m"] / 1e3, 2),
+            "ghost_db": round(g["ghost_db"], 1), "aasr_db": round(g["aasr_db"], 1), "looks": looks, "over_sea_db": round(float(10 * np.log10(ref / np.median(np.abs(g["chips"]["ship"]["image"]) ** 2))), 1),
+            "expected_drift_m": round(g["expected_drift_m"], 0), "threshold_m": 15.0, "length_m": 150.0, "floor_db": floor_db,
+            "order": list(order), "tests": tests, "across_m": round(float(np.ptp(g["chips"]["ship"]["x"])), 0), "size": size,
+            "file": "sar_ghosts.png", "images": {"sar_ghosts.png": np.hstack(frames)}}
+
+
 def more(chart, heights_m=None, detail: float = 1.0) -> dict:
-    """The four scenarios, keyed by name, with their pictures gathered under ``images``."""
-    out = {"spot": spot(detail=detail), "wake": wake(detail=detail), "fakes": fakes(detail=detail), "height": height(chart, heights_m)}
+    """The five scenarios, keyed by name, with their pictures gathered under ``images``."""
+    out = {"spot": spot(detail=detail), "wake": wake(detail=detail), "fakes": fakes(detail=detail), "height": height(chart, heights_m),
+           "ghosts": ghosts(detail=detail)}
     images = {}
     for scenario in out.values():
         images.update(scenario.pop("images"))

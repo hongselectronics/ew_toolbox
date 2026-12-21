@@ -321,8 +321,8 @@ export class Scan extends Scene {
 }
 
 // ================================================================================================ radar image
-const SAR_ORDER = ['pass', 'spot', 'wake', 'fakes', 'height'];
-const SAR_NAMES = { pass: 'Pass', spot: 'Spot', wake: 'Wake', fakes: 'Fakes', height: 'Height' };
+const SAR_ORDER = ['pass', 'spot', 'wake', 'ghosts', 'fakes', 'height'];
+const SAR_NAMES = { pass: 'Pass', spot: 'Spot', wake: 'Wake', ghosts: 'Ghosts', fakes: 'Fakes', height: 'Height' };
 const WHEEL = [[128, 219, 255], [255, 13, 89], [255, 143, 10], [128, 219, 255]];      // the turn of colour the chart gives a phase
 const wheel = (x) => { const t = (((x % 1) + 1) % 1) * 3, i = Math.min(2, Math.floor(t)), f = t - i; return `rgb(${WHEEL[i].map((c, k) => Math.round(c + (WHEEL[i + 1][k] - c) * f)).join(',')})`; };
 
@@ -365,6 +365,16 @@ export class Sar extends Scene {
     own(['wake'], this.add(w.ring(K.e, K.n, 5, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
     label(['wake'], `Ship under way<small>${fmt(K.speed_kn, 0)} knots, heading ${String(Math.round(K.heading_deg)).padStart(3, '0')}</small>`, 'magenta', kp).dy = 14;
     own(['wake'], this.add(w.line([kp, at(K.e + 30 * Math.sin(hd), K.n + 30 * Math.cos(hd), 0.02)], { color: HEX.magenta, width: 1.3, opacity: 0.7, dashed: true, dash: 3, gap: 3 })));
+    const G = M.ghosts;
+    if (G) {                                                            // a ship at anchor, and the copies its sidelobes draw up and down the track
+      const gp = at(G.e, G.n, 0.03), gm = own(['ghosts'], this.add(w.marker('ship', HEX.magenta, 10, 1.5))); gm.position.copy(gp);
+      own(['ghosts'], this.add(w.ring(G.e, G.n, 4, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
+      this.ghostTag = label(['ghosts'], '', 'magenta', gp); this.ghostTag.dy = 14;     // at this scale 5 km is a few pixels: one label speaks for all three
+      this.ghostMarks = [-1, 1].map((s) => {
+        const q = at(G.e, G.n + s * G.offset_km, 0.03), m = own(['ghosts'], this.add(w.marker('ship', HEX.ice, 7, 0.9))); m.position.copy(q);
+        return [m, own(['ghosts'], this.add(w.line([gp, q], { color: HEX.ice, width: 1.1, opacity: 0.55 })))];
+      });
+    }
     const F = M.fakes;
     own(['fakes'], this.add(w.ring(F.e, F.n, 5, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
     label(['fakes'], `Close-up<small>${fmt(F.across_m / 1000, 1)} km of open water</small>`, 'ice', at(F.e, F.n, 0.03)).dy = 16;
@@ -375,9 +385,10 @@ export class Sar extends Scene {
   get M() { return this.d.more?.[this.v]; }
   get duration() { if (this.v === 'pass' || !this.d.more) return this.d.duration; this.plan(); return this.mk[this.v].end; }
   set duration(x) { /* each scenario has its own length */ }
-  get big() { return ['spot', 'wake', 'fakes'].includes(this.v); }             // the close-up is the point: give it room
+  get big() { return ['spot', 'wake', 'ghosts', 'fakes'].includes(this.v); }             // the close-up is the point: give it room
   get home() {
     return { pass: { pos: [-960, 800, 1180], target: [-80, 230, 0] }, spot: { pos: [-760, 610, 1150], target: [6, 150, 231] }, wake: { pos: [-820, 640, 1040], target: [3, 150, 126] },
+      ghosts: { pos: [-790, 625, 1095], target: [5, 150, 180] },
       fakes: { pos: [-960, 800, 1180], target: [40, 160, 90] }, height: { pos: [-170, 190, 210], target: [100, 0, -10] } }[this.v];
   }
 
@@ -397,7 +408,7 @@ export class Sar extends Scene {
     const K = this.mk[v], kms = tr.speed_kms;
     if (v === 'spot') { dwell = t >= K.dwellAt; over = t < K.dwellAt + K.dwell; n = dwell ? this.n0 + M.spot.aperture_km * clamp((t - K.dwellAt) / K.dwell, 0, 1) : this.n0 - (K.dwellAt - t) * kms; front = n; }
     else if (v === 'height') { over = t >= K.second && t < K.second + d.pass_s; n = tr.n_start + clamp(t - K.second, 0, d.pass_s) * kms; front = 1e6; image = A.clean?.tex ?? image; }
-    else if (v === 'wake' || v === 'fakes') { n = Math.min(K.n0 + t * kms, this.end); over = n < this.end; front = over ? n : 1e6; }
+    else if (v === 'wake' || v === 'fakes' || v === 'ghosts') { n = Math.min(K.n0 + t * kms, this.end); over = n < this.end; front = over ? n : 1e6; }
     else { over = t < d.pass_s; n = tr.n_start + Math.min(t, d.pass_s) * kms; front = over ? n : 1e6; }
     const p = this.orbit(n), a = at(sw.e0, n, 0.02), b = at(sw.e1, n, 0.02), fan = this.fan.geometry.attributes.position;
     this.sat.position.copy(p); this.satTag.pos.copy(p); setSeg(this.plumb, p, at(tr.e, n, 0.01));
@@ -412,6 +423,10 @@ export class Sar extends Scene {
     W.radar(image, sw.e0, sw.e1, front);
     if (v === 'height') { W.fringes(A.fringes?.tex ?? null, t < K.second ? -1e6 : t < K.second + d.pass_s ? n : 1e6); W.rise(smooth(clamp((t - K.rise) / 24, 0, 1))); } else { W.fringes(null); W.rise(1); }
     this.satTag.set(v === 'height' ? `Second pass<small>${fmt(M.height.baselines_m[M.height.baselines_m.length - 1], 1)} m to the side</small>` : v === 'spot' && dwell ? 'Radar satellite<small>holding its beam on the ships</small>' : 'Radar satellite');
+    if (this.ghostMarks) {
+      for (const [m, line] of this.ghostMarks) m.visible = line.visible = v === 'ghosts' && step >= 1;
+      const G = M.ghosts; this.ghostTag.set(step >= 1 ? `Ship at anchor<small>and two copies, ${fmt(G.offset_km, 1)} km up and down the track</small>` : `Ship at anchor<small>${fmt(G.length_m, 0)} m long</small>`);
+    }
     if (v === 'fakes') {
       const F = M.fakes;
       this.jamTag.set(step < 1 ? 'Jammer site<small>silent</small>' : step < 2 ? `Noise jammer<small>${fmt(F.noise_w / 1000, 0)} kW effective</small>` : `Repeater<small>${fmt(F.repeater_w * 1000, 0)} mW for each false ship</small>`);
@@ -436,6 +451,15 @@ export class Sar extends Scene {
       const c2 = ['The gap between a ship and its wake gives its speed.', `Measured in the picture: ${fmt(Math.abs(K.found_shift_m), 0)} m. Times the satellite\u2019s speed over the range, that is ${fmt(K.found_rate_ms, 2)} m/s along the line of sight, or <b>${fmt(K.found_speed_kn, 1)} knots</b> along the wake. The ship is making ${fmt(K.speed_kn, 0)}.`];
       const t1 = this.read(c0), t2 = t1 + this.read(c1);
       this.mk.wake = { abeam: t1, speed: t2, n0: K.n - (t1 + 3) * d.track.speed_kms, end: t2 + this.read(c2) + 6 };
+      return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }];
+    }
+    if (v === 'ghosts') {
+      const G = M.ghosts, T = G.tests;
+      const c0 = ['A large ship lies at anchor in open water.', `The radar\u2019s beam spans ${fmt(G.band_hz, 0)} Hz of Doppler, and it samples that Doppler with every pulse, ${fmt(G.prf_hz, 0)} times a second. The antenna\u2019s sidelobes reach beyond that band.`];
+      const c1 = ['Echoes beyond the sampled band fold back in as copies.', `They are drawn <b>${fmt(G.offset_km, 2)} km</b> up and down the track, ${fmt(-G.ghost_db, 0)} dB below the ship: the ${fmt(-G.aasr_db, 0)} dB the antenna\u2019s pattern predicts. A copy of a large ship is brighter than a small real one.`];
+      const c2 = [`A real ship stays put from look to look. A copy walks.`, `Split the aperture into ${G.looks} looks. The ship stays within ${fmt(Math.abs(T.ship.drift_m), 0)} m in range. The copies are made from echoes at the wrong squint, so they move <b>${fmt(Math.abs(T['ghost-'].drift_m), 0)} and ${fmt(Math.abs(T['ghost+'].drift_m), 0)} m</b>, and both are called ghosts.`];
+      const t1 = this.read(c0), t2 = t1 + this.read(c1);
+      this.mk.ghosts = { ghosts: t1, looks: t2, n0: G.n - (t1 + 3) * d.track.speed_kms, end: t2 + this.read(c2) + 6 };
       return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }];
     }
     if (v === 'fakes') {
@@ -488,13 +512,14 @@ export class Sar extends Scene {
   get title() {
     const M = this.M;
     return { pass: `Ship ${this.d.chip.ship} from ${fmt(this.d.chip.range_km, 0)} km, as the aperture grows`, spot: M && `Ships at anchor from ${fmt(M.range_km, 0)} km`, wake: M && `A ship under way, from ${fmt(M.range_km, 0)} km`,
-      fakes: 'Open water beyond the jammer site', height: 'A slice through the mountains' }[this.v];
+      ghosts: M && `A ship and its ghosts, from ${fmt(M.range_km, 0)} km`, fakes: 'Open water beyond the jammer site', height: 'A slice through the mountains' }[this.v];
   }
   note() {
     const M = this.M;
     return { pass: 'The picture is 400 m across. The track runs left to right, range runs up. The dot at upper left is a lone reflector.',
       spot: M && `North is up; ${fmt(M.across_m, 0)} m across. The satellite flies north, off the left edge. Invented ships.`,
       wake: M && `North is up; ${fmt(M.across_m / 1000, 2)} km across. The V is the wake. The bright mark below it is the ship.`,
+      ghosts: M && `Three patches ${fmt(M.across_m, 0)} m across, north up, on one scale: ${fmt(M.offset_km, 1)} km south, the ship, ${fmt(M.offset_km, 1)} km north. Below: each one\u2019s range in each look.`,
       fakes: M && `North is up; ${fmt(M.across_m / 1000, 1)} km across. A ring\u2019s number is the angle a second antenna measures: near zero arrives from where it is drawn.`,
       height: 'The relief along the dashed line, coloured the way the fringes colour it. Dots: the heights worked back from the fringes.' }[this.v];
   }
@@ -503,6 +528,7 @@ export class Sar extends Scene {
     const d = this.d, c = d.chip, M = this.M, v = this.v;
     if (v === 'spot') { const f = M.frames[t < this.mk.spot.dwellAt ? 0 : this.spotFrame(t)]; return [['Aperture', `${fmt(f.aperture_km, 1)} km`], ['Time on the ships', `${fmt(f.dwell_s, 2)} s`], ['Detail along the track', `${fmt(f.detail_m, 1)} m`, 'ice'], ['Detail in range', `${fmt(f.range_m, 1)} m`], ['Measured on a buoy', `${fmt(M.measured.along_m, 2)} m by ${fmt(M.measured.range_m, 2)} m`]]; }
     if (v === 'wake') return [['Ship\u2019s speed', `${fmt(M.speed_kn, 0)} kn`], ['Its range opens at', `${fmt(M.range_rate_ms, 2)} m/s`], ['Drawn off its wake by', `${fmt(Math.abs(M.shift_m), 0)} m`, 'ice'], ['Measured in the picture', `${fmt(Math.abs(M.found_shift_m), 0)} m`], ['Speed from the picture', `${fmt(M.found_speed_kn, 1)} kn`, 'ice']];
+    if (v === 'ghosts') { const T = M.tests; return [['Pulse rate', `${fmt(M.prf_hz, 0)} Hz`], ['Doppler of the beam', `${fmt(M.band_hz, 0)} Hz`], ['Copies along the track', `${fmt(M.offset_km, 2)} km`, 'ice'], ['Copies below the ship', `${fmt(-M.ghost_db, 1)} dB`], ['Predicted', `${fmt(-M.aasr_db, 1)} dB`], ['Drift: ship, copies', `${fmt(Math.abs(T.ship.drift_m), 0)}, ${fmt(Math.abs(T['ghost-'].drift_m), 0)}, ${fmt(Math.abs(T['ghost+'].drift_m), 0)} m`, 'sodium']]; }
     if (v === 'fakes') { const flagged = M.blobs.filter((b) => b.flag).length; return [['Noise jammer', `${fmt(M.noise_w / 1000, 0)} kW`], ['Large ship over the noise', `${fmt(-M.noise_js_db, 1)} dB`], ['Repeater, for each false ship', `${fmt(M.repeater_w * 1000, 0)} mW`, 'sodium'], ['Phase for each km out of place', `${fmt(M.phase_per_km_deg, 1)}\u00b0`], ['Marked as copies', `${flagged} of ${M.blobs.length}`, 'sodium']]; }
     if (v === 'height') { const B = M.baselines_m; return [['Passes apart', B.map((x) => `${fmt(x, 1)} m`).reverse().join(' and ')], ['One turn of colour', `${fmt(M.fringe_m, 0)} m`, 'ice'], ['Phase noise', `${fmt(M.phase_noise_deg, 1)}\u00b0`], ['Height error', M.rms_m === null ? 'no land' : `${fmt(M.rms_m, 1)} m`, 'ice'], ['Highest ground', `${fmt(M.peak_m, 0)} m`]]; }
     const f = c.frames[this.frameAt(t)];
@@ -539,6 +565,36 @@ export class Sar extends Scene {
         text('the ship is here', X(sx) + 26, X(sy) + 6); text('the radar draws it here', X(ix) + 40, X(iy) + 8, '#BDEFFF');
         const x = X(Math.min(sx, ix)) - 46; g.strokeStyle = '#BDEFFF'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, X(sy)); g.lineTo(x, X(iy)); g.moveTo(x - 7, X(sy)); g.lineTo(x + 7, X(sy)); g.moveTo(x - 7, X(iy)); g.lineTo(x + 7, X(iy)); g.stroke();
         text(`${fmt(Math.abs(M.found_shift_m), 0)} m`, x - 10, (X(sy) + X(iy)) / 2 + 8, '#BDEFFF', 26, 'right');
+      }
+    } else if (v === 'ghosts') {
+      const sheet = A.ghosts;
+      if (!sheet) { picture(null); return; }
+      const w3 = box / 3, top = m + 36, names = M.order, T = M.tests;
+      g.imageSmoothingEnabled = true;
+      names.forEach((name, k) => {
+        const x = m + k * w3, real = name === 'ship';
+        if (!real && step < 1) { g.fillStyle = 'rgba(4,16,31,.6)'; g.fillRect(x + 3, top, w3 - 6, w3 - 6); return; }
+        g.drawImage(sheet.canvas, k * M.size, 0, M.size, M.size, x + 3, top, w3 - 6, w3 - 6);
+        g.globalCompositeOperation = 'multiply'; g.fillStyle = '#BDEFFF'; g.fillRect(x + 3, top, w3 - 6, w3 - 6); g.globalCompositeOperation = 'source-over';
+        g.strokeStyle = step >= 2 ? (T[name].ghost ? '#FFC53A' : '#BDEFFF') : 'rgba(234,227,210,.35)'; g.lineWidth = step >= 2 ? 3 : 1.5; g.strokeRect(x + 3, top, w3 - 6, w3 - 6);
+        text(real ? 'the ship' : `${fmt(M.offset_km, 1)} km ${name === 'ghost+' ? 'north' : 'south'}`, x + w3 / 2, top - 10, real ? '#EAE3D2' : '#BDEFFF', 22, 'center');
+        if (step >= 2) text(T[name].ghost ? 'ghost' : 'real', x + w3 / 2, top + w3 + 22, T[name].ghost ? '#FFC53A' : '#BDEFFF', 24, 'center');
+      });
+      if (step >= 1 && step < 2) text(`copies ${fmt(-M.ghost_db, 0)} dB below the ship`, m + box / 2, top + w3 + 24, '#BDEFFF', 24, 'center');
+      if (step >= 2) {                                                  // where each sits in range, look by look
+        const x0 = m + 70, x1 = S - m - 16, y0 = S - m - 34, y1 = top + w3 + 48, lim = 60, L = M.looks;
+        const X = (i) => x0 + (x1 - x0) * i / (L - 1), Y = (o) => (y0 + y1) / 2 - (y0 - y1) / 2 * clamp(o / lim, -1, 1);
+        g.fillStyle = 'rgba(189,239,255,.10)'; g.fillRect(x0, Y(M.threshold_m), x1 - x0, Y(-M.threshold_m) - Y(M.threshold_m));
+        g.strokeStyle = 'rgba(234,227,210,.25)'; g.lineWidth = 1; g.strokeRect(x0, y1, x1 - x0, y0 - y1);
+        for (const o of [-lim, 0, lim]) text(`${o > 0 ? '+' : ''}${o} m`, x0 - 8, Y(o) + 7, 'rgba(234,227,210,.75)', 20, 'right');
+        for (let i = 0; i < L; i++) text(`${i + 1}`, X(i), y0 + 24, 'rgba(234,227,210,.75)', 20, 'center');
+        text('look', x0 - 8, y0 + 24, 'rgba(234,227,210,.75)', 20, 'right');
+        for (const name of names) {
+          const off = T[name].offsets_m, col = T[name].ghost ? '#FFC53A' : '#BDEFFF';
+          g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); off.forEach((o, i) => (i ? g.lineTo(X(i), Y(o)) : g.moveTo(X(i), Y(o)))); g.stroke();
+          g.fillStyle = col; for (let i = 0; i < L; i++) { g.beginPath(); g.arc(X(i), Y(off[i]), 4.5, 0, 7); g.fill(); }
+        }
+        text(`within \u00b1${fmt(M.threshold_m, 0)} m: real`, x0 + 10, Y(M.threshold_m) - 8, '#BDEFFF', 20);
       }
     } else if (v === 'fakes') {
       const k = Math.min(step, 2);

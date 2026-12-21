@@ -4,7 +4,7 @@
 ``scan``   three shore receivers locate ships from the timing of their rotating radar beams
 ``run``    an aircraft with a noise jammer flies past four search-and-track radars
 ``sar``    a radar satellite images the sheet's relief, a jammer stripes the image, and one ship is brought into focus;
-           four more scenarios come from :mod:`.radar`
+           five more scenarios come from :mod:`.radar`
 
 Each function runs the same code as the toolbox's own demos from a fixed seed and returns a
 dictionary: positions in local east/north kilometres on the chart, the fixes and their ellipses,
@@ -290,7 +290,7 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
     simulated echoes by backprojection, and kept at six aperture lengths. The two images are
     returned under ``images`` as 8-bit arrays; everything else is plain numbers.
 
-    With ``more``, four further scenarios from :mod:`ew_toolbox.web.radar` come under that key, with
+    With ``more``, five further scenarios from :mod:`ew_toolbox.web.radar` come under that key, with
     their pictures: a spotlight dwell, a moving ship, a repeater's false ships and height from fringes.
     ``detail`` below 1 coarsens their pixels.
     """

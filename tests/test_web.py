@@ -230,8 +230,8 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     oth_file = json.loads((out / "oth.json").read_text())
     assert oth_file["sheet"] == "pacific" and oth_file["coverage"]["far_km"] > oth_file["reach"]["Bonin Islands"] and "oth.json" in text
     sar_file = json.loads((out / "sar.json").read_text())
-    assert sorted(sar_file["more"]) == ["fakes", "height", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
-    for name in ("sar_spot.png", "sar_wake.png", "sar_fakes.png", "sar_fringes.png", "sar_clean.png"):
+    assert sorted(sar_file["more"]) == ["fakes", "ghosts", "height", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
+    for name in ("sar_spot.png", "sar_wake.png", "sar_ghosts.png", "sar_fakes.png", "sar_fringes.png", "sar_clean.png"):
         assert (out / name).stat().st_size > 500
     hunt_file = json.loads((out / "hunt.json").read_text())
     assert hunt_file["snaps"][-1]["axes_km"] == pytest.approx([0.178, 0.012], abs=0.002)

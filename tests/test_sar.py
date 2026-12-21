@@ -142,6 +142,18 @@ def test_heights_come_back_from_fringes_without_unwrapping():
     assert np.sqrt(np.mean((rough - np.maximum(z, 0.0))[valid] ** 2)) > 3 * expected
 
 
+def test_ghosts_scenario_tells_the_copies_from_the_ship():
+    from ew_toolbox.web import radar
+
+    g = radar.ghosts(detail=0.5)                                                        # no sea: quick
+    assert g["offset_km"] == pytest.approx(5.15, abs=0.05) and g["prf_hz"] == pytest.approx(1875.0)
+    assert g["ghost_db"] == pytest.approx(g["aasr_db"], abs=2.0)                       # the copies sit where the antenna pattern puts them
+    assert not g["tests"]["ship"]["ghost"] and g["tests"]["ghost+"]["ghost"] and g["tests"]["ghost-"]["ghost"]
+    assert all(len(t["offsets_m"]) == g["looks"] for t in g["tests"].values())
+    assert g["order"] == ["ghost-", "ship", "ghost+"]
+    assert g["images"]["sar_ghosts.png"].shape == (g["size"], 3 * g["size"])
+
+
 def test_the_four_extra_scenarios():
     from ew_toolbox.web import STRAIT, radar
 
