@@ -18,6 +18,7 @@ pane, and every result stays in the Variable Explorer to open and poke at.
 | `09_esm_and_search.py` | the ESM chain, scan-timing geolocation, the wideband search receiver | seconds |
 | `10_scenarios_and_tacview.py` | the mission run six ways, and a Tacview recording | seconds |
 | `11_drfm_and_isrj.py` | DRFM spurs; interrupted-sampling false targets on a chirp, and blanking them | seconds |
+| `12_lpi_intercept.py` | FMCW and polyphase codes in noise, measured; the intercept budget | seconds |
 
 ## Setting it up
 

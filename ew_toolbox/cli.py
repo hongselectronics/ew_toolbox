@@ -403,6 +403,11 @@ def _add_scene_commands(sub) -> None:
     sf.add_argument("--seed", type=int, default=3)
     sf.add_argument("--out", default="sea_fading.png")
 
+    lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
+                                    "and cyclic features; Schleher's intercept factor")
+    lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
+    lp.add_argument("--out", default="lpi.png")
+
     dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
     dr.add_argument("--out", default="drfm_spurs.png")
     ij = sub.add_parser("isrj", help="Interrupted-sampling repeater jamming of a linear-FM radar: the false-target "
@@ -1063,6 +1068,18 @@ def main() -> None:
 
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
+
+    elif args.cmd == "lpi":
+        import matplotlib.pyplot as plt
+
+        from .lpi import demos as lpi_demos
+
+        lines, figs, _ = lpi_demos.run_intercept(args.snr_db)
+        lines += lpi_demos.run_budget(plots=False)[0]
+        print("\n".join(lines))
+        figs["lpi"].savefig(args.out, dpi=130, bbox_inches="tight")
+        plt.close(figs["lpi"])
+        print(f"Saved {args.out}")
 
     elif args.cmd in ("drfm-spurs", "isrj"):
         import matplotlib.pyplot as plt

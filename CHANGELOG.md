@@ -51,6 +51,12 @@
   `(tw / Ts) sinc(k tw / Ts)`) and measured to within a decibel; blanking the slices as a counter, with its cost
   to the echo. Spyder script `examples/11_drfm_and_isrj.py`.
 
+- **LPI radar interception** (`ew_toolbox/lpi/`, `lpi`). FMCW, Frank and P4 waveforms; the pseudo-Wigner-Ville
+  distribution, whose ridge gives an FMCW sweep's bandwidth, period and chirp rate within 3 % down to -5 dB; the
+  cyclic autocorrelation, whose lines give a phase code's chip rate and length, exact at -5 dB; and Schleher's
+  intercept factor for an FMCW radar against wideband and matched receivers and against a pulsed radar of the same
+  reach. Spyder script `examples/12_lpi_intercept.py`.
+
 ### Fixed
 
 - **Works with the oldest NumPy and Matplotlib it asks for** (1.24 and 3.7, as an older Anaconda base has). The

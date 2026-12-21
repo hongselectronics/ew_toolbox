@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are sixteen parts:
+Open-source electronic warfare analysis tools in Python. There are seventeen parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -90,9 +90,12 @@ Open-source electronic warfare analysis tools in Python. There are sixteen parts
 14. **DRFM and interrupted-sampling jamming**: phase-DRFM spurs against
     Pace's rule, the false-target comb a slicing repeater draws on a
     linear-FM radar, and blanking the slices.
-15. **Scenarios**: a small engine for radars, jammers, data links and
+15. **LPI radar interception**: FMCW, Frank and P4 waveforms found in noise
+    by the Wigner-Ville distribution and cyclic features, their parameters
+    measured, and Schleher's intercept factor.
+16. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-16. **Live 3D demo**: a web page that plays eight of the scenes on relief
+17. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -671,6 +674,23 @@ the cost of the blanked share of the echo.
 
 **Details:** [`docs/drfm.md`](docs/drfm.md).
 
+## LPI radar interception
+
+```bash
+ew-toolbox lpi             # an FMCW sweep and two polyphase codes at 0 dB, measured; the intercept budget
+```
+
+A triangular FMCW sweep's bandwidth, period and chirp rate come off the ridge of
+its pseudo-Wigner-Ville distribution to within 3 % down to -5 dB per sample. A
+Frank or P4 code's chip rate and length come off its cyclic features, exact at
+-5 dB. And the budget says what LPI buys: a 1 W FMCW radar detects a 1 m^2
+target at 6.7 km while a 2 GHz wideband receiver hears it only at 1.6 km, but a
+receiver matched to its sweep hears it at 64 km.
+
+![LPI waveforms in noise, their cycle lines, and the intercept budget](docs/lpi/lpi.png)
+
+**Details:** [`docs/lpi.md`](docs/lpi.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -839,6 +859,9 @@ ew_toolbox/
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
+  lpi/
+    core.py         FMCW, Frank and P4 waveforms; pseudo-Wigner-Ville; cyclic profile; FMCW and code estimates; intercept budget
+    demos.py        interception and budget scenes
   drfm/
     core.py         chirp, matched filter, phase and amplitude DRFMs and their spurs, ISRJ, false targets, blanking
     demos.py        spur and ISRJ scenes
