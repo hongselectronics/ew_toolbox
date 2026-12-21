@@ -39,6 +39,14 @@ mid = ccir.midpoint(*DAYTON, 51.5, -0.1)
 pm = ccir.peak(*mid, WHEN, SSN)
 print(f"midpoint {mid[0]:.1f}, {mid[1]:.1f}: foF2 {pm.foF2:.1f} MHz, MUF(3000) {pm.muf3000:.1f} MHz")
 
+# %% The Dayton-London circuit through the day: which frequency, and when (about 20 s)
+from ew_toolbox.hf import link as hflink
+
+circuit = hflink.predict(DAYTON, (51.5, -0.1), datetime(2026, 12, 21), SSN, bounce_ground="sea")
+print("\n".join(circuit.lines(every=3)))
+print("\n".join(circuit.budget_lines(15.0, 19.0)))
+hflink.plot(circuit, "Dayton to London")
+
 # %% Through the ionosphere to a satellite: UHF at 30 degrees elevation, looking south
 link = transiono.link(*DAYTON, az_deg=180.0, elev_deg=30.0, f_hz=250e6, when=datetime(2026, 12, 21, 18), ssn=SSN)
 print("\n".join(link.lines(bandwidth_hz=5e6)))

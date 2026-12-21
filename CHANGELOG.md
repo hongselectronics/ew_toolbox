@@ -16,6 +16,9 @@
 - **Through the ionosphere** (`ew_toolbox/hf/transiono.py`, `iono-link`): slant TEC, group delay and range
   error, dispersion across a band and Faraday rotation (IGRF-14 along the path) for satellite links, space radar
   and GNSS, checked against ITU-R P.531's Table 1.
+- **HF circuit prediction** (`ew_toolbox/hf/link.py`, `hf-link`): MUF, FOT, LUF and SNR by frequency and hour
+  for a path, with each hop ray-traced through the maps' profile at its control point, antenna gains at the
+  mode's elevation, absorption, ground bounces and P.372 noise; the strongest mode's budget term by term.
 - `examples/21_ionosphere_maps.py` for Spyder.
 
 ## 0.5.0 (2026-12-21)
