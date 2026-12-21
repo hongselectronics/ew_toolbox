@@ -19,6 +19,10 @@
 - **HF circuit prediction** (`ew_toolbox/hf/link.py`, `hf-link`): MUF, FOT, LUF and SNR by frequency and hour
   for a path, with each hop ray-traced through the maps' profile at its control point, antenna gains at the
   mode's elevation, absorption, ground bounces and P.372 noise; the strongest mode's budget term by term.
+- `hf-day --maps-at LAT,LON --maps-time DATE`: the skywave radar's day with each hour's profile from the maps
+  instead of the generic diurnal model.
+- **Live demo: the OTH radar scene uses a real ionosphere**: 21 June 2026 from the maps over a point 1,500 km out
+  along the boresight, hour by hour, in place of the teaching model (`oth(maps=False)` brings that back).
 - `examples/21_ionosphere_maps.py` for Spyder.
 
 ## 0.5.0 (2026-12-21)

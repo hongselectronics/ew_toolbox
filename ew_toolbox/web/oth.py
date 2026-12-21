@@ -5,12 +5,16 @@ horizon, and inside the skip distance nothing lands. Each frequency lights one b
 skip distance, so stepping the frequency paints the coverage outward. An aircraft flies in and the radar follows it
 down the frequencies. Then a day passes: the ionosphere thins at night, the frequencies fall and the coverage moves.
 
-Everything comes from :mod:`ew_toolbox.hf.skywave` and its teaching ionosphere. The site is invented and the radar
+Everything comes from :mod:`ew_toolbox.hf.skywave`, with the ionosphere of a real date from IRI's F2 maps
+(:mod:`ew_toolbox.hf.ccir`) over a control point 1500 km out along the boresight, or the teaching ionosphere
+with ``maps=False``. The site is invented and the radar
 is a generic one (a line of log-periodic elements to transmit, a 2 km line of monopole pairs to receive); the map
 under it is real. It describes no real radar.
 """
 
 from __future__ import annotations
+
+from datetime import datetime, timedelta
 
 import numpy as np
 
@@ -32,16 +36,37 @@ def _runs(ok, ranges) -> list:
 
 def oth(sheet: WideSheet = PACIFIC, boresight_deg: float = 105.0, half_sector_deg: float = 30.0, hour: float = 13.0,
         ray_mhz: float = 18.0, wingspan_m: float = 20.0, need_db: float = 15.0, power_kw: float = 200.0, cit_s: float = 4.0,
-        bandwidth_khz: float = 10.0, max_km: float = 4000.0, detail: float = 1.0, seed: int = 1) -> dict:
+        bandwidth_khz: float = 10.0, max_km: float = 4000.0, detail: float = 1.0, seed: int = 1, maps: bool = True,
+        date: tuple = (2026, 6, 21), ssn: float = 70.0, control_km: float = 1500.0) -> dict:
     """The scene as plain numbers for the page.
 
-    ``detail`` below 1 coarsens the day (fewer hours and frequencies), which is what takes the time.
+    ``detail`` below 1 coarsens the day (fewer hours and frequencies), which is what takes the time. With
+    ``maps`` the ionosphere of each local hour of ``date`` comes from IRI's maps at ``control_km`` along the
+    boresight, for 12-month sunspot number ``ssn`` (IRI's scale); otherwise from the teaching model.
     """
     lat = sheet.lat
     radar = SkywaveRadar(tx=kit("lpda-array"), rx=kit("rx-long"), tx_ground="wet", rx_ground="wet", p_avg_w=power_kw * 1e3,
                          cit_s=cit_s, bandwidth_hz=bandwidth_khz * 1e3, max_hops=1)
-    iono = diurnal(hour, lat)
-    cond = Conditions.at(iono, hour, lat)
+    day_of_year = datetime(*date).timetuple().tm_yday
+    if maps:
+        from ..hf import ccir
+
+        frac = control_km / (np.pi * 6371.0)
+        far = (np.degrees(np.arcsin(np.sin(np.radians(lat)) * np.cos(np.pi * frac) + np.cos(np.radians(lat)) * np.sin(np.pi * frac) * np.cos(np.radians(boresight_deg)))),)
+        cp_lat = float(far[0])
+        cp_lon = float(sheet.lon + np.degrees(np.arctan2(np.sin(np.radians(boresight_deg)) * np.sin(np.pi * frac) * np.cos(np.radians(lat)),
+                                                         np.cos(np.pi * frac) - np.sin(np.radians(lat)) * np.sin(np.radians(cp_lat)))))
+
+        def iono_at(h):
+            ut = (h - cp_lon / 15.0) % 24.0
+            return ccir.peak(cp_lat, cp_lon, datetime(*date) + timedelta(hours=ut), ssn).table()
+        source = {"kind": "maps", "date": "%04d-%02d-%02d" % tuple(date), "ssn": ssn, "lat": round(cp_lat, 2), "lon": round(cp_lon, 2)}
+    else:
+        def iono_at(h):
+            return diurnal(h, lat, day_of_year)
+        source = {"kind": "teaching"}
+    iono = iono_at(hour)
+    cond = Conditions.at(iono, hour, lat, day_of_year)
 
     def rcs(f):
         return aircraft_rcs_m2(f, wingspan_m)
@@ -77,7 +102,8 @@ def oth(sheet: WideSheet = PACIFIC, boresight_deg: float = 105.0, half_sector_de
 
     # a day: the ionosphere, the noise and the absorption of each hour
     hours = np.arange(0.0, 24.0, 1.0 if detail >= 1 else 4.0)
-    day = scan_day(radar, rcs, np.arange(6.0, 30.1, 1.0 if detail >= 1 else 4.0), hours=hours, lat_deg=lat, need_db=need_db)
+    day = scan_day(radar, rcs, np.arange(6.0, 30.1, 1.0 if detail >= 1 else 4.0), hours=hours, lat_deg=lat, day_of_year=day_of_year,
+                   need_db=need_db, iono_at=iono_at)
     dkeep = day.range_km <= max_km
     at = [1000.0, 2000.0, 3000.0]
     cols = [int(np.argmin(np.abs(day.range_km - r))) for r in at]
@@ -96,7 +122,7 @@ def oth(sheet: WideSheet = PACIFIC, boresight_deg: float = 105.0, half_sector_de
             "radar": {"lat": sheet.lat, "lon": sheet.lon, "boresight_deg": boresight_deg, "half_sector_deg": half_sector_deg, "power_kw": power_kw, "cit_s": cit_s,
                       "bandwidth_khz": bandwidth_khz, "cell_km": round(C_KM_S / (2 * bandwidth_khz * 1e3), 1), "receive_e": -110.0, "receive_n": 130.0,
                       "tx": "16 log-periodic elements in a line", "rx": "200 monopole pairs in a line 2 km long"},
-            "iono": {"foF2_mhz": round(float(iono.fmax_mhz), 1), "hmF2_km": round(float(max(r["top_km"] for r in rays if r["lands"])), 0)},
+            "iono": {"foF2_mhz": round(float(iono.fmax_mhz), 1), "hmF2_km": round(float(max(r["top_km"] for r in rays if r["lands"])), 0), "source": source},
             "target": {"wingspan_m": wingspan_m, "bearing_deg": 108.0, "speed_ms": 250.0},
             "rays": {"mhz": ray_mhz, "list": rays, "skip_km": round(float(min(r["to_km"] for r in rays if r["lands"]))),
                      "escape_deg": next((r["elev_deg"] for r in rays if not r["lands"]), None)},

@@ -240,7 +240,13 @@ ew-toolbox hf-muf --maps-at 45,-40 --maps-time 2026-12-21T15:00 --ranges-km 1000
 ```
 
 `--maps-at LAT,LON` works with every command that takes the layer options (`hf-rays`, `hf-muf`, `hf-ionogram`,
-`hf-coverage`, `hf-dashboard`, `hf-detect`, ...): the profile over that point replaces the layers.
+`hf-coverage`, `hf-dashboard`, `hf-detect`, ...): the profile over that point replaces the layers. In `hf-day`
+it replaces the generic day: each hour (local time at that point) gets that hour's profile from the maps, and
+the sun's angle and day of the year follow the point and the date of `--maps-time`.
+
+```bash
+ew-toolbox hf-day --maps-at 39.78,-84.08 --maps-time 2026-12-21 --maps-ssn 70 --out hf_day_dayton.png
+```
 
 ```python
 from datetime import datetime
