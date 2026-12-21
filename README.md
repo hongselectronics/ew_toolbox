@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are fifteen parts:
+Open-source electronic warfare analysis tools in Python. There are sixteen parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -87,9 +87,12 @@ Open-source electronic warfare analysis tools in Python. There are fifteen parts
 13. **Synthetic aperture radar**: echoes, image formation by backprojection, a
     radar image of real relief, what a noise jammer does to it, and ships at
     sea (along-track interferometry, azimuth ghosts, refocusing).
-14. **Scenarios**: a small engine for radars, jammers, data links and
+14. **DRFM and interrupted-sampling jamming**: phase-DRFM spurs against
+    Pace's rule, the false-target comb a slicing repeater draws on a
+    linear-FM radar, and blanking the slices.
+15. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-15. **Live 3D demo**: a web page that plays eight of the scenes on relief
+16. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -649,6 +652,25 @@ ew-toolbox sar-sea --part refocus    # minimum-entropy search for the along-trac
 
 **Details:** [`docs/sar.md`](docs/sar.md).
 
+## DRFM and interrupted-sampling jamming
+
+```bash
+ew-toolbox drfm-spurs      # phase DRFM of 1 to 4 bits: spurs at (1 + m 2^n) f, 20 log10|k| down
+ew-toolbox isrj            # a 1-in-5 us repeater on a 10 MHz chirp: false targets every 150 m
+```
+
+A DRFM that keeps only phase puts its spurs exactly where Pace says, and an
+interrupted-sampling repeater, storing a microsecond of the pulse at a time and
+sending it straight back, draws a row of false targets on a linear-FM radar:
+the gate's harmonics become shifts in delay of `k / (mu Ts)`, the strongest
+one slice-length behind the target and two of them ahead of it. Measured
+against prediction to within a decibel; blanking the slices removes them, at
+the cost of the blanked share of the echo.
+
+![Interrupted-sampling repeater jamming and blanking its slices](docs/drfm/isrj.png)
+
+**Details:** [`docs/drfm.md`](docs/drfm.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -817,6 +839,9 @@ ew_toolbox/
     align.py        detected PDWs <-> ground truth (latency, CFO), Pd and accuracy
     pipeline.py     detect -> align -> deinterleave -> score
     sdr.py          UHD (B205mini-i, B206mini-i) and Pluto loopback drivers
+  drfm/
+    core.py         chirp, matched filter, phase and amplitude DRFMs and their spurs, ISRJ, false targets, blanking
+    demos.py        spur and ISRJ scenes
   df/
     arrays.py       circle, line, Adcock and general arrays; steering vectors; lookalike bearings
     estimate.py     Bartlett, Capon, MUSIC, MDL count, smoothing, Watson-Watt, interferometer, calibration, bound

@@ -403,6 +403,16 @@ def _add_scene_commands(sub) -> None:
     sf.add_argument("--seed", type=int, default=3)
     sf.add_argument("--out", default="sea_fading.png")
 
+    dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
+    dr.add_argument("--out", default="drfm_spurs.png")
+    ij = sub.add_parser("isrj", help="Interrupted-sampling repeater jamming of a linear-FM radar: the false-target "
+                                     "comb, and blanking the slices")
+    ij.add_argument("--period-us", type=float, default=5.0, help="Sampling period of the repeater")
+    ij.add_argument("--width-us", type=float, default=1.0, help="Length of each stored slice")
+    ij.add_argument("--repeats", type=int, default=1, help="Times each slice is sent back")
+    ij.add_argument("--js-db", type=float, default=20.0, help="Jamming over the echo, per sample")
+    ij.add_argument("--out", default="isrj.png")
+
     dfs = sub.add_parser("df-spectra", help="Direction finding on a five-element circle (KrakenSDR-style): "
                                             "Bartlett, Capon and MUSIC on two close transmitters; calibration")
     dfs.add_argument("--freq-mhz", type=float, default=446.0)
@@ -1053,6 +1063,21 @@ def main() -> None:
 
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
+
+    elif args.cmd in ("drfm-spurs", "isrj"):
+        import matplotlib.pyplot as plt
+
+        from .drfm import demos as drfm_demos
+
+        if args.cmd == "drfm-spurs":
+            lines, figs, _ = drfm_demos.run_spurs()
+        else:
+            lines, figs, _ = drfm_demos.run_isrj(args.period_us, args.width_us, args.repeats, js_db=args.js_db)
+        print("\n".join(lines))
+        fig = next(iter(figs.values()))
+        fig.savefig(args.out, dpi=130, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved {args.out}")
 
     elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission"):
         _run_scene_command(args)
