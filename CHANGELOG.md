@@ -23,6 +23,13 @@
   azimuth-ambiguity-to-signal ratio, and told from the ship by their range drift across sub-aperture looks
   (after Kang et al. 2026); and minimum-entropy refocusing of a ship moving along the track. `echoes` takes
   `antenna_m=` for the pattern, and `backproject` takes a pixel velocity, a beam limit and a subset of pulses.
+- **Direction finding** (`ew_toolbox/df/`, `df-spectra`, `df-accuracy`, `df-multipath`, `df-fix`, `df-file`). Circle,
+  line and Adcock arrays; Bartlett, Capon and MUSIC with a minimum-description-length count of arrivals;
+  forward-backward averaging and spatial smoothing for coherent reflections; Watson-Watt with a sense antenna and
+  the Adcock's octantal error (Jenkins); a two-channel interferometer that lists every ambiguous answer; channel
+  calibration on a source at a known bearing; the Cramer-Rao bound, which MUSIC meets from 0 dB; a fix from a car
+  through the geolocation solver; and readers for recorded IQ (complex NumPy arrays, raw RTL-SDR files), for a
+  KrakenSDR or any other coherent receiver. See `docs/df.md`.
 
 ## 0.4.1 (2026-12-20)
 

@@ -403,6 +403,42 @@ def _add_scene_commands(sub) -> None:
     sf.add_argument("--seed", type=int, default=3)
     sf.add_argument("--out", default="sea_fading.png")
 
+    dfs = sub.add_parser("df-spectra", help="Direction finding on a five-element circle (KrakenSDR-style): "
+                                            "Bartlett, Capon and MUSIC on two close transmitters; calibration")
+    dfs.add_argument("--freq-mhz", type=float, default=446.0)
+    dfs.add_argument("--out", default="df_spectra.png")
+    dfa = sub.add_parser("df-accuracy", help="Bearing error against SNR for MUSIC and Watson-Watt, with the "
+                                             "Cramer-Rao bound, and the Adcock's octantal error")
+    dfa.add_argument("--freq-mhz", type=float, default=446.0)
+    dfa.add_argument("--trials", type=int, default=200)
+    dfa.add_argument("--samples", type=int, default=256)
+    dfa.add_argument("--out", default="df_accuracy.png")
+    dfm = sub.add_parser("df-multipath", help="A direct path and its coherent reflection: MUSIC with and without "
+                                              "spatial smoothing")
+    dfm.add_argument("--freq-mhz", type=float, default=446.0)
+    dfm.add_argument("--out", default="df_multipath.png")
+    dff = sub.add_parser("df-fix", help="Bearings from a car driving past a transmitter, fixed by least squares")
+    dff.add_argument("--freq-mhz", type=float, default=446.0)
+    dff.add_argument("--compass-deg", type=float, default=2.0, help="Heading error of the car (deg rms)")
+    dff.add_argument("--snr-1km-db", type=float, default=12.0)
+    dff.add_argument("--out", default="df_fix.png")
+    dfi = sub.add_parser("df-file", help="Bearings from recorded multichannel IQ (a .npy array or raw RTL-SDR "
+                                         "files, one per channel)")
+    dfi.add_argument("--npy", default=None, help="Complex array, (channels, samples)")
+    dfi.add_argument("--rtl", nargs="+", default=None, help="Raw 8-bit RTL-SDR files, one per channel, in order")
+    dfi.add_argument("--freq-mhz", type=float, required=True)
+    dfi.add_argument("--array", choices=["circle", "line", "adcock"], default="circle")
+    dfi.add_argument("--elements", type=int, default=5)
+    dfi.add_argument("--radius-m", type=float, default=None, help="Circle radius (default: neighbours half a wavelength apart)")
+    dfi.add_argument("--spacing-m", type=float, default=None, help="Line spacing or Adcock baseline")
+    dfi.add_argument("--first-az-deg", type=float, default=0.0, help="Azimuth of channel 0 on the circle")
+    dfi.add_argument("--counterclockwise", action="store_true", help="Channels run counterclockwise round the circle")
+    dfi.add_argument("--method", choices=["music", "capon", "bartlett", "watson-watt"], default="music")
+    dfi.add_argument("--sources", type=int, default=1)
+    dfi.add_argument("--cal-npy", default=None, help="Recording of a source at a known bearing, for channel calibration")
+    dfi.add_argument("--cal-az-deg", type=float, default=None)
+    dfi.add_argument("--out", default="df_file.png")
+
     ss = sub.add_parser("sar-sea", help="Ships in SAR images: along-track interferometry puts a moving ship back on "
                                         "its wake, azimuth ghosts told from ships, and a smeared ship refocused")
     ss.add_argument("--part", choices=["ati", "ghosts", "refocus"], default="ati")
@@ -600,6 +636,83 @@ def _run_sea_command(args) -> None:
     figs[key].savefig(args.out, dpi=130, bbox_inches="tight")
     plt.close(figs[key])
     print(f"Saved {args.out}")
+
+
+def _run_df_command(args) -> None:
+    import matplotlib.pyplot as plt
+
+    from .df import demos
+
+    f = args.freq_mhz * 1e6
+    if args.cmd == "df-file":
+        lines, figs, _ = _df_file(args)
+        key = "file"
+    elif args.cmd == "df-spectra":
+        lines, figs, _ = demos.run_spectra(f)
+        key = "spectra"
+    elif args.cmd == "df-accuracy":
+        lines, figs, _ = demos.run_accuracy(f, trials=args.trials, samples=args.samples)
+        key = "accuracy"
+    elif args.cmd == "df-multipath":
+        lines, figs, _ = demos.run_multipath(f)
+        key = "multipath"
+    else:
+        lines, figs, _ = demos.run_fix(f, snr_at_1km_db=args.snr_1km_db, heading_deg=args.compass_deg)
+        key = "fix"
+    print("\n".join(lines))
+    if key in figs:
+        figs[key].savefig(args.out, dpi=130, bbox_inches="tight")
+        plt.close(figs[key])
+        print(f"Saved {args.out}")
+
+
+def _df_file(args):
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    from .df import arrays, estimate, files
+
+    f = args.freq_mhz * 1e6
+    lam = arrays.C / f
+    if (args.npy is None) == (args.rtl is None):
+        raise SystemExit("give exactly one of --npy or --rtl")
+    if args.array == "circle":
+        radius = args.radius_m or arrays.uca_radius_for(f, args.elements)
+        arr = arrays.uca(args.elements, radius, args.first_az_deg, clockwise=not args.counterclockwise)
+    elif args.array == "line":
+        arr = arrays.ula(args.elements, args.spacing_m or lam / 2)
+    else:
+        arr = arrays.adcock(args.spacing_m or 0.15 * lam)
+    x = files.load_npy(args.npy, arr.size) if args.npy else files.load_rtl_u8(args.rtl)
+    if len(x) != arr.size:
+        raise SystemExit(f"the recording has {len(x)} channels; the {arr.name} has {arr.size}")
+    lines = [f"{arr.name} at {args.freq_mhz:g} MHz, {x.shape[1]} samples per channel"]
+    if args.cal_npy:
+        if args.cal_az_deg is None:
+            raise SystemExit("--cal-npy needs --cal-az-deg, the calibration source's bearing")
+        g = estimate.calibrate(files.load_npy(args.cal_npy, arr.size), arr, f, np.radians(args.cal_az_deg))
+        x = estimate.apply_calibration(x, g)
+        lines.append("  calibrated: channel phases " + ", ".join(f"{np.degrees(np.angle(v)):+.1f}" for v in g) + " deg")
+    figs = {}
+    if args.method == "watson-watt":
+        if args.array != "adcock":
+            raise SystemExit("Watson-Watt needs --array adcock (channels N, E, S, W, sense)")
+        lines.append(f"  Watson-Watt bearing {np.degrees(estimate.watson_watt(x)):.1f} deg")
+        return lines, figs, None
+    r = estimate.covariance(x)
+    lines.append(f"  arrivals by MDL: {estimate.count_sources(r, x.shape[1])}")
+    found, az, spec = estimate.bearing(x, arr, f, args.method, args.sources)
+    lines.append(f"  {args.method} bearings: " + ", ".join(f"{np.degrees(b):.1f}" for b in found) + " deg")
+    fig, ax = plt.subplots(figsize=(8, 4), facecolor="white", layout="constrained")
+    ax.plot(np.degrees(az), 10 * np.log10(spec / spec.max()), color="#1f5fa8")
+    for b in found:
+        ax.axvline(np.degrees(b), color="#d2287a", ls="--", lw=1)
+    ax.set_xlabel("bearing (deg from north)")
+    ax.set_ylabel("spectrum (dB re peak)")
+    ax.set_title(f"{args.method} spectrum", fontsize=10)
+    ax.grid(alpha=0.3)
+    figs["file"] = fig
+    return lines, figs, None
 
 
 def _run_sar_sea(args) -> None:
@@ -916,6 +1029,9 @@ def main() -> None:
 
     elif args.cmd == "sar-sea":
         _run_sar_sea(args)
+
+    elif args.cmd.startswith("df-"):
+        _run_df_command(args)
 
     elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission"):
         _run_scene_command(args)
