@@ -30,12 +30,17 @@
   calibration on a source at a known bearing; the Cramer-Rao bound, which MUSIC meets from 0 dB; a fix from a car
   through the geolocation solver; and readers for recorded IQ (complex NumPy arrays, raw RTL-SDR files), for a
   KrakenSDR or any other coherent receiver. See `docs/df.md`.
+- **Spyder cell scripts** (`examples/01_calculators.py` to `examples/10_scenarios_and_tacview.py`). One per
+  part of the toolbox, split into `# %%` cells so each runs with Ctrl+Enter, plots go to the Plots pane and
+  results stay in the Variable Explorer. `docs/spyder.md` covers setup: installing into Spyder's environment,
+  or pointing Spyder at the toolbox's own. The tests run the quick scripts end to end and compile the slow ones.
 
 ### Fixed
 
 - **Commands no longer need Tcl/Tk.** The command line now draws with matplotlib's file-only backend (unless
   `MPLBACKEND` is set), so commands that save figures work on a Python installed without Tcl/Tk; before, they
-  failed on Windows with "Can't find a usable init.tcl".
+  failed on Windows with "Can't find a usable init.tcl". Inside an IPython console (Spyder, Jupyter) the
+  command line leaves the console's backend alone.
 
 ## 0.4.1 (2026-12-20)
 

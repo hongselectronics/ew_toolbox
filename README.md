@@ -188,6 +188,10 @@ python -m pytest -q
 This installs the `ew-toolbox` command. `python -m ew_toolbox.cli` works the
 same way.
 
+For Spyder (or any editor that runs `# %%` cells), [`examples/`](examples) has
+a cell script for each part of the toolbox, and [`docs/spyder.md`](docs/spyder.md)
+says how to point Spyder at the package.
+
 ## Deinterleaving quick start
 
 ```bash

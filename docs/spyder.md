@@ -1,0 +1,73 @@
+# Using ew_toolbox in Spyder
+
+The toolbox is a plain Python package, so Spyder can use it like any other. The scripts in
+[`examples/`](../examples) are written for Spyder's way of working: each is split into cells with `# %%`,
+so a cell runs with Ctrl+Enter (Shift+Enter runs it and moves to the next), figures land in the Plots
+pane, and every result stays in the Variable Explorer to open and poke at.
+
+| Script | What it does | Time |
+| --- | --- | --- |
+| `01_calculators.py` | J/S, burn-through, radar horizon, pulse arithmetic | instant |
+| `02_deinterleaving.py` | an interleaved pulse stream sorted and scored, every method compared | seconds |
+| `03_hf.py` | an ionosphere, a ray fan, skip distance, MUF, ionograms | about 20 s |
+| `04_geolocation.py` | TDOA and AOA fixes, error ellipses checked by Monte Carlo, GDOP | seconds |
+| `05_direction_finding.py` | a KrakenSDR-style circle: Bartlett, Capon, MUSIC, calibration, Watson-Watt, a fix from a car | seconds |
+| `06_sea_propagation.py` | two rays over the sea, an evaporation duct, the parabolic equation, fading | about 25 s |
+| `07_satcom.py` | dishes, rain, a jammed link, finding the jammer through two satellites | seconds |
+| `08_sar.py` | a reflector focused by backprojection, then ships at sea | about 80 s |
+| `09_esm_and_search.py` | the ESM chain, scan-timing geolocation, the wideband search receiver | seconds |
+| `10_scenarios_and_tacview.py` | the mission run six ways, and a Tacview recording | seconds |
+
+## Setting it up
+
+Spyder runs your code in a console that belongs to one Python environment, and the toolbox has to be
+installed in that environment. There are two ways to arrange it.
+
+**Install the toolbox where Spyder already runs.** If Spyder came with Anaconda, its console uses the
+conda `base` environment, which already has NumPy and Matplotlib. In an Anaconda PowerShell prompt:
+
+```powershell
+Set-Location "C:\Users\Jeremy Hong\Documents\ew_toolbox"
+python -m pip install -e .
+```
+
+Expect `Successfully installed ew-toolbox-0.4.1` (or a later version) at the end. `-e` makes the install
+point at your clone, so a `git pull` is all an update needs. Restart Spyder's console (Consoles, Restart
+kernel), then:
+
+```python
+import ew_toolbox
+print(ew_toolbox.__file__)
+```
+
+It should print a path inside your clone.
+
+**Or point Spyder at the toolbox's own environment.** If you keep the toolbox in a separate venv, set
+Spyder to use that venv's interpreter (Tools, Preferences, Python interpreter, "Use the following Python
+interpreter", and pick the venv's `Scripts\python.exe`). Spyder needs its `spyder-kernels` package in that
+environment, at the version its own release expects. Start a new console, and Spyder will name the version
+range it needs if the package is missing or wrong. Then install that version:
+
+```powershell
+& "C:\Users\Jeremy Hong\Documents\venvs\ew_toolbox\Scripts\python.exe" -m pip install "spyder-kernels>=3.0,<3.1"
+```
+
+The range in that command is only an example: replace it with the one Spyder names.
+
+## Plots
+
+Spyder shows Matplotlib figures in its Plots pane by default. Everything in the package that draws
+takes an `ax=` argument or returns its figures, and none of it calls `plt.show()` or chooses a backend,
+so it works with Spyder's inline plots and with an interactive window alike. The worked scenes follow
+one pattern:
+
+```python
+from ew_toolbox.df import demos
+
+lines, figs, data = demos.run_fix()     # text, figures by name, the numbers behind them
+print("\n".join(lines))
+figs["fix"].savefig("fix.png", dpi=150)
+```
+
+The `ew-toolbox` command line saves figures to files without opening windows. Called from Spyder's
+console (`from ew_toolbox import cli`), it leaves the console's plotting alone.

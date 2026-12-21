@@ -913,10 +913,16 @@ def _file_backend() -> None:
     """Draw to files only: the commands save figures and never open a window.
 
     Without this, matplotlib picks a window backend on a desktop (Tk on Windows), which fails on a Python
-    installed without Tcl/Tk. A backend chosen with the MPLBACKEND environment variable is kept.
+    installed without Tcl/Tk. A backend chosen with the MPLBACKEND environment variable is kept, and so
+    is the backend of an IPython console (Spyder, Jupyter), where ``main()`` may be called by hand and
+    switching would stop the console's own plots.
     """
     import os
+    import sys
 
+    ipython = sys.modules.get("IPython")
+    if ipython is not None and getattr(ipython, "get_ipython", lambda: None)() is not None:
+        return
     if not os.environ.get("MPLBACKEND"):
         import matplotlib
 
