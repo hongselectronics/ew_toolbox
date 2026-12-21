@@ -152,3 +152,22 @@ def test_commands_draw_to_files_without_a_window(tmp_path):
     run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=300)
     assert run.returncode == 0, run.stderr
     assert "backend agg" in run.stdout and out.exists()
+
+
+def test_command_line_leaves_an_ipython_console_backend_alone(monkeypatch):
+    import types
+
+    import matplotlib
+
+    from ew_toolbox import cli
+
+    calls = []
+    monkeypatch.setattr(matplotlib, "use", lambda *a, **k: calls.append(a))
+    monkeypatch.delenv("MPLBACKEND", raising=False)
+    fake = types.SimpleNamespace(get_ipython=lambda: object())
+    monkeypatch.setitem(__import__("sys").modules, "IPython", fake)
+    cli._file_backend()
+    assert calls == []
+    monkeypatch.setitem(__import__("sys").modules, "IPython", types.SimpleNamespace(get_ipython=lambda: None))
+    cli._file_backend()
+    assert calls == [("Agg",)]
