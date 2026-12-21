@@ -1,6 +1,6 @@
 // Boot: load the chart and the scenes, then run the clock, the timeline, the instrument panel and the film.
 import { World, lerp, smooth } from './world.js';
-import { Hunt, Scan, Sar, Stand, Form, Ops, Oth, Bearings, Gmti, readSeconds } from './scenes.js';
+import { Hunt, Scan, Sar, Stand, Form, Ops, Oth, Bearings, Gmti, Isar, readSeconds } from './scenes.js';
 import { updateSpectrum } from './spectrum.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,7 @@ const clockText = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${Strin
 // one caption for its whole length (its own, or one of the scene's short film captions), and lasts long enough to read it.
 const MAIN = [
   { scene: 'stand', from: 40, to: 40, seconds: 12, a: { pos: [-470, 450, 590], target: [20, 0, 90] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] },
-    caption: ['Electronic warfare, worked out and drawn on a chart.', 'Nine scenes from an open-source Python package: eight on real maps, one on an invented coast. Everything on them is invented.'] },
+    caption: ['Electronic warfare, worked out and drawn on a chart.', 'Ten scenes from an open-source Python package: nine on real maps, one on an invented coast. Everything on them is invented.'] },
   { scene: 'hunt', variant: 0, from: 0, to: 58, seconds: 8.5, cap: 'listen', a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
   { scene: 'hunt', variant: 0, from: 58, to: 120, seconds: 12, cap: 'fix', a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
   { scene: 'scan', from: 0, to: 7, seconds: 10.5, cap: 'sweep', a: { pos: [-20, 160, 215], target: [92, 0, -34] }, b: { pos: [6, 134, 176], target: [92, 0, -36] } },
@@ -29,6 +29,7 @@ const MAIN = [
   { scene: 'stand', from: 372, to: 520, seconds: 10, cap: 'walk', a: { pos: [10, 150, 345], target: [0, 20, 140] }, b: { pos: [16, 108, 300], target: [4, 22, 142] } },
   { scene: 'stand', from: 600, to: 1040, seconds: 10, cap: 'decoys', a: { pos: [-300, 300, 440], target: [20, 0, 105] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] } },
   { scene: 'form', from: ['between', -0.4], to: ['between', 14.1], seconds: 14.5, cap: 'between', a: { pos: [-92, 30, 30], target: [-18, 9, 36] }, b: { pos: [-78, 24, 34], target: [-19, 9, 35] } },
+  { scene: 'isar', from: 26, to: 34, seconds: 9, cap: 'isar', a: { pos: [12, 62, -21], target: [-38, 0, 22] }, b: { pos: [2, 52, -10], target: [-38, 0, 22] } },
   { scene: 'gmti', from: 24, to: 44, seconds: 11, cap: 'gmti', a: { pos: [-35, 150, 100], target: [45, 0, 97] }, b: { pos: [-5, 100, 104], target: [55, 0, 96] } },
   { scene: 'ops', variant: 'jammed', from: 0, to: 720, seconds: 12, cap: 'net', a: { pos: [30, 340, 215], target: [212, 0, -172] }, b: { pos: [86, 236, 84], target: [232, 0, -204] } },
   { scene: 'ops', variant: 'cut', from: 20, to: 330, seconds: 11.5, cap: 'links', a: { pos: [50, 330, 160], target: [226, 0, -215] }, b: { pos: [84, 286, 96], target: [222, 0, -236] } },
@@ -165,7 +166,7 @@ function route() {
 
 async function boot() {
   const [geo, hunt, scan, stand, form, sar, coast, ops, pacific, oth] = await Promise.all(['geo', 'hunt', 'scan', 'standoff', 'formation', 'sar', 'coast_geo', 'ops', 'pacific_geo', 'oth'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
-  const [dfind, gmti] = await Promise.all(['df', 'gmti'].map((n) => fetch(`data/${n}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));   // written only when the relief is baked
+  const [dfind, gmti, isar] = await Promise.all(['df', 'gmti', 'isar'].map((n) => fetch(`data/${n}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));   // written only when the relief is baked
   await world.loadSheet(geo, 'strait'); await world.loadSheet(coast, 'coast'); await world.loadSheet(pacific, 'pacific');
   const [image, chip, gnss] = await Promise.all([world.gray(`data/${sar.file}`), world.gray(`data/${sar.chip.file}`), world.gray(`data/${ops.gnss_file}`)]);
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
@@ -173,6 +174,7 @@ async function boot() {
   state.scenes = { hunt: new Hunt(world, hunt), scan: new Scan(world, scan), sar: new Sar(world, sar, { image, chip, more }), stand: new Stand(world, stand), form: new Form(world, form) };
   if (dfind) state.scenes.df = new Bearings(world, dfind); else document.querySelector('#tabs a[data-chapter="df"]')?.remove();
   if (gmti) state.scenes.gmti = new Gmti(world, gmti); else document.querySelector('#tabs a[data-chapter="gmti"]')?.remove();
+  if (isar) state.scenes.isar = new Isar(world, isar); else document.querySelector('#tabs a[data-chapter="isar"]')?.remove();
   demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ...(sar.more.ghosts ? [['ghosts', sar.more.ghosts.file]] : []), ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
     .filter(([, file]) => file).map(([key, file, nearest]) => world.gray(`data/${file}`, nearest).then((a) => { more[key] = a; }))).catch(() => {});
   world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('pacific'); state.scenes.oth = new Oth(world, oth, pacific); world.use('strait');     // rings are laid on the relief of the sheet in use

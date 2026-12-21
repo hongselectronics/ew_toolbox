@@ -240,7 +240,7 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     stand_file = json.loads((out / "standoff.json").read_text())
     assert stand_file["walk"]["pulled_m"] > 3500 and stand_file["decoys"]["most"] == 4 and not (out / "run.json").exists()
     assert not (out / "terrain.png").exists()                                           # no elevation file given, so no relief
-    assert not (out / "df.json").exists() and not (out / "gmti.json").exists()           # the scenes on land need the relief
+    assert not (out / "df.json").exists() and not (out / "gmti.json").exists() and (out / "isar.json").exists()   # land scenes need the relief
     ops_file = json.loads((out / "ops.json").read_text())
     assert ops_file["order"][0] == "alone" and (out / "coast.png").exists() and json.loads((out / "coast_geo.json").read_text())["coast"]
     assert len(ops_file["order"]) == 6 and ops_file["spread"]["cut"]["plays"] == 1 and ops_file["spread"]["alone"]["home"]["mean"] == 0.0   # one more play of each run, for the averages

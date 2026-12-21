@@ -102,6 +102,9 @@
   ground with three-bin post-Doppler STAP and finds a truck and a car on the real coastal plain in every interval,
   with no false alarms, while a parked lorry stays in the ground's null; the panel shows the range-Doppler map
   before and after. A shot of it is in the film.
+- **ISAR scene in the live demo** (`ew_toolbox/web/isarscene.py`, tab "ISAR"). A patrol aircraft images a rolling
+  frigate; every 2 s window is imaged and scored, the panel plays them with the score against the true change in
+  rotation, then sets the picked window (6 % change, the ship's outline) beside the worst (smeared). In the film too.
 - **A guided tour** (`docs/tour.md`): the twenty Spyder scripts in a learning order, each with what to look at,
   one change to try and what it should do, and the page to read next.
 
