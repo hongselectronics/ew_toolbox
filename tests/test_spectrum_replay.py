@@ -21,6 +21,11 @@ def test_spectrum_tracks_receiver_and_replay_time():
             page.goto(f"http://127.0.0.1:{server.server_port}/#still")
             page.evaluate("() => demo.ready")
 
+            def level_without_sea():
+                # carrier level with the sea's reflection put back, so the free-space and terrain numbers stay as they were
+                sea = page.locator("#sea-loss").inner_text()
+                return float(page.locator("#level").inner_text().split()[0]) + (float(sea.split()[0]) if "dB" in sea else 0.0)
+
             def frame(t):
                 page.evaluate("t => { demo.pause(); demo.seek(t); demo.step(0); }", t)
                 return page.locator("#trace").evaluate("el => el.toDataURL()")
@@ -30,10 +35,10 @@ def test_spectrum_tracks_receiver_and_replay_time():
             page.get_by_role("button", name="Spectrum", exact=True).click()
             frame(0)
             assert page.locator("#trace").is_visible()
-            assert page.locator("#level").inner_text() == "-10.90 dB"
+            assert level_without_sea() == pytest.approx(-10.90, abs=0.011)
             assert page.locator("#terrain-loss").inner_text() == "0.00 dB"
             frame(118)
-            assert page.locator("#level").inner_text() == "-8.50 dB"
+            assert level_without_sea() == pytest.approx(-8.50, abs=0.011)
             page.check("#hold")
             early = frame(30)
             assert frame(100) != early
@@ -49,7 +54,7 @@ def test_spectrum_tracks_receiver_and_replay_time():
             page.check("#rain")
             assert frame(12) != ship_a
             assert float(page.locator("#rain-loss").inner_text().split()[0]) == pytest.approx(5.34, abs=0.01)
-            assert page.locator("#level").inner_text() == "-71.02 dB"
+            assert level_without_sea() == pytest.approx(-71.02, abs=0.011)
             page.uncheck("#rain")
             assert frame(12) == ship_a
             page.get_by_role("button", name="Ship B", exact=True).click()

@@ -55,6 +55,12 @@ reference. These relative levels are simulated, with no calibration to dBm.
   and the receiver altitude from the scene. The existing terrain model accounts for Earth curvature
   with a 4/3 effective radius and estimates diffraction at the dominant obstacle. The supplied paths
   are clear. Without a baked elevation map, the panel shows **No map** and omits diffraction.
+* **Sea reflection** adds the wave reflected off the water when the reflection point lies on sea: two
+  rays over a curved, rough sea (wind 5 m/s, horizontal polarization) from `ew_toolbox.sea`
+  ([sea.md](sea.md)). The two waves add or cancel as the path difference changes, so in Emitter hunt
+  the ship's carrier swings from about 5 dB above to 19 dB below its free-space level as the aircraft
+  fly through the lobes. Negative values are gains. Paths whose reflection point is on land (the
+  radar ashore, the radio relay) show **None**, and a path blocked by terrain gets no sea term.
 * **Rain cell** applies the toolbox's P.838 specific attenuation for circular polarization and 25 mm/h
   over 10 km or the full path if shorter. At 9.41 GHz, try Ship A in Beam timing with rain off and on
   to see about 5.34 dB of additional loss. At 1 GHz the same rain adds only about 0.005 dB.
@@ -62,7 +68,7 @@ reference. These relative levels are simulated, with no calibration to dBm.
 
 Changing rain recomputes the displayed history for that setting. The comparison affects only the
 spectrum panel. The replay's measurements and location estimates stay fixed. The model excludes
-multipath, sea reflections, local clutter and live weather.
+multipath other than the sea reflection, evaporation ducts, local clutter and live weather.
 
 ## Rebuilding the data
 
