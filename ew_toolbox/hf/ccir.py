@@ -497,6 +497,8 @@ def plot_world(when: datetime, ssn, mark=None, step_deg: float = 2.0, **kw):
             ax.plot(ring[:, 0], ring[:, 1], color="#4d4d4d", lw=0.4)
         if mark is not None:
             ax.plot(((mark[1] + 180) % 360) - 180, mark[0], marker="o", ms=6, mfc="white", mec="black")
+        ax.set_xlim(-180, 180)
+        ax.set_ylim(lat[0], lat[-1])
         ax.set_ylabel("Latitude, deg")
         ax.set_yticks(range(-60, 61, 30))
         ax.grid(alpha=0.25)
