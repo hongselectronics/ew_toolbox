@@ -45,6 +45,12 @@
   The side panel is the latest MUSIC spectrum on a compass. Written only when the relief is baked; the page hides
   the tab without it.
 
+- **DRFM and interrupted-sampling jamming** (`ew_toolbox/drfm/`, `drfm-spurs`, `isrj`). Phase and amplitude
+  DRFMs, with a phase DRFM's spurs checked against Pace's `-20 log10|1 + m 2^n|`; interrupted-sampling repeater
+  jamming of a linear-FM pulse, with the false-target comb predicted (delay `tw - k / (mu Ts)`, level
+  `(tw / Ts) sinc(k tw / Ts)`) and measured to within a decibel; blanking the slices as a counter, with its cost
+  to the echo. Spyder script `examples/11_drfm_and_isrj.py`.
+
 ### Fixed
 
 - **Works with the oldest NumPy and Matplotlib it asks for** (1.24 and 3.7, as an older Anaconda base has). The
