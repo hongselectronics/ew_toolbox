@@ -34,7 +34,7 @@ The demo plays eight scenes that this package computes from fixed seeds:
 Five are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).
 
-Open-source electronic warfare analysis tools in Python. There are eighteen parts:
+Open-source electronic warfare analysis tools in Python. There are nineteen parts:
 
 1. **Radar pulse deinterleaving testbed**: a reproducible benchmark for one of
    the core problems in ESM/ELINT processing. Its pieces:
@@ -97,9 +97,12 @@ Open-source electronic warfare analysis tools in Python. There are eighteen part
     excitation errors and phase-shifter bits against the textbook rules; MVDR
     nulls on jammers, sample-matrix inversion against Reed-Mallett-Brennan,
     and sidelobe cancellers.
-17. **Scenarios**: a small engine for radars, jammers, data links and
+17. **ISAR of ships**: a rolling, pitching ship imaged by its own turning;
+    choosing the window where the turning holds steady, checked against the
+    true motion; and a rotating antenna's rate read from its flashes.
+18. **Scenarios**: a small engine for radars, jammers, data links and
     missiles on an invented coast, and one mission run six ways.
-18. **Live 3D demo**: a web page that plays eight of the scenes on relief
+19. **Live 3D demo**: a web page that plays eight of the scenes on relief
     charts, from data files this package writes.
 
 > Everything here is generic and educational: open-literature methods and
@@ -717,6 +720,26 @@ for each jammer.
 
 **Details:** [`docs/array.md`](docs/array.md).
 
+## ISAR of ships
+
+```bash
+ew-toolbox isar --part windows      # which 2 s window gives a sharp image of a rolling frigate
+ew-toolbox isar --part rotor        # a search antenna on the mast: its flashes and its rate
+```
+
+A ship at sea is imaged by its own roll, pitch and yaw, which swing from second
+to second; an image is sharp only over a window where the turning holds steady.
+Straight-line fits to several scatterers' Doppler tracks find that window: over
+30 s they pick the best 2 s window of all, where the turning changes by 6 % of
+its mean, against 34 % for the median window. Image contrast, the usual
+autofocus measure, picks a window where the ship hardly turns. A rotating
+antenna's face flashes once a turn, and its rate comes from the flash times to
+within 0.6 rpm across 80 cases.
+
+![Window scores against the true motion, and the images they pick](docs/isar/windows.png)
+
+**Details:** [`docs/isar.md`](docs/isar.md).
+
 ## Scenarios: one mission, six ways
 
 ```bash
@@ -888,6 +911,9 @@ ew_toolbox/
   array/
     core.py         tapers, patterns, grating lobes, squint, errors, phase bits, MVDR, SMI, sidelobe canceller, monopulse
     demos.py        patterns, errors and adaptive scenes
+  isar/
+    core.py         frigate, roll/pitch/yaw, echoes with a rotating antenna, images, window scores, flash timing
+    demos.py        window-selection and rotating-antenna scenes
   lpi/
     core.py         FMCW, Frank and P4 waveforms; pseudo-Wigner-Ville; cyclic profile; FMCW and code estimates; intercept budget
     demos.py        interception and budget scenes
@@ -1021,6 +1047,8 @@ tests/
 - D. O. North, "An analysis of the factors which determine signal/noise discrimination in pulsed-carrier systems," *Proc. IEEE*, 51(7), 1963.
 - W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
 - D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
+- P. Zhou, X. Zhang, Y. Dai, W. Sun and Y. Wan, "Time window selection algorithm for ISAR ship imaging based on instantaneous Doppler frequency estimations of multiple scatterers," *IEEE JSTARS*, 12(10), 2019.
+- J. Lu and J. Krolik, "Ship classification by cyclostationary analysis of preimage formation ISAR data," *IEEE Trans. Radar Systems*, vol. 4, 2026.
 - R. S. Sutton and A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
 - Tacview technical documentation: "ACMI Telemetry File Format" and "Real-Time Telemetry Public Protocol", Raia Software.
 - B. Sun et al., "Modeling and analysis of land-to-ship maritime wireless channels at 5.8 GHz," *IEEE Trans. Wireless Commun.*, vol. 25, 2026.

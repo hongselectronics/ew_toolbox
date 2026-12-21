@@ -20,6 +20,7 @@ pane, and every result stays in the Variable Explorer to open and poke at.
 | `11_drfm_and_isrj.py` | DRFM spurs; interrupted-sampling false targets on a chirp, and blanking them | seconds |
 | `12_lpi_intercept.py` | FMCW and polyphase codes in noise, measured; the intercept budget | seconds |
 | `13_phased_arrays.py` | tapers, grating lobes, squint, errors, phase bits; adaptive nulls on jammers | seconds |
+| `14_isar.py` | a rolling frigate: the imaging window chosen and checked, and a rotating antenna's rate | about 25 s |
 
 ## Setting it up
 
