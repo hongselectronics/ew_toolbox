@@ -55,6 +55,7 @@ Open-source electronic warfare analysis tools in Python. There are twenty-three 
      by frequency and hour
    - rays through an ionosphere that changes along the path (dawn and dusk
      tilts), with the modes that reach a receiver
+   - an effective sunspot number fitted to ionosonde foF2
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
    - ground wave over a spherical Earth (residue series) and sea-echo
@@ -350,6 +351,7 @@ ew-toolbox hf-muf --maps-at 45,-40 --maps-time 2026-12-21T15:00 --ranges-km 1000
 ew-toolbox iono-link --el 30 --freq-mhz 250 --bandwidth-mhz 5 --time 2026-12-21T18:00
 ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --bounce-ground sea
 ew-toolbox hf-path --tx 39.78,-84.08 --rx 51.5,-0.1 --time 2026-12-21T12:00 --muf
+ew-toolbox hf-fit --file my_soundings.csv --lat 37.94 --lon -75.47
 ```
 
 **What it covers:**

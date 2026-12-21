@@ -202,6 +202,17 @@ def _add_hf_commands(sub) -> None:
     hp.add_argument("--max-hops", type=int, default=4)
     hp.add_argument("--muf", action="store_true", help="Also find the MUF for each number of hops (tens of seconds)")
     hp.add_argument("--out", default="hf_path.png")
+    hf_ = sub.add_parser("hf-fit", help="Fit the F2 maps to ionosonde foF2 at one place: an effective sunspot number "
+                                         "for the day (table + PNG)")
+    hf_.add_argument("--file", default=None, help="CSV with columns time (ISO UTC) and foF2 (MHz)")
+    hf_.add_argument("--lat", type=float, required=True, help="Ionosonde latitude, deg")
+    hf_.add_argument("--lon", type=float, required=True, help="Ionosonde longitude, deg east")
+    hf_.add_argument("--ssn", type=float, default=70.0, help="Sunspot number to compare with (IRI's scale)")
+    hf_.add_argument("--maps", choices=["ursi", "ccir"], default="ursi")
+    hf_.add_argument("--make-example", default=None, metavar="CSV",
+                     help="Write a made-up day of soundings (the maps at IG12 95 plus 5 %% noise) to try it on, and fit it")
+    hf_.add_argument("--date", default="2026-12-21", help="Day for --make-example")
+    hf_.add_argument("--out", default="hf_fit.png")
     il = sub.add_parser("iono-link", help="Ionospheric delay, dispersion and Faraday rotation on a ground-to-space "
                                           "path (satellite links, space radar, GNSS)")
     il.add_argument("--lat", type=float, default=39.78)
@@ -1197,7 +1208,7 @@ def main() -> None:
     elif args.cmd == "iq-monobit-demo":
         _run_monobit_demo(args)
 
-    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path"):
+    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path", "hf-fit"):
         _run_maps_command(args)
 
     elif args.cmd.startswith("hf-"):
@@ -1985,6 +1996,30 @@ def _run_maps_command(args) -> None:
         if args.world:
             ccir.plot_world(when, args.ssn, mark=(args.lat, args.lon), maps=args.maps).savefig(args.world, dpi=120)
             print(f"Saved {args.world}")
+        return
+    if args.cmd == "hf-fit":
+        from .hf import ccir as cc
+
+        path = args.file
+        if args.make_example:
+            times, fo = cc.synthetic_soundings(args.lat, args.lon, _utc_time(args.date), 95.0, maps=args.maps)
+            with open(args.make_example, "w", newline="") as fh:
+                fh.write("time,foF2\n")
+                for t, f in zip(times, fo):
+                    fh.write(f"{t:%Y-%m-%dT%H:%M:%S}Z,{f:.2f}\n")
+            print(f"Wrote {args.make_example}: made-up soundings (the maps at IG12 95, 5 % noise)")
+            path = path or args.make_example
+        if not path:
+            raise SystemExit("give --file (or --make-example)")
+        times, fo = cc.read_ionosonde_csv(path)
+        fit = cc.fit_index(args.lat, args.lon, times, fo, args.ssn, maps=args.maps)
+        print("\n".join(fit.lines(args.ssn)))
+        p = cc.peak(args.lat, args.lon, times[len(times) // 2], fit.ssn, ig12=fit.ig12, maps=args.maps)
+        print("With the effective index, at the middle of the record:")
+        print("\n".join(cc.summary_lines(p)))
+        if args.out:
+            cc.plot_fit(times, fit, args.ssn, args.lat, args.lon, maps=args.maps).savefig(args.out, dpi=130)
+            print(f"Saved {args.out}")
         return
     if args.cmd == "hf-path":
         import numpy as np

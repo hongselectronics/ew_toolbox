@@ -186,3 +186,28 @@ def test_ionosphere_bias_on_jammer_location():
     assert lower.tdoa_bias_s / uhf.tdoa_bias_s == pytest.approx((300 / 250) ** 2, rel=1e-6)
     assert lower.fdoa_bias_hz / uhf.fdoa_bias_hz == pytest.approx(300 / 250, rel=1e-6)
     assert 0.05 < uhf.fix_shift_km < 5.0          # far less than a kilometre of orbit error does
+
+
+def test_effective_index_recovers_the_one_that_made_the_data(tmp_path):
+    times, fo = ccir.synthetic_soundings(37.94, -75.47, datetime(2026, 12, 21), 95.0, noise=0.05)
+    fit = ccir.fit_index(37.94, -75.47, times, fo, start_ssn=70.0)
+    assert fit.ig12 == pytest.approx(95.0, abs=3.0)
+    assert fit.rms_mhz < fit.rms_before_mhz
+    assert ccir.ig12_from_ssn(fit.ssn) == pytest.approx(fit.ig12, abs=0.01)
+    exact = ccir.fit_index(37.94, -75.47, times[:10], [ccir.peak(37.94, -75.47, t, 0.0, ig12=60.0).foF2
+                                                        for t in times[:10]])
+    assert exact.ig12 == pytest.approx(60.0, abs=1e-6) and exact.rms_mhz < 1e-9
+    p = tmp_path / "s.csv"
+    p.write_text("Time,foF2\n2026-12-21T00:00:00Z,6.1\n2026-12-21T00:15:00Z,\n2026-12-21T00:30:00+00:00,5.9\n")
+    t, f = ccir.read_ionosonde_csv(p)
+    assert len(t) == 3 and np.isnan(f[1]) and t[2] == datetime(2026, 12, 21, 0, 30)
+
+
+def test_cli_fit(tmp_path, capsys, monkeypatch):
+    from ew_toolbox.cli import main
+
+    monkeypatch.setattr("sys.argv", ["ew-toolbox", "hf-fit", "--lat", "37.94", "--lon", "-75.47", "--make-example",
+                                     str(tmp_path / "s.csv"), "--out", str(tmp_path / "f.png")])
+    main()
+    out = capsys.readouterr().out
+    assert "effective IG12 94" in out and (tmp_path / "f.png").exists()

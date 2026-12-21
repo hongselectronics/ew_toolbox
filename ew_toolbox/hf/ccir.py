@@ -539,9 +539,110 @@ def plot_place(lat_deg: float, lon_deg: float, when: datetime, ssn, **kw):
 
 def summary_lines(p: F2Peak) -> list[str]:
     return [f"{p.lat:.2f}, {p.lon if p.lon <= 180 else p.lon - 360:.2f} at {p.when:%Y-%m-%d %H:%M} UT "
-            f"({p.local_hour:.1f} h local), sunspot number {p.ssn:g} (IG12 {p.ig12:.1f}, F10.7 {p.f107:.0f})",
+            f"({p.local_hour:.1f} h local), sunspot number {p.ssn:.3g} (IG12 {p.ig12:.1f}, F10.7 {p.f107:.0f})",
             f"  foF2 {p.foF2:.2f} MHz ({p.maps.upper()} map), M(3000)F2 {p.m3000:.2f}, "
             f"MUF(3000) {p.muf3000:.1f} MHz",
             f"  hmF2 {p.hmF2:.0f} km, B0 {p.B0:.0f} km, B1 {p.B1:.2f}, topside H0 {p.H0:.0f} km",
             f"  foE {p.foE:.2f} MHz at {p.hmE:.0f} km (solar zenith {p.chi:.0f} deg)",
             f"  modip {p.modip:.1f} deg, dip latitude {p.dip_lat:.1f} deg; vertical TEC {p.tec():.1f} TECU"]
+
+
+# ---------------------------------------------------------------------------
+# Fitting the maps to measurements: an effective sunspot number
+# ---------------------------------------------------------------------------
+
+def ssn_from_ig12(ig):
+    """IRI's inverse of :func:`ig12_from_ssn` (used when only IG12 is given)."""
+    x = np.minimum(np.asarray(ig, dtype=float), 178.0066)
+    return 247.29 - 17.96 * np.sqrt(178.0066 - x)
+
+
+@dataclass
+class Fit:
+    ig12: float               # effective IG12: the one that makes the map's foF2 best match the measurements
+    ssn: float                # the sunspot number that goes with it (IRI's relation)
+    rms_mhz: float            # foF2 misfit with the effective index
+    rms_before_mhz: float     # with the index you started from
+    n: int
+    model: np.ndarray         # map foF2 at each measurement with the effective index
+    measured: np.ndarray
+
+    def lines(self, start_ssn: float) -> list[str]:
+        return [f"{self.n} measurements of foF2",
+                f"  with sunspot number {start_ssn:g}: rms misfit {self.rms_before_mhz:.2f} MHz",
+                f"  effective IG12 {self.ig12:.1f} (sunspot number {self.ssn:.0f}): rms misfit {self.rms_mhz:.2f} MHz"]
+
+
+def fit_index(lat_deg: float, lon_deg: float, times, foF2_mhz, start_ssn: float = 70.0, maps: str = "ursi") -> Fit:
+    """The IG12 index that makes the map's foF2 best match measured foF2 at one place (an ionosonde), by least
+    squares. The map is linear in IG12 at any one time, so the fit is exact in one step.
+
+    This is the "effective sunspot number" way of fitting a climatological model to today: one number that
+    carries the day's level, used for the maps around the station (a few hundred to a thousand kilometres).
+    """
+    times = list(times)
+    fo = np.asarray(foF2_mhz, dtype=float)
+    a = np.array([peak(lat_deg, lon_deg, t, 0.0, ig12=0.0, maps=maps).foF2 for t in times])
+    b = np.array([peak(lat_deg, lon_deg, t, 0.0, ig12=100.0, maps=maps).foF2 for t in times]) - a
+    ok = np.isfinite(fo)
+    ig = 100.0 * float(np.sum(b[ok] * (fo[ok] - a[ok])) / np.sum(b[ok] ** 2))   # b is per 100 of IG12
+    model = a + b * ig / 100.0
+    before = np.array([peak(lat_deg, lon_deg, t, start_ssn, maps=maps).foF2 for t in times])
+    rms = float(np.sqrt(np.mean((model[ok] - fo[ok]) ** 2)))
+    rms0 = float(np.sqrt(np.mean((before[ok] - fo[ok]) ** 2)))
+    return Fit(ig, float(ssn_from_ig12(ig)), rms, rms0, int(ok.sum()), model, fo)
+
+
+def read_ionosonde_csv(path) -> tuple[list, np.ndarray]:
+    """Times (UTC) and foF2 (MHz) from a CSV with a time column (``time``, ``datetime`` or ``utc``, ISO 8601)
+    and a ``foF2`` column; empty or non-numeric foF2 entries become nan. Ionosonde portals export scaled
+    characteristics in this shape (one row per sounding)."""
+    import csv
+
+    with open(path, newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    if not rows:
+        raise ValueError("no rows")
+    keys = {k.lower().strip(): k for k in rows[0]}
+    tk = next((keys[k] for k in ("time", "datetime", "utc", "time_utc") if k in keys), None)
+    fk = keys.get("fof2")
+    if tk is None or fk is None:
+        raise ValueError("need a time column (time, datetime or utc) and a foF2 column")
+    times, fo = [], []
+    for r in rows:
+        t = datetime.fromisoformat(r[tk].strip().replace("Z", "+00:00"))
+        times.append(t.astimezone(timezone.utc).replace(tzinfo=None) if t.tzinfo else t)
+        try:
+            fo.append(float(r[fk]))
+        except (TypeError, ValueError):
+            fo.append(np.nan)
+    return times, np.array(fo)
+
+
+def synthetic_soundings(lat_deg: float, lon_deg: float, day: datetime, ig12: float, noise: float = 0.05,
+                        step_min: float = 15.0, seed: int = 1, maps: str = "ursi"):
+    """Made-up ionosonde foF2 for one day: the map at ``ig12`` with multiplicative noise (a stand-in for real
+    scaled soundings, to try :func:`fit_index` on)."""
+    rng = np.random.default_rng(seed)
+    base = datetime(day.year, day.month, day.day)
+    times = [base + timedelta(minutes=step_min * k) for k in range(int(24 * 60 / step_min))]
+    fo = np.array([peak(lat_deg, lon_deg, t, 0.0, ig12=ig12, maps=maps).foF2 for t in times])
+    return times, fo * (1.0 + noise * rng.standard_normal(len(times)))
+
+
+def plot_fit(times, fit: Fit, start_ssn: float, lat_deg: float, lon_deg: float, maps: str = "ursi"):
+    import matplotlib.pyplot as plt
+
+    before = np.array([peak(lat_deg, lon_deg, t, start_ssn, maps=maps).foF2 for t in times])
+    ut = np.array([(t - times[0]).total_seconds() / 3600.0 for t in times])
+    fig, ax = plt.subplots(figsize=(9, 4), constrained_layout=True)
+    ax.plot(ut, fit.measured, "o", ms=3, color="#333333", label="measured")
+    ax.plot(ut, before, color="#9bbcd9", lw=2, label=f"maps, sunspot number {start_ssn:g}")
+    ax.plot(ut, fit.model, color="#1f4e79", lw=2, label=f"maps, effective sunspot number {fit.ssn:.0f}")
+    ax.set_xlabel(f"hours from {times[0]:%Y-%m-%d %H:%M} UT")
+    ax.set_ylabel("foF2, MHz")
+    ax.grid(alpha=0.3)
+    ax.legend(frameon=False)
+    ax.set_title(f"{lat_deg:.2f}, {lon_deg:.2f}: rms misfit {fit.rms_before_mhz:.2f} MHz before, "
+                 f"{fit.rms_mhz:.2f} MHz after", fontsize=10)
+    return fig

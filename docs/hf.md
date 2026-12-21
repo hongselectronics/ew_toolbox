@@ -277,6 +277,33 @@ an alpha-Chapman layer joined to the F2 bottomside by the larger density), and I
 These are monthly medians for a quiet day. With a Fortran compiler and `pip install iri2016`,
 `ccir.iri2016_table(when, lat, lon)` gives the full IRI profile as a `ProfileTable` instead.
 
+### Fitting the maps to an ionosonde
+
+The maps are a monthly median; any given day can sit well above or below it. The usual remedy is an
+*effective* index: the one value of IG12 (and the sunspot number that goes with it) that makes the map match
+what an ionosonde measured, used for the maps around that station. At any one time the map's foF2 is a straight
+line in IG12, so `ccir.fit_index` gets it by least squares in one step. Give it a CSV of scaled soundings, one
+row per sounding with a `time` column (ISO 8601, UTC) and a `foF2` column in MHz, as ionosonde portals export
+them:
+
+```bash
+ew-toolbox hf-fit --file my_soundings.csv --lat 37.94 --lon -75.47
+ew-toolbox hf-fit --lat 37.94 --lon -75.47 --make-example soundings.csv   # made-up data to try it on
+```
+
+```text
+96 measurements of foF2
+  with sunspot number 70: rms misfit 0.53 MHz
+  effective IG12 94.3 (sunspot number 83): rms misfit 0.29 MHz
+```
+
+![A day of made-up soundings fitted](hf/hf_fit_example.png)
+
+The example data are made up (the maps at IG12 95 with 5 % noise), so the fit should and does give back about
+95. With real soundings, pass the effective sunspot number to the other commands (`--ssn`, `--maps-ssn`) for
+paths near the station. One number cannot follow a storm's hour-by-hour changes or its gradients; IRI's own
+real-time assimilation (IRTAM) goes further.
+
 ### A circuit through the day (`link.py`)
 
 `hf-link` answers the question VOACAP or ITU-R P.533 answer for a fixed link: which frequencies work between two
