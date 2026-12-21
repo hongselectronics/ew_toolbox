@@ -22,6 +22,7 @@ pane, and every result stays in the Variable Explorer to open and poke at.
 | `13_phased_arrays.py` | tapers, grating lobes, squint, errors, phase bits; adaptive nulls on jammers | seconds |
 | `14_isar.py` | a rolling frigate: the imaging window chosen and checked, and a rotating antenna's rate | about 25 s |
 | `15_air_to_ground.py` | line of sight over buildings, the best altitude, a link over the sea, a jammed control link | about 25 s |
+| `16_sea_clutter_cfar.py` | spiky sea, CFAR false alarms, a clutter fit, a weak ship found by the double threshold | about 30 s |
 
 ## Setting it up
 

@@ -420,6 +420,11 @@ def _add_scene_commands(sub) -> None:
     ag.add_argument("--part", choices=["uav", "sea", "jam"], default="uav")
     ag.add_argument("--out", default=None, help="PNG (default a2g_<part>.png)")
 
+    cf = sub.add_parser("cfar", help="Ships in sea clutter: CFAR false alarms in K clutter (clutter); a weak ship trace "
+                                     "found by the extended double threshold (edt)")
+    cf.add_argument("--part", choices=["clutter", "edt"], default="clutter")
+    cf.add_argument("--out", default=None, help="PNG (default cfar_<part>.png)")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1120,6 +1125,18 @@ def main() -> None:
 
         lines, figs, _ = getattr(a2g_demos, f"run_{args.part}")()
         out = args.out or f"a2g_{args.part}.png"
+        print("\n".join(lines))
+        figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
+        plt.close(figs[args.part])
+        print(f"Saved {out}")
+
+    elif args.cmd == "cfar":
+        import matplotlib.pyplot as plt
+
+        from .cfar import demos as cfar_demos
+
+        lines, figs, _ = getattr(cfar_demos, f"run_{args.part}")()
+        out = args.out or f"cfar_{args.part}.png"
         print("\n".join(lines))
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])
