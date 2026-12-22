@@ -160,7 +160,11 @@ def test_oth_scene_day_moves_the_coverage(scene):
     fo = [r["foF2_mhz"] for r in rows]
     noon, night = max(rows, key=lambda r: r["foF2_mhz"]), min(rows, key=lambda r: r["foF2_mhz"])
     assert 8 <= noon["hour"] <= 16 and (night["hour"] <= 4 or night["hour"] >= 20) and max(fo) > 1.5 * min(fo)   # the mirror thins at night
-    both = [(a, b) for a, b in zip(noon["mhz_at"], night["mhz_at"]) if a is not None and b is not None]
+    # the night-time hour with a frequency at some range (this coarse grid steps 4 MHz, so the thinnest hour can
+    # fall between its frequencies against P.372's night noise)
+    dark = min((r for r in rows if r["hour"] <= 4 or r["hour"] >= 20),
+               key=lambda r: (all(m is None for m in r["mhz_at"]), r["foF2_mhz"]))
+    both = [(a, b) for a, b in zip(noon["mhz_at"], dark["mhz_at"]) if a is not None and b is not None]
     assert both and all(a > b for a, b in both)                                             # so the same range needs a lower frequency
     assert all(lo < hi for r in rows for lo, hi in r["runs"])
     json.dumps(scene)                                                                       # plain numbers all the way down
