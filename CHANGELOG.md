@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.7.0 (2026-12-22)
+
+HF prediction checked against VOACAP: ITU-R P.372 radio noise for any place and season, VOACAP's excess loss and
+reliability in `hf-link`, a coverage map of where one transmitter is heard, and P.372 noise in the radar tools.
+
 ### Added
 
 - **Where one HF transmitter is heard** (`ew_toolbox/hf/area.py`, `hf-area`): SNR over a latitude/longitude grid
