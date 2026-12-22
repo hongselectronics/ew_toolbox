@@ -105,6 +105,19 @@ class Conditions:
     gyro_mhz: float = 1.2
     noise_env: str = "quiet rural"
     bounce_ground: str | Ground = "sea"
+    site: tuple | None = None          # (lat, lon) of the receiver: ITU-R P.372 noise for that place and month
+    month: int | None = None           # with ``site``; None takes June
+    site_dt_h: float = 0.0             # the receiver's local time less ``hour`` (when ``hour`` is another place's)
+
+    def fa_db(self, f_mhz) -> float:
+        """External noise factor at the receiver, dB above k T0 B: P.372's maps for ``site`` if it is set,
+        otherwise the one-site curves of :mod:`ew_toolbox.hf.noise` for ``noise_env``."""
+        fo = getattr(self.iono, "fmax_mhz", 7.0)
+        if self.site is None:
+            return float(external_noise_fa_db(f_mhz, self.hour, self.noise_env, fo))
+        return float(external_noise_fa_db(f_mhz, (self.hour + self.site_dt_h) % 24.0, self.noise_env, fo,
+                                          lat_deg=self.site[0], lon_deg=self.site[1],
+                                          month=6 if self.month is None else self.month))
 
     @classmethod
     def at(cls, iono, hour: float, lat_deg: float = 40.0, day_of_year: int = 172, **kw) -> "Conditions":
@@ -424,7 +437,7 @@ class SkywaveRadar:
 
     def noise_dbw_hz(self, f_mhz: float, cond: Conditions) -> tuple[float, float]:
         """(noise density referred to a lossless receive antenna, external noise factor), both in dB."""
-        fa_db = float(external_noise_fa_db(f_mhz, cond.hour, cond.noise_env, getattr(cond.iono, "fmax_mhz", 7.0)))
+        fa_db = cond.fa_db(f_mhz)
         eta = 10 ** ((self.rx.ground_loss_db(f_mhz, self.rx_ground) + self.rx.efficiency_db) / 10)
         own = (10 ** (self.rx_noise_figure_db / 10) - eta) / eta
         return KT0_DBW_HZ + 10 * np.log10(10 ** (fa_db / 10) + own), fa_db
@@ -1246,13 +1259,17 @@ class DayScan:
 
 def scan_day(radar: SkywaveRadar, rcs_m2, freqs_mhz, hours=None, lat_deg: float = 40.0, day_of_year: int = 172,
              ssn: float = 100.0, noise_env: str = "quiet rural", need_db: float = 15.0, iono_at=None,
-             progress=None, workers: int = 1, **day) -> DayScan:
+             progress=None, workers: int = 1, site=None, site_dt_h: float = 0.0, **day) -> DayScan:
     """Scan the frequencies at each local time of a day, with the ionosphere, the sun's zenith angle (absorption)
     and the external noise of that time. ``iono_at(hour)`` supplies the ionosphere; by default it is
     :func:`ew_toolbox.hf.ionosphere.diurnal` with ``**day`` passed on (``foF2_day``, ``foF2_night`` and so on).
     ``progress(done, total)`` is called after each hour. ``workers`` above 1 runs the hours on that many threads;
-    the result is the same.
+    the result is the same. ``site`` (lat, lon of the receiver) takes the noise from ITU-R P.372's maps for that
+    place and the month of ``day_of_year``; ``site_dt_h`` is its local time less the hours of the scan.
     """
+    from datetime import date, timedelta
+
+    month = (date(2001, 1, 1) + timedelta(days=int(day_of_year) - 1)).month
     hours = np.arange(0.0, 24.0, 0.5) if hours is None else np.asarray(hours, dtype=float)
     freqs = np.asarray(freqs_mhz, dtype=float)
     if iono_at is None:
@@ -1262,11 +1279,12 @@ def scan_day(radar: SkywaveRadar, rcs_m2, freqs_mhz, hours=None, lat_deg: float 
 
     def one(hour: float):
         iono = iono_at(hour)
-        cond = Conditions.at(iono, hour, lat_deg, day_of_year, ssn=ssn, noise_env=noise_env)
+        cond = Conditions.at(iono, hour, lat_deg, day_of_year, ssn=ssn, noise_env=noise_env, site=site, month=month,
+                             site_dt_h=site_dt_h)
         scan = radar.scan(cond, freqs, rcs_m2)
         top, best = scan.best()
         layers = {layer.name: layer.fo_mhz for layer in getattr(iono, "layers", [])}
-        fa = float(external_noise_fa_db(10.0, hour, noise_env, getattr(iono, "fmax_mhz", 7.0)))
+        fa = cond.fa_db(10.0)
         done[0] += 1
         if progress is not None:
             progress(done[0], hours.size)

@@ -159,6 +159,8 @@ class HFSWR:
     adv_rec_db: float = 6.0           # approaching / receding Bragg ratio (wind toward the radar)
     hour: float = 12.0                # local time, sets the external noise
     noise_env: str = "quiet rural"    # ITU-R P.372 man-made noise environment
+    site: tuple | None = None         # (lat, lon): ITU-R P.372 noise for that place and ``month`` instead
+    month: int = 6
     second_order_db: float = -30.0    # second-order peaks relative to the stronger Bragg line
 
     @property
@@ -178,9 +180,16 @@ class HFSWR:
 
     @property
     def noise_offset_db(self) -> float:
-        """External noise relative to the calibration (3.6 MHz, midday), same environment."""
-        return (external_noise_fa_db(self.f_mhz, self.hour, self.noise_env)
-                - external_noise_fa_db(REF_F_MHZ, REF_HOUR, self.noise_env))
+        """External noise relative to the calibration (3.6 MHz, midday, the one-site curves), same environment."""
+        return self.fa_db - external_noise_fa_db(REF_F_MHZ, REF_HOUR, self.noise_env)
+
+    @property
+    def fa_db(self) -> float:
+        """External noise factor at the radar, dB above k T0 B (P.372's maps when ``site`` is set)."""
+        if self.site is None:
+            return float(external_noise_fa_db(self.f_mhz, self.hour, self.noise_env))
+        return float(external_noise_fa_db(self.f_mhz, self.hour, self.noise_env, lat_deg=self.site[0],
+                                          lon_deg=self.site[1], month=self.month))
 
     def target_snr_db(self, rcs_m2, range_km, cit_s: float | None = None):
         cit = self.cit_ship_s if cit_s is None else cit_s

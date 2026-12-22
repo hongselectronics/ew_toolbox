@@ -66,7 +66,13 @@ path loss found by ray tracing:
 4. **Return.** The echo comes back the same way, so the received power is the
    product of the two path sums.
 5. **Noise.** Noise is external: atmospheric, galactic and man-made
-   (ITU-R P.372, `ew_toolbox/hf/noise.py`), plus the receiver's own.
+   (ITU-R P.372, `ew_toolbox/hf/noise.py`), plus the receiver's own. By
+   default the atmospheric part is one site's curve against local time;
+   `--noise-at LAT,LON` (on `hf-detect`, `hf-track` and `hf-day`) takes all
+   three from P.372's world maps for the receive site and the month instead
+   (`ew_toolbox/hf/p372.py`, checked against VOACAP). With `--maps-at` the
+   hours are local time at the map point, and the noise is taken at the
+   receive site's own local time.
 
 Two details matter for the results.
 

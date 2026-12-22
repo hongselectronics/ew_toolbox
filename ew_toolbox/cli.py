@@ -149,6 +149,9 @@ def _add_skywave_args(p) -> None:
     p.add_argument("--day", type=int, default=172, help="Day of the year")
     p.add_argument("--ssn", type=float, default=100.0, help="Sunspot number")
     p.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
+    p.add_argument("--noise-at", metavar="LAT,LON", default=None,
+                   help="Receive site: take the external noise from ITU-R P.372's maps for this place and the month "
+                        "(of --day, or of --maps-time) instead of the one-site curves")
     p.add_argument("--need-db", type=float, default=15.0, help="Signal-to-noise ratio that counts as detection")
     p.add_argument("--loss-db", type=float, default=13.0, help="Polarization mismatch (3 dB) plus system losses "
                                                                 "(10 dB): windows, receive chain, straddling")
@@ -334,6 +337,9 @@ def _add_hf_commands(sub) -> None:
     sw.add_argument("--freq", type=float, default=4.5, help="Radar frequency, MHz")
     sw.add_argument("--hour", type=float, default=12.0, help="Local time, sets the external noise")
     sw.add_argument("--noise-env", default="quiet rural", choices=["quiet rural", "rural", "residential", "business"])
+    sw.add_argument("--noise-at", metavar="LAT,LON", default=None,
+                    help="Radar site: ITU-R P.372 noise for this place and --month instead of the one-site curves")
+    sw.add_argument("--month", type=int, default=6, help="Month for --noise-at")
     sw.add_argument("--bandwidth-khz", type=float, default=25.0)
     sw.add_argument("--max-range-km", type=float, default=400.0)
     sw.add_argument("--out-prefix", default="hf_swr")
@@ -1634,6 +1640,23 @@ def _run_hf_antenna(args) -> None:
         print(f"Saved {args.gif} ({n} frames)")
 
 
+def _noise_site(args, hour_lon=None):
+    """(site, month, site_dt_h) for the skywave commands' --noise-at; hours are local at ``hour_lon`` if given."""
+    from datetime import date, timedelta
+
+    if not getattr(args, "noise_at", None):
+        return None, None, 0.0
+    site = tuple(float(v) for v in args.noise_at.split(","))
+    if getattr(args, "maps_at", None):
+        t = _utc_time(args.maps_time)
+        month = t.month
+        if hour_lon is None:                       # one moment: the receiver's local time at --maps-time
+            return site, month, ((t.hour + t.minute / 60.0 + site[1] / 15.0) - args.hour) % 24.0
+        return site, month, (site[1] - hour_lon) / 15.0
+    month = (date(2001, 1, 1) + timedelta(days=int(args.day) - 1)).month
+    return site, month, 0.0
+
+
 def _run_hf_detect(args, iono) -> None:
     import numpy as np
 
@@ -1641,7 +1664,9 @@ def _run_hf_detect(args, iono) -> None:
     from .hf.hfswr import aircraft_rcs_m2
     from .hf.skywave import Conditions, animate_detection, budget_lines, compare, detection_span, plot_detection
 
-    cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env)
+    site, month, dt = _noise_site(args)
+    cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env, site=site,
+                         month=month, site_dt_h=dt)
     if args.rcs_m2 is not None:
         rcs, what = args.rcs_m2, f"{args.rcs_m2:g} m^2 target"
     else:
@@ -1720,7 +1745,9 @@ def _run_hf_track(args, iono) -> None:
     from .hf.hfswr import aircraft_rcs_m2
     from .hf.skywave import Conditions, SkywaveRadar, animate_track, animate_track_fan, fly, track_lines
 
-    cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env)
+    site, month, dt = _noise_site(args)
+    cond = Conditions.at(iono, args.hour, args.lat, args.day, ssn=args.ssn, noise_env=args.noise_env, site=site,
+                         month=month, site_dt_h=dt)
     if args.rcs_m2 is not None:
         rcs, what = args.rcs_m2, f"{args.rcs_m2:g} m^2 target"
     else:
@@ -1802,8 +1829,11 @@ def _run_hf_day(args) -> None:
               "the sun")
     print(f"Scanning {freqs.size} frequencies at {hours.size} times of day on {workers} thread"
           f"{'s' if workers > 1 else ''} (a few minutes at the default steps)...", flush=True)
+    site, _, dt = _noise_site(args, mlon if args.maps_at else None)
+    if site is not None:
+        print(f"external noise from ITU-R P.372 at {site[0]:g}, {site[1]:g} ({args.noise_env} man-made noise)")
     day = scan_day(radar, rcs, freqs, hours, args.lat, args.day, args.ssn, args.noise_env, args.need_db,
-                   iono_at=iono_at, workers=workers, foF2_day=args.foF2, foF2_night=args.foF2_night,
+                   iono_at=iono_at, workers=workers, site=site, site_dt_h=dt, foF2_day=args.foF2, foF2_night=args.foF2_night,
                    hmF2_day=args.hmF2, hmF2_night=args.hmF2_night, ymF2_day=args.ymF2, ymF2_night=args.ymF2_night,
                    loss_hours=args.loss_hours)
     if peaks:
@@ -1949,11 +1979,14 @@ def _run_hf_command(args) -> None:
         print(f"Saved {args.out}")
     elif args.cmd == "hf-swr":
         from .hf.hfswr import HFSWR, aircraft_rcs_m2, plot_swr_environment, plot_swr_frequency_tradeoff, ship_rcs_m2
-        from .hf.noise import external_noise_fa_db, plot_noise
+        from .hf.noise import plot_noise
 
-        radar = HFSWR(f_mhz=args.freq, hour=args.hour, noise_env=args.noise_env, bandwidth_khz=args.bandwidth_khz)
-        print(f"{args.freq:g} MHz, {args.hour:04.1f} h local, {args.noise_env}: external noise F_a "
-              f"{external_noise_fa_db(args.freq, args.hour, args.noise_env):.1f} dB above kT0B")
+        site = tuple(float(v) for v in args.noise_at.split(",")) if args.noise_at else None
+        radar = HFSWR(f_mhz=args.freq, hour=args.hour, noise_env=args.noise_env, bandwidth_khz=args.bandwidth_khz,
+                      site=site, month=args.month)
+        where = f" at {site[0]:g}, {site[1]:g} in month {args.month} (P.372)" if site else ""
+        print(f"{args.freq:g} MHz, {args.hour:04.1f} h local, {args.noise_env}{where}: external noise F_a "
+              f"{radar.fa_db:.1f} dB above kT0B")
         print(f"range cell {radar.range_cell_km:.1f} km, Bragg lines +/-{radar.bragg_hz:.3f} Hz, "
               f"Doppler extent +/-{radar.extent_hz('ship'):.2f} Hz (ship) / +/-{radar.extent_hz('air'):.2f} Hz (air)")
         print(f"{'range km':>9} {'sea CNR':>8} {'4.2 kt ship':>12} {'0.5 kt boat':>12} {'aircraft (20 s)':>16}")

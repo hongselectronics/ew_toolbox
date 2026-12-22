@@ -706,6 +706,18 @@ ew-toolbox hf-swr --freq 4.5 --hour 12 --noise-env "quiet rural"
 It prints a link table (sea CNR and target SNRs vs range) and writes the
 three figures.
 
+By default the external noise is the one-site curve the radar was calibrated
+with. `--noise-at LAT,LON --month M` takes it from ITU-R P.372's maps for that
+coast and season instead (see "Radio noise anywhere"); the calibration still
+sets the system constant, so only the noise moves. For the 4.2 kt ship at
+4.5 MHz:
+
+| noise | F_a 02 h | detected to | F_a 12 h | detected to |
+| --- | ---: | ---: | ---: | ---: |
+| one-site curve | 58.1 dB | 232 km | 37.6 dB | 359 km |
+| Singapore, June | 63.3 dB | 202 km | 39.4 dB | 348 km |
+| North Sea coast, December | 53.3 dB | 261 km | 35.2 dB | 375 km |
+
 **Limits.**
 - The sea is smooth and the path is all sea. A rough sea adds path loss that
   grows with frequency, range and sea state (Barrick, 1971): at 10 MHz it is
@@ -713,7 +725,7 @@ three figures.
   (Fabrizio, 2013, sec. 5.2.3). Both ends are on the surface, with no height
   gain, and the atmosphere is a 4/3 Earth radius rather than the exponential
   profile of ITU-R P.368 (GRWAVE).
-- The atmospheric-noise table is one site and season.
+- Without `--noise-at` the atmospheric-noise table is one site and season.
 - Clutter and target fluctuations are simple exponential (Rayleigh-power)
   draws.
 
