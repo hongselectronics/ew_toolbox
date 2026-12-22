@@ -65,6 +65,24 @@ def bearing_deg(lat1, lon1, lat2, lon2) -> float:
     return float(np.degrees(np.arctan2(y, x)) % 360.0)
 
 
+def destination(lat, lon, bearing: float, dist_km: float) -> tuple[float, float]:
+    """The point ``dist_km`` from (lat, lon) along the great circle that leaves on ``bearing`` (degrees)."""
+    p1, l1, b = np.radians([lat, lon, bearing])
+    dd = dist_km / RE_KM
+    p2 = np.arcsin(np.sin(p1) * np.cos(dd) + np.cos(p1) * np.sin(dd) * np.cos(b))
+    l2 = l1 + np.arctan2(np.sin(b) * np.sin(dd) * np.cos(p1), np.cos(dd) - np.sin(p1) * np.sin(p2))
+    return float(np.degrees(p2)), float((np.degrees(l2) + 540.0) % 360.0 - 180.0)
+
+
+def path_point(tx, rx, frac: float, long_path: bool = False) -> tuple[float, float]:
+    """The point a fraction ``frac`` of the way from ``tx`` to ``rx``: along the short great-circle arc, or with
+    ``long_path`` along the long one, leaving ``tx`` the opposite way."""
+    if not long_path:
+        return intermediate(*tx, *rx, frac)
+    d_long = 2 * np.pi * RE_KM - great_circle_km(*tx, *rx)
+    return destination(*tx, (bearing_deg(*tx, *rx) + 180.0) % 360.0, frac * d_long)
+
+
 def intermediate(lat1, lon1, lat2, lon2, frac: float) -> tuple[float, float]:
     """The point a fraction ``frac`` of the way along the great circle."""
     p1, l1, p2, l2 = np.radians([lat1, lon1, lat2, lon2])
@@ -184,11 +202,16 @@ class Prediction:
     snr_upper_db: np.ndarray | None = None
     mufday: np.ndarray | None = None         # (hour, freq) share of the month's days the MUF is above the frequency
     rel: np.ndarray | None = None            # (hour, freq) share of days the SNR reaches the required value
+    long_path: bool = False
+    composite: object | None = None          # P.533's long-distance terms (p533long.LongPath) beyond 7000 km
+    composite_terms: dict | None = None      # name -> (hour, freq): its field, gains and power
 
     def budget_lines(self, hour: float, f_mhz: float) -> list[str]:
         """The strongest mode's link budget at one hour and frequency."""
         i = int(np.argmin(np.abs(self.ut - hour)))
         j = int(np.argmin(np.abs(self.freqs - f_mhz)))
+        if self.composite is not None and self.distance_km >= 9000.0:
+            return self._composite_budget(i, j)
         if not self.mode[i, j]:
             return [f"{self.ut[i]:g} UT, {self.freqs[j]:g} MHz: no mode open"]
         t = {k: v[i, j] for k, v in self.terms.items()}
@@ -207,6 +230,29 @@ class Prediction:
                 "deciles over the month",
                 f"  MUF on {self.mufday[i, j] * 100:.0f} % of days; reliability {self.rel[i, j] * 100:.0f} % "
                 f"(SNR {self.required_snr_db:g} dB or more)"]
+
+    def _composite_budget(self, i: int, j: int) -> list[str]:
+        lp, c = self.composite, {k: v[i, j] for k, v in self.composite_terms.items()}
+        h = int(round(self.ut[i])) % 24
+        return [f"{self.ut[i]:g} UT, {self.freqs[j]:g} MHz: P.533's long-distance method ({lp.hops_m} hops of "
+                f"{lp.distance_km / lp.hops_m:.0f} km for the MUF)",
+                f"  free-space field, 3 MW e.i.r.p. {lp.e0:7.1f} dB(uV/m) over {lp.slant_km:.0f} km",
+                f"  upper reference f_M     {lp.f_m[h]:7.1f} MHz (K {lp.k[h, 0]:.2f}, {lp.k[h, 1]:.2f})",
+                f"  lower reference f_L     {lp.f_l[h]:7.1f} MHz;  gyrofrequency {lp.f_h:.2f} MHz",
+                f"  share of free space     {c['share']:7.2f}",
+                f"  transmit power          {c['pt_dbkw']:7.1f} dB(1 kW)",
+                f"  transmit antenna, 0-8 deg {c['g_tl']:+5.1f} dBi",
+                f"  focusing                {lp.g_ap:+7.1f} dB",
+                f"  field strength          {c['field']:7.1f} dB(uV/m)",
+                f"  receive antenna, 0-8 deg {c['g_rw']:+6.1f} dBi",
+                f"  signal                  {c['power_dbw']:7.1f} dBW",
+                f"  noise in bandwidth      {self.terms['noise_dbw'][i, j]:7.1f} dBW "
+                f"(F_a {self.terms['fa_db'][i, j]:.1f} dB)",
+                *(([f"  SNR                     {self.snr_db[i, j]:7.1f} dB, -{self.snr_lower_db[i, j]:.1f}/"
+                    f"+{self.snr_upper_db[i, j]:.1f} dB deciles over the month",
+                    f"  MUF on {self.mufday[i, j] * 100:.0f} % of days; reliability {self.rel[i, j] * 100:.0f} % "
+                    f"(SNR {self.required_snr_db:g} dB or more)"]) if c["share"] > 0 else
+                  [f"  {self.freqs[j]:g} MHz is outside f_L to f_M: no signal by this method"])]
 
     @property
     def fot(self):
@@ -236,7 +282,7 @@ class Prediction:
         return float(self.freqs[j]), float(s[j])
 
     def lines(self, every: int = 2) -> list[str]:
-        out = [f"{self.distance_km:.0f} km path, {self.day:%Y-%m-%d}, sunspot number {self.ssn:g}; "
+        out = [f"{self.distance_km:.0f} km {'long ' if self.long_path else ''}path, {self.day:%Y-%m-%d}, sunspot number {self.ssn:g}; "
                f"SNR needed {self.required_snr_db:g} dB",
                "   UT    MUF    FOT    LUF   best freq / SNR   mode   REL"]
         luf = self.luf
@@ -255,7 +301,8 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
             tx_antenna: Antenna | str = "dipole", rx_antenna: Antenna | str = "dipole", design_mhz: float | None = None,
             tx_ground="wet", rx_ground="wet", bounce_ground="wet", bandwidth_hz: float = 3000.0,
             required_snr_db: float = 10.0, excess_db: float | None = None, noise_env: str = "rural",
-            max_hops: int = 3, elevations_deg=None, maps: str = "ursi", ig12: float | None = None) -> Prediction:
+            max_hops: int = 3, elevations_deg=None, maps: str = "ursi", ig12: float | None = None,
+            long_path: bool = False) -> Prediction:
     """Predict a circuit from ``tx`` to ``rx`` (each (lat, lon)) through one UTC ``day``.
 
     Antennas are kit names (:func:`ew_toolbox.hf.antennas.kit`) or :class:`Antenna` objects, pointed along the
@@ -263,7 +310,9 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
     half a wavelength up on every band). ``excess_db`` lumps the losses the model leaves out. ``ig12`` overrides
     the index the foF2 map is interpolated with (VOACAP uses the sunspot number itself: pass ``ig12=ssn``).
     ``excess_db`` None takes VOACAP's excess system loss and its deciles at each control point (by geomagnetic
-    latitude and local time); a number uses that, with VOACAP's low-latitude deciles.
+    latitude and local time); a number uses that, with VOACAP's low-latitude deciles. ``long_path`` takes the
+    long way round the great circle (antennas then point the opposite way); each of its hops is treated like a
+    short-path hop, with no chordal hops or ducting, so it is the conservative hop-by-hop answer.
     """
     from .p372 import excess_loss, geomagnetic_latitude
     from .p372 import noise as p372_noise
@@ -274,9 +323,21 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
     def ant(a, f):
         return kit(a, design_mhz or f) if isinstance(a, str) else a
 
+    from . import p533long
+
     d = great_circle_km(*tx, *rx)
+    if long_path:
+        d = 2 * np.pi * RE_KM - d
     n_min = max(1, int(np.ceil(d / MAX_HOP_KM)))
-    hop_counts = list(range(n_min, n_min + max_hops))
+    far = d >= 9000.0                   # P.533's long-distance method alone; 7000-9000 km blends it with the hops
+    hop_counts = [] if far else list(range(n_min, n_min + max_hops))
+    lp = (p533long.long_path(tx, rx, datetime(day.year, day.month, day.day), ssn, long_way=long_path, maps=maps,
+                             ig12=ig12) if d > 7000.0 else None)
+    if lp is not None:
+        g_tl = np.array([p533long.best_low_gain(ant(tx_antenna, f), f, tx_ground) for f in freqs])
+        g_rw = np.array([p533long.best_low_gain(ant(rx_antenna, f), f, rx_ground) for f in freqs])
+        comp = {k: np.full((len(hours), len(freqs)), np.nan) for k in
+                ("share", "pt_dbkw", "g_tl", "field", "g_rw", "power_dbw")}
     eg = np.arange(0.0, 90.01, 0.5)
     gt = np.array([ant(tx_antenna, f).gain_dbi(eg, 0.0, f, tx_ground) for f in freqs])   # (freq, elevation)
     gr = np.array([ant(rx_antenna, f).gain_dbi(eg, 0.0, f, rx_ground) for f in freqs])
@@ -305,7 +366,7 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
         best_one = np.full(len(freqs), -np.inf)
         for n in hop_counts:
             hop = d / n
-            pts = [intermediate(*tx, *rx, (2 * k + 1) / (2 * n)) for k in range(n)]
+            pts = [path_point(tx, rx, (2 * k + 1) / (2 * n), long_path) for k in range(n)]
             fans = []
             for pt in pts:
                 key = (round(pt[0], 3), round(pt[1], 3))
@@ -355,7 +416,39 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
             best_lin = best_lin + np.where(open_, 10 ** (s / 10), 0.0)
         with np.errstate(divide="ignore"):
             snr[ih] = np.where(best_lin > 0, 10 * np.log10(best_lin) - noise_dbw, np.nan)
-    muf = np.nanmax(np.array(list(muf_n.values())), axis=0)
+        if lp is not None:
+            hh = int(round(float(hr))) % 24
+            pt = 10 * np.log10(power_w / 1000.0)
+            share = lp.share(freqs, hh)
+            e_l = lp.field(freqs, pt, g_tl, hour=hh)
+            if far:
+                e_p = e_l
+            else:
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    e_s = np.where(best_lin > 0, 10 * np.log10(best_lin) - terms["g_rx"][ih] + 20 * np.log10(freqs)
+                                   + 107.2, -np.inf)
+                e_p = p533long.blend_field(e_s, np.where(share > 0, e_l, -np.inf), d)
+            p_w = p533long.power_dbw(e_p, freqs, g_rw)
+            ok = np.isfinite(p_w) & ((share > 0) | (best_lin > 0) if not far else (share > 0))
+            snr[ih] = np.where(ok, p_w - noise_dbw, np.nan)
+            for k, v in (("share", share), ("pt_dbkw", np.full(len(freqs), pt)), ("g_tl", g_tl), ("field", e_p),
+                         ("g_rw", g_rw), ("power_dbw", p_w)):
+                comp[k][ih] = v
+            if far:
+                gm = [geomagnetic_latitude(*pt_, when) for pt_ in lp.control]
+                ex = np.mean([excess_loss(g_, (hr + pt_[1] / 15.0) % 24.0, day.month, d)
+                              for g_, pt_ in zip(gm, lp.control)], axis=0)
+                sig_up[ih] = np.where(ok, max(float(ex[1]), 0.5), np.nan)
+                sig_lo[ih] = np.where(ok, max(float(ex[2]), 1.0), np.nan)
+                mode[ih] = np.where(ok, "long", "")
+                elev_best[ih] = np.where(ok, lp.elevation_deg, np.nan)
+                terms["noise_dbw"][ih] = noise_dbw
+                terms["fa_db"][ih] = fa
+                terms["signal_dbw"][ih] = np.where(ok, p_w, np.nan)
+    if far:
+        muf = lp.f_m[np.rint(hours).astype(int) % 24].astype(float)
+    else:
+        muf = np.nanmax(np.array(list(muf_n.values())), axis=0)
     snr_lw = np.sqrt(sig_lo ** 2 + n_up ** 2)           # SNR low when the signal is low and the noise high
     snr_up = np.sqrt(sig_up ** 2 + n_lo ** 2)
     mufday = _phi((muf[:, None] - freqs[None, :]) / (0.15 / 1.28 * muf[:, None]))   # P.533: MUF deciles 0.85 and 1.15 of it
@@ -363,7 +456,8 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
     rel = np.where(np.isfinite(snr), _phi(np.nan_to_num(z, nan=-10.0)) * mufday, 0.0)
     return Prediction(tx=tuple(tx), rx=tuple(rx), distance_km=d, day=base, ut=hours, freqs=freqs, snr_db=snr,
                       mode=mode, elev_deg=elev_best, muf=muf, muf_by_hops=muf_n, required_snr_db=required_snr_db,
-                      ssn=float(ssn), terms=terms, snr_lower_db=snr_lw, snr_upper_db=snr_up, mufday=mufday, rel=rel)
+                      ssn=float(ssn), terms=terms, snr_lower_db=snr_lw, snr_upper_db=snr_up, mufday=mufday, rel=rel,
+                      long_path=bool(long_path), composite=lp, composite_terms=comp if lp is not None else None)
 
 
 def plot(pred: Prediction, label: str = "", view: str = "snr"):
@@ -404,7 +498,7 @@ def plot(pred: Prediction, label: str = "", view: str = "snr"):
     ax.set_ylabel("Frequency, MHz")
     ax.legend(loc="upper left", frameon=True, framealpha=0.85, fontsize=9)
     title = label or (f"{pred.tx[0]:.1f}, {pred.tx[1]:.1f} to {pred.rx[0]:.1f}, {pred.rx[1]:.1f}")
-    ax.set_title(f"{title}: {pred.distance_km:.0f} km, {pred.day:%Y-%m-%d}, sunspot number {pred.ssn:g}"
+    ax.set_title(f"{title}: {pred.distance_km:.0f} km{' long path' if pred.long_path else ''}, {pred.day:%Y-%m-%d}, sunspot number {pred.ssn:g}"
                  "  (grey: no mode open)", fontsize=10)
     return fig
 

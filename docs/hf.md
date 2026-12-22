@@ -385,12 +385,42 @@ The E-layer difference is a difference of model: by day this ray tracer turns lo
 loss. Above the MUF VOACAP still predicts a weak signal on some days; `hf-link` predicts none. It has no long
 path or chordal hops.
 
+### Paths beyond 9,000 km, and the long path (`p533long.py`)
+
+Past a few hops, adding up hops one by one stops describing what arrives: rays chord across the dark side,
+duct, and come in by many routes at once. ITU-R P.533 switches there to an empirical method (Dambolt and
+Suessmann's): the field is a share of free space that falls to nothing at two reference frequencies. The
+upper one, `f_M`, is the MUF of a 4,000 km hop at control points near each end, corrected by its own daily
+curve. The lower one, `f_L`, comes from the sun's height wherever the rays cross 90 km. `hf-link` uses this
+method for paths of 9,000 km and more and blends it with the hop sum between 7,000 and 9,000 km, as P.533
+does. Beyond 9,000 km the MUF column is `f_M`, and these paths take a few seconds instead of minutes.
+`--long-path` takes the long way round the great circle.
+
+`tests/test_p533long.py` checks the method against two sample outputs saved with ITU-R Study Group 3's
+reference program (ITURHFProp, free of copyright assertions). Sydney to Birmingham (17,038 km) at 12 UT:
+free-space field 54.61 dB(µV/m) and focusing 7.74 dB, both as printed; `f_M` 17.60 MHz against 17.63; `f_L`
+8.33 against 8.30; field strength -23.0 against -22.9 dB(µV/m). On Caracas to Birmingham, through twelve
+hours, `f_L` is within 0.25 MHz every hour and the field within 1.5 dB wherever 14 MHz is well below `f_M`.
+`f_M` is within 4 % in the median and 16 % at worst. That error comes from foF2: the reference program
+interpolates a gridded table, and this package evaluates the CCIR maps directly.
+
+```bash
+ew-toolbox hf-link --tx 39.78,-84.08 --rx=-31.95,115.86 --date 2026-12-21 --ssn 70 --budget 15,13.5
+ew-toolbox hf-link --tx 39.78,-84.08 --rx=-31.95,115.86 --date 2026-12-21 --ssn 70 --long-path
+```
+
+(A latitude starting with a minus sign needs `--rx=`.) Dayton to Perth on 100 W and dipoles, 18,024 km: the
+short path is best from 14 to 16 UT, reaching 10 dB on 13.5 MHz at 15 UT on about half the days. The long
+path, 22,006 km, opens around 22 to 00 UT, when it runs along the line between day and night: sunset at
+Dayton, sunrise at Perth.
+
 ### Where one transmitter is heard (`area.py`)
 
 `hf-area` is the map view of `hf-link`: every receiver on a latitude/longitude grid gets the same treatment
 (control points from the maps, a ray-traced low ray per hop, antenna gains, spreading, absorption, bounces,
 VOACAP's excess loss and P.372 noise), at one frequency and one time. Control points are snapped to a 2 degree grid so
-each one's ray fan is traced once. The geometry of every receiver's modes is worked out first, so the ionosphere at
+each one's ray fan is traced once. Unlike `hf-link`, it adds hops one by one at every distance, so
+it is pessimistic for receivers more than about 9,000 km away. The geometry of every receiver's modes is worked out first, so the ionosphere at
 all the nodes and the excess loss at all the control points come in one batch each; the full map below takes about
 9 seconds here, including the plot, half what it did.
 

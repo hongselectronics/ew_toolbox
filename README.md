@@ -53,7 +53,9 @@ Open-source electronic warfare analysis tools in Python. There are twenty-three 
      with IGRF-14 for the magnetic dip (checked against IRI-2016)
    - ionospheric delay, dispersion and Faraday rotation on satellite links
    - point-to-point circuit prediction through a day: MUF, FOT, LUF, SNR and
-     reliability by frequency and hour, checked against VOACAP's own output
+     reliability by frequency and hour, checked against VOACAP's own output;
+     P.533's long-distance method beyond 9,000 km and the long path, checked
+     against ITU's reference program
    - rays through an ionosphere that changes along the path (dawn and dusk
      tilts), with the modes that reach a receiver
    - an effective sunspot number fitted to ionosonde foF2

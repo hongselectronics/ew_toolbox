@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Paths beyond 9,000 km and the long path** (`ew_toolbox/hf/p533long.py`, `hf-link --long-path`): ITU-R P.533's
+  long-distance (composite-mode) method, used by `hf-link` from 9,000 km and blended with the hop sum from 7,000,
+  as P.533 does. Checked against ITU-R Study Group 3's reference program's saved outputs: Sydney to Birmingham
+  `f_M` 17.60 against 17.63 MHz, `f_L` 8.33 against 8.30 and field -23.0 against -22.9 dB(uV/m). Paths that long
+  now take seconds, not minutes. `link.path_point` and `link.destination` give points along either arc.
 - **Wide swath with several channels** (`ew_toolbox/sar/hrws.py`, `sar-hrws`): high-resolution wide-swath SAR with
   `N` receive subapertures along the track. Echoes with the exact two-way path to each receiver; the Doppler-domain
   reconstruction of Krieger, Gebert and Moreira (2004); its noise cost against PRF, checked with white noise; the
