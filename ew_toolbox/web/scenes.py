@@ -397,7 +397,7 @@ def sar(chart: Chart = STRAIT, heights_m=None, seed: int = 4, track_e_km: float 
 
 
 def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 1.0, plays: int = 20) -> dict:
-    """Run the scenes and write ``hunt.json``, ``scan.json``, ``standoff.json``, ``formation.json``, ``oth.json``, ``sar.json`` (with its pictures), ``isar.json``, ``df.json`` and ``gmti.json`` (the last two when the relief is baked) and ``ops.json`` (with its invented sheet) into ``out_dir``.
+    """Run the scenes and write ``hunt.json``, ``scan.json``, ``standoff.json``, ``formation.json``, ``oth.json``, ``sar.json`` (with its pictures), ``isar.json``, ``cover.json``, ``df.json`` and ``gmti.json`` (the last two when the relief is baked) and ``ops.json`` (with its invented sheet) into ``out_dir``.
 
     The radar image is made from the relief already baked into ``out_dir`` as ``terrain.png``; without that file it shows open sea.
     ``detail`` below 1 coarsens the radar close-ups. ``plays`` is how many times each run of the mission is played with
@@ -411,6 +411,7 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 
     heights = unpack_heights(baked) if os.path.exists(baked) else None
     if heights is not None and heights.shape != chart.size[::-1]:
         heights = None
+    from .cover import cover
     from .dfscene import df
     from .formation import formation
     from .gmti import gmti
@@ -421,7 +422,8 @@ def write_scenes(out_dir: str, chart: Chart = STRAIT, log=None, detail: float = 
     for build in (lambda c: hunt(c, heights_m=heights), lambda c: scan(c, heights_m=heights),
                   standoff, formation, lambda c: oth(detail=detail), lambda c: sar(c, heights, detail=detail),
                   lambda c: df(c, heights) if heights is not None else None,
-                  lambda c: gmti(c, heights) if heights is not None else None, lambda c: isar_scene(c)):
+                  lambda c: gmti(c, heights) if heights is not None else None, lambda c: isar_scene(c),
+                  lambda c: cover(detail=detail)):
         data = build(chart)
         if data is None:                                                # a scene that needs the relief, run without it
             continue

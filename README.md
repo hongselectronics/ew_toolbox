@@ -18,7 +18,7 @@ three minutes.
 
 Select **Spectrum** in [Emitter hunt](https://hongselectronics.github.io/ew_toolbox/demo/#hunt) or [Beam timing](https://hongselectronics.github.io/ew_toolbox/demo/#scan) to compare the cyan trace with the gold **Max hold** trace. In [Radar image](https://hongselectronics.github.io/ew_toolbox/demo/#sar), watch Ship A come into focus or select **Fakes** to see how noise obscures two ships.
 
-The demo plays ten scenes that this package computes from fixed seeds:
+The demo plays eleven scenes that this package computes from fixed seeds:
 
 | Scene | What it shows | Result |
 | --- | --- | --- |
@@ -32,6 +32,7 @@ The demo plays ten scenes that this package computes from fixed seeds:
 | ISAR | A patrol aircraft images a rolling, pitching frigate by the ship's own motion and picks the 2 s window where the turning holds steadiest; the panel plays every window and then sets the pick beside the worst | the pick's rotation changes by 6 % of its mean against 35 % for the median window, and shows the ship's outline; the worst window smears it |
 | Operations | One mission on an invented coast, run six ways: a strike package against search radars, an early-warning aircraft, a relay satellite and two batteries that shoot back. Each radar's cover is a dome that the relief lifts and jamming shrinks, jammed links are drawn cut, and the clock slows while missiles are in the air | flown straight in, none of six aircraft comes home; low through the pass, two; with jamming, towed decoys and chaff, five; link jamming takes the defender's last four minutes of warning; with one anti-radiation missile on the battery, all six come home; a defender that hops its links, goes dark and lights a decoy takes one back |
 | OTH radar | An invented over-the-horizon radar well inland looks out over the western Pacific, drawn on a curved Earth. Rays are turned back by the ionosphere or go through; each frequency lights one band of ranges; an aircraft is followed in; then a day passes | with 21 June 2026's ionosphere from IRI's maps, nothing lands inside 1,374 km at 18 MHz; stepping 11 to 28 MHz paints the sea from 750 to 3,250 km, past the first island chain to the second; a 20 m aircraft is first seen 3,325 km out and held on 61 looks of 67 |
+| HF coverage | Where a 10 kW transmitter at the same invented site is heard over the western Pacific through one June day, at 14 MHz and then 7 MHz: every point of the sea is a receiver, with IRI's ionosphere at each hop and ITU-R P.372 noise at each receiver | 14 MHz is readable over 92 % of the chart in the late afternoon but 17 % in mid-morning; 7 MHz over 12 % at midday and all of it after dark |
 
 Seven are drawn on a real map of the strait, Operations on a coast the package invents, and the over-the-horizon radar on a real map of the western Pacific. Every ship, radar, receiver and aircraft is invented, with generic textbook
 parameters, and the page draws nothing it was not given by the package: see [how it is built](docs/web_demo.md).

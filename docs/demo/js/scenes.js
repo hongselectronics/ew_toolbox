@@ -1661,3 +1661,115 @@ export class Isar extends Scene {
     text('window start (s)', x0, y1 + 22, 'rgba(234,227,210,.7)', 16); text('0', x0, y0 - 6, 'rgba(234,227,210,.6)', 15); text(`${fmt(T, 0)}`, x1, y0 - 6, 'rgba(234,227,210,.6)', 15, 'right');
   }
 }
+
+// ================================================================================================ HF coverage
+export class Cover extends Scene {
+  speeds = [0.5, 1, 2, 4]; speed = 1; loop = false; sheet = 'pacific'; big = true;
+  home = { pos: [-900, 4200, 5600], target: [1800, -500, 600] };
+  per = 2;                                            // scene seconds per hour of the day
+
+  constructor(world, data, geo) {
+    super(world, data);
+    const d = data, w = world, G = d.grid; this.R = geo.curve_km; this.id = 'cover';
+    const K = 4, fe = (G.ne - 1) * K + 1, fn = (G.nn - 1) * K + 1, nv = fe * fn, pos = new Float32Array(nv * 3), idx = [];   // a grid four times finer: the SNR is interpolated onto it before it is coloured
+    this.fine = { fe, fn, i0: new Uint16Array(nv), j0: new Uint16Array(nv), u: new Float32Array(nv), v: new Float32Array(nv) };
+    for (let j = 0; j < fn; j++) for (let i = 0; i < fe; i++) {
+      const k = j * fe + i, x = i / K, y = j / K, p = globe(G.e0 + x * G.step_km, G.n0 + y * G.step_km, 1.2, this.R); pos.set([p.x, p.y, p.z], 3 * k);
+      const i0 = Math.min(Math.floor(x), G.ne - 2), j0 = Math.min(Math.floor(y), G.nn - 2); this.fine.i0[k] = i0; this.fine.j0[k] = j0; this.fine.u[k] = x - i0; this.fine.v[k] = y - j0;
+    }
+    for (let j = 0; j < fn - 1; j++) for (let i = 0; i < fe - 1; i++) { const q = j * fe + i; idx.push(q, q + 1, q + fe, q + 1, q + fe + 1, q + fe); }
+    const geom = new THREE.BufferGeometry(); geom.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geom.setIndex(idx);
+    this.col = new Float32Array(nv * 4); geom.setAttribute('color', new THREE.BufferAttribute(this.col, 4)); this.base = new Float32Array(G.ne * G.nn);
+    this.mesh = this.add(new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
+    this.snr = d.freqs.map((F) => F.hours.map((h) => unpack(h.snr)));
+    const m = this.add(w.marker('site', HEX.sodium, 10, 1.5)), p = globe(d.tx.e, d.tx.n, 2, this.R); m.position.copy(p);
+    this.txTag = this.tag('', 'sodium', p); this.txTag.dy = 16;
+    this.night = [0, 1, 2, 3].map(() => this.add(w.line([globe(0, 0, 3, this.R), globe(1, 1, 3, this.R)], { color: HEX.sodium, width: 1.6, opacity: 0.8, dashed: true, dash: 40, gap: 30 })));
+    this.nightTag = this.tag('Sunrise or sunset', 'sodium'); this.nightTag.dy = -12;
+    for (const q of geo.places ?? []) if (q.kind === 'land') this.tag(q.text, 'place roomy', globe(q.e, q.n, 4, this.R)).dy = 10;
+    const H = d.freqs[0].hours, lt = H.map((h) => h.local);
+    this.order = H.map((_, k) => k).sort((a, b) => ((lt[a] - 5 + 24) % 24) - ((lt[b] - 5 + 24) % 24));   // the day from 05:00 local
+  }
+
+  get hoursPer() { return this.order.length; }
+  get duration() { return this.d.freqs.length * this.hoursPer * this.per + 6; }
+  set duration(x) { /* fixed by the data */ }
+  ticks() { return this.d.freqs.slice(1).map((_, k) => ({ t: (k + 1) * this.hoursPer * this.per, cls: 'track' })); }
+  at_(t) {
+    const N = this.hoursPer, x = clamp(t / this.per, 0, this.d.freqs.length * N - 1e-6), fi = Math.min(Math.floor(x / N), this.d.freqs.length - 1), u = x - fi * N;
+    const k = Math.min(Math.floor(u), N - 1), f = k < N - 1 ? smooth(u - k) : 0;
+    return { fi, k, f, a: this.order[k], b: this.order[Math.min(k + 1, N - 1)] };
+  }
+
+  color(s) {                                          // SNR in dB (below -30: nothing heard) to a colour and an opacity over the chart
+    if (s < -30) return [1.0, 0.24, 0.62, 0];
+    const need = this.d.need_db;
+    if (s < need) return [1.0, 0.24, 0.62, (0.1 + 0.18 * clamp((s - need + 25) / 25, 0, 1)) * clamp((s + 30) / 6, 0, 1)];   // heard, but not well enough: magenta
+    const u = clamp((s - need) / 30, 0, 1), w = clamp((s - need) / 2, 0, 1); return [lerp(1.0, 0.1 + 0.25 * u, w), lerp(0.24, 0.62 + 0.25 * u, w), lerp(0.62, 1.0, w), lerp(0.28, 0.24 + 0.26 * u, w)];   // readable: cyan, stronger with more margin
+  }
+  db(v) { return v ? v - 61 : -45; }                  // one byte back to dB; none heard counts as far below the noise
+
+  update(t) {
+    const s = this.shown = this.at_(t), d = this.d, A = this.snr[s.fi][s.a], B = this.snr[s.fi][s.b], c = this.col, b = this.base, F_ = this.fine, ne = d.grid.ne;
+    for (let i = 0; i < A.length; i++) b[i] = lerp(this.db(A[i]), this.db(B[i]), s.f);
+    for (let k = 0; k < F_.u.length; k++) {
+      const q = F_.j0[k] * ne + F_.i0[k], u = F_.u[k], v = F_.v[k], x = (1 - v) * ((1 - u) * b[q] + u * b[q + 1]) + v * ((1 - u) * b[q + ne] + u * b[q + ne + 1]), col = this.color(x);
+      c[4 * k] = col[0]; c[4 * k + 1] = col[1]; c[4 * k + 2] = col[2]; c[4 * k + 3] = col[3];
+    }
+    this.mesh.geometry.attributes.color.needsUpdate = true;
+    const F = d.freqs[s.fi], h = F.hours[s.f < 0.5 ? s.a : s.b];
+    this.night.forEach((ln, j) => { const seg = h.night[j]; ln.visible = !!seg; if (seg) this.world.setLine(ln, seg.map(([e, n]) => globe(e, n, 3, this.R))); });
+    const seg = h.night.find((x) => x.length > 4); this.nightTag.show = !!seg; if (seg) { const [e, n] = seg[Math.floor(seg.length / 2)]; this.nightTag.pos.copy(globe(e, n, 3, this.R)); }
+    this.txTag.set(`Transmitter<small>${fmt(d.power_w / 1e3, 0)} kW on ${fmt(F.mhz, 0)} MHz, ${String(Math.floor(h.local)).padStart(2, '0')}:${String(Math.round((h.local % 1) * 60) % 60).padStart(2, '0')} local</small>`);
+  }
+
+  best(fi, key, pick) { const H = this.d.freqs[fi].hours; return H.reduce((a, b) => (pick(b[key], a[key]) ? b : a)); }
+  plan() {
+    if (this.caps) return this.caps;
+    const d = this.d, N = this.hoursPer, P = this.per, hi = 0, lo = d.freqs.length - 1, hiF = d.freqs[hi], loF = d.freqs[lo];
+    const hh = (h) => `${String(Math.floor(h.local)).padStart(2, '0')}:${String(Math.round((h.local % 1) * 60) % 60).padStart(2, '0')}`;
+    const near = (fi, hr) => this.d.freqs[fi].hours.reduce((a, b) => (Math.abs(((b.local - hr + 36) % 24) - 12) < Math.abs(((a.local - hr + 36) % 24) - 12) ? b : a));
+    const hiDay = this.best(hi, 'good_pct', (a, b) => a > b), hiNight = near(hi, 3.5), hiLow = this.best(hi, 'good_pct', (a, b) => a < b);
+    const loNight = this.best(lo, 'good_pct', (a, b) => a > b), loDay = this.best(lo, 'good_pct', (a, b) => a < b);
+    const when = (fi, h) => (fi * N + this.order.indexOf(d.freqs[fi].hours.indexOf(h))) * P;
+    return this.caps = [
+      { cap: ['Where one HF transmitter is heard.', `${fmt(d.power_w / 1e3, 0)} kW into a plain dipole at an invented site, through ${d.date}, sunspot number ${fmt(d.ssn, 0)}. Every point of the sea is a receiver. Cyan: ${fmt(d.need_db, 0)} dB over the local noise in 3 kHz, enough for voice. Magenta: heard, but not that well.`] },
+      { from: when(hi, hiDay) - 2 * P, cap: [`In the afternoon ${fmt(hiF.mhz, 0)} MHz carries furthest.`, `At ${hh(hiDay)} local it is readable over ${fmt(hiDay.good_pct, 0)} % of the chart. Nothing lands within ${fmt(hiDay.skip_km, 0)} km: the steeper rays go through the ionosphere.`] },
+      { from: when(hi, hiNight) - 2 * P, cap: [`Before dawn the layer thins and ${fmt(hiF.mhz, 0)} MHz skips further.`, `At ${hh(hiNight)} nothing lands within ${fmt(hiNight.skip_km, 0)} km. Its worst hour, though, was ${hh(hiLow)} in the morning (${fmt(hiLow.good_pct, 0)} %), when the sunlit D layer soaks it up.`] },
+      { from: when(lo, loDay) - 2 * P, cap: [`By day ${fmt(loF.mhz, 0)} MHz is soaked up.`, `At ${hh(loDay)} it is readable over only ${fmt(loDay.good_pct, 0)} % of the chart: the D layer absorbs low frequencies far more than high ones.`] },
+      { from: when(lo, loNight) - 2 * P, cap: [`After dark ${fmt(loF.mhz, 0)} MHz covers everything.`, `At ${hh(loNight)} it is readable over ${fmt(loNight.good_pct, 0)} % of the chart. That is why a broadcaster changes frequency at dusk and dawn. The dashed line is sunrise or sunset.`] },
+    ];
+  }
+  caption(t) { return this.lay(t, this.plan()); }
+  get film() {
+    const d = this.d, hi = d.freqs[0], lo = d.freqs[d.freqs.length - 1];
+    return { cover: ['Where one transmitter is heard, through a day.', `${fmt(hi.mhz, 0)} MHz by day, ${fmt(lo.mhz, 0)} MHz by night: IRI's ionosphere at every hop, ITU-R P.372 noise at every receiver.`] };
+  }
+
+  get title() { return 'Readable share of the chart, through the day'; }
+  note() { const d = this.d; return `Share of the chart with ${fmt(d.need_db, 0)} dB SNR or more in 3 kHz, by local time at the transmitter. The marker is now.`; }
+  readout() {
+    const d = this.d, s = this.shown ?? this.at_(0), F = d.freqs[s.fi], h = F.hours[s.a];
+    return [['Frequency', `${fmt(F.mhz, 0)} MHz`], ['Local time', `${String(Math.floor(h.local)).padStart(2, '0')}:${String(Math.round((h.local % 1) * 60) % 60).padStart(2, '0')}`, ''],
+      ['foF2 over the transmitter', `${fmt(h.foF2_tx, 1)} MHz`], ['Readable', `${fmt(h.good_pct, 0)} % of the chart`, 'ice'],
+      ['Skip distance', h.skip_km === null ? 'none heard' : `${fmt(h.skip_km, 0)} km`], ['Readable out to', h.reach_km === null ? '-' : `${fmt(h.reach_km, 0)} km`]];
+  }
+  draw(g, S) {
+    this.frameCanvas(g, S);
+    const d = this.d, s = this.shown ?? this.at_(0), N = this.hoursPer, x0 = 70, x1 = S - 30, y0 = 70, y1 = S - 90;
+    const text = (str, x, y, color = '#EAE3D2', size = 18, align = 'left') => { g.textAlign = align; g.fillStyle = color; g.font = `500 ${size}px "Barlow Condensed", sans-serif`; g.fillText(str, x, y); g.textAlign = 'left'; };
+    const X = (k) => x0 + (x1 - x0) * k / (N - 1), Y = (p) => y1 - (y1 - y0) * p / 100;
+    g.strokeStyle = 'rgba(234,227,210,.18)'; g.lineWidth = 1;
+    for (const p of [0, 25, 50, 75, 100]) { g.beginPath(); g.moveTo(x0, Y(p)); g.lineTo(x1, Y(p)); g.stroke(); text(`${p} %`, x0 - 10, Y(p) + 6, 'rgba(234,227,210,.7)', 16, 'right'); }
+    const cols = ['#BDEFFF', '#FF3D9E'];
+    d.freqs.forEach((F, fi) => {
+      g.strokeStyle = cols[fi % 2]; g.lineWidth = fi === s.fi ? 3.5 : 1.6; g.globalAlpha = fi === s.fi ? 1 : 0.55; g.beginPath();
+      this.order.forEach((hk, k) => { const p = F.hours[hk].good_pct; if (k) g.lineTo(X(k), Y(p)); else g.moveTo(X(k), Y(p)); }); g.stroke(); g.globalAlpha = 1;
+      const last = F.hours[this.order[N - 1]]; text(`${fmt(F.mhz, 0)} MHz`, X(N - 1) - 4, Y(last.good_pct) - 10, cols[fi % 2], 20, 'right');
+    });
+    const kx = X(s.k + s.f); g.strokeStyle = '#FFC53A'; g.lineWidth = 2; g.beginPath(); g.moveTo(kx, y0); g.lineTo(kx, y1); g.stroke();
+    this.order.forEach((hk, k) => { if (k % 4 === 0) { const h = d.freqs[0].hours[hk]; text(`${String(Math.round(h.local) % 24).padStart(2, '0')}h`, X(k), y1 + 26, 'rgba(234,227,210,.75)', 16, 'center'); } });
+    text('local time at the transmitter', (x0 + x1) / 2, S - 30, 'rgba(234,227,210,.75)', 18, 'center');
+  }
+}

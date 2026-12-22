@@ -229,6 +229,8 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     assert json.loads((out / "pacific_geo.json").read_text())["curve_km"] == pytest.approx(6371.0, abs=0.1)
     oth_file = json.loads((out / "oth.json").read_text())
     assert oth_file["sheet"] == "pacific" and oth_file["coverage"]["far_km"] > oth_file["reach"]["Bonin Islands"] and "oth.json" in text
+    cover_file = json.loads((out / "cover.json").read_text())
+    assert cover_file["id"] == "cover" and [f["mhz"] for f in cover_file["freqs"]] == [14.0, 7.0] and "cover.json" in text
     sar_file = json.loads((out / "sar.json").read_text())
     assert sorted(sar_file["more"]) == ["fakes", "ghosts", "height", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
     for name in ("sar_spot.png", "sar_wake.png", "sar_ghosts.png", "sar_fakes.png", "sar_fringes.png", "sar_clean.png"):
