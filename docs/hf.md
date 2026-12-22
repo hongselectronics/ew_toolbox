@@ -312,7 +312,8 @@ each hop is ray-traced through its own profile, which gives the hop's MUF, the e
 group path. The signal is transmit power, both antennas' gains at that elevation over their ground, spreading
 over the group path, D-region absorption for each hop with the sun's zenith angle at its control point, the
 loss at each ground bounce, and a lumped excess loss (`--excess-db`, 9 dB) for what is left out. The noise is
-P.372's atmospheric, galactic and man-made noise at the receiver's local time; the LUF is the lowest frequency
+P.372's atmospheric, galactic and man-made noise for the receiver's place, month and local time (see "Radio
+noise anywhere" below); the LUF is the lowest frequency
 whose SNR reaches what the service needs. The optimum working frequency is 0.85 MUF.
 
 ```bash
@@ -322,14 +323,14 @@ ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --ssn 70 -
 ```text
 6290 km path, 2026-12-21, sunspot number 70; SNR needed 10 dB
    UT    MUF    FOT    LUF   best freq / SNR   mode
-   0.0    9.7    8.2      -     7.5 MHz /  -1.0 dB   3F
-   3.0   10.5    8.9      -     6.5 MHz /   5.8 dB   4F
-   6.0    8.1    6.8      -     5.0 MHz /   2.7 dB   4F
-   9.0    9.4    8.0      -     6.0 MHz /   5.2 dB   4F
-  12.0   16.8   14.2      -    12.5 MHz /   2.9 dB   3F
-  15.0   29.1   24.7   17.5    19.0 MHz /  14.4 dB   4F
-  18.0   19.9   16.9      -    14.5 MHz /   3.4 dB   3F
-  21.0   12.0   10.2      -     8.5 MHz /  -2.2 dB   3F
+   0.0    9.7    8.2      -     7.5 MHz /   2.6 dB   3F
+   3.0   10.5    8.9      -     8.0 MHz /   7.1 dB   3F
+   6.0    8.1    6.8      -     5.0 MHz /  -1.5 dB   4F
+   9.0    9.4    8.0      -     6.0 MHz /   5.3 dB   4F
+  12.0   16.8   14.2      -    12.5 MHz /   1.6 dB   3F
+  15.0   29.1   24.7   17.5    19.0 MHz /  14.5 dB   4F
+  18.0   19.9   16.9      -    14.5 MHz /   3.3 dB   3F
+  21.0   12.0   10.2      -     8.5 MHz /  -1.0 dB   3F
 15 UT, 19 MHz, strongest mode 4F at 14.6 deg elevation
   transmit power           20.0 dBW
   transmit antenna         +5.2 dBi
@@ -339,8 +340,8 @@ ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --ssn 70 -
   ground bounces           -1.1 dB
   excess loss              -9.0 dB
   signal                 -122.0 dBW
-  noise in bandwidth     -136.0 dBW (F_a 33.2 dB)
-  SNR (all modes)          14.4 dB
+  noise in bandwidth     -136.1 dBW (F_a 33.1 dB)
+  SNR (all modes)          14.5 dB
 ```
 
 (The table above is every third hour; the command prints every second.) With 100 W and dipoles the path is open
@@ -350,8 +351,7 @@ for 10 dB SSB only in the early afternoon UT, on 17.5 to 24 MHz.
 
 `--budget UT,MHZ` prints the strongest mode's budget term by term, so you can see what sets the answer (here
 the spreading over 6700 km of group path dominates). This is a median-day prediction that has **not been compared with VOACAP or P.533 output**: it has no
-day-to-day variability or reliability figures, no E-layer screening, and its atmospheric noise is a one-site,
-one-season curve (`noise.py`). Treat its SNR as good to 10 dB or so, and its MUF as good as the maps' (see
+day-to-day variability or reliability figures and no E-layer screening. Treat its SNR as good to 10 dB or so, and its MUF as good as the maps' (see
 above). The path is great-circle: no long path, no chordal hops.
 
 ### Where one transmitter is heard (`area.py`)
@@ -367,7 +367,7 @@ ew-toolbox hf-area --tx 39.78,-84.08 --time 2026-12-21T15:00 --freq 14 --ssn 70
 
 ```text
 14 MHz from 39.78, -84.08 at 2026-12-21 15:00 UT, sunspot number 70
-  a mode reaches 75 % of the grid; 19 % has the 10 dB needed
+  a mode reaches 75 % of the grid; 17 % has the 10 dB needed
   usable from 839 to 4831 km
 ```
 
@@ -413,6 +413,37 @@ without reaching the ground and go up again (chordal hops); they land, if at all
 Left out: lateral gradients (rays stay in the great-circle plane), the magnetic field, and anything that
 changes during the few milliseconds a ray takes. `hf-link` keeps the control-point method because it needs
 thousands of paths; `hf-path` is the check on one.
+
+### Radio noise anywhere (`p372.py`)
+
+Below about 10 MHz, and at night, HF reception is limited by atmospheric noise: lightning, carried round the
+world by the ionosphere. It is 30 dB stronger near tropical thunderstorms than over the southern oceans, and
+stronger in summer and at night. `p372.py` gives it for any place, month and local time the way VOACAP does:
+ITU-R P.372's maps of the noise at 1 MHz (a Fourier series in latitude and longitude for each month and
+four-hour block of local time), its curves to other frequencies, and Spaulding's lognormal sum of atmospheric,
+galactic and man-made noise, which gives the median of the total and its deciles. The coefficients are VOACAP's
+(US Government, public domain).
+
+```bash
+ew-toolbox hf-noise --lat 39.78 --lon -84.08 --month 12 --hour 22 --world p372_world.png
+```
+
+```text
+39.78, -84.08, month 12, 22 h local; man-made: rural
+   MHz   atmos  galactic  man-made   total (median)  deciles   N dBW/Hz
+  2.00    64.1      45.1      58.9       66.2        +9.0/-7.0     -137.8
+  3.50    57.6      39.5      52.1       59.8        +8.1/-6.6     -144.2
+  7.00    48.5      32.6      43.8       50.7        +7.3/-5.5     -153.3
+ 14.00    32.5      25.6      35.5       37.0        +9.1/-4.8     -167.0
+ 28.00    -4.3      18.7      27.1       27.4        +9.6/-5.7     -176.6
+```
+
+![Atmospheric noise at 7 MHz over the world in December at 03:36 UT](hf/p372_world.png)
+
+**Checked against VOACAP.** VOACAP's own test circuit (Tangier to Belgrade, June 1994) prints the total noise at
+the receiver for every hour and frequency; this reproduces all 216 values to within VOACAP's 1 dB rounding
+(largest difference 0.5 dB, mean 0.01 dB). `hf-link` and `hf-area` use it at each receiver; the older one-site
+curve in `noise.py` remains for the tools that have no place (the HF radar models).
 
 ### Through the ionosphere: satellite links and space radar (`transiono.py`)
 

@@ -227,6 +227,18 @@ def _add_hf_commands(sub) -> None:
     ha.add_argument("--snr-db", type=float, default=10.0)
     ha.add_argument("--bounce-ground", default="wet")
     ha.add_argument("--out", default="hf_area.png")
+    hn = sub.add_parser("hf-noise", help="HF radio noise for a place, month and local time (ITU-R P.372 as VOACAP "
+                                          "computes it), and a world map of atmospheric noise")
+    hn.add_argument("--lat", type=float, default=39.78)
+    hn.add_argument("--lon", type=float, default=-84.08)
+    hn.add_argument("--month", type=int, default=12)
+    hn.add_argument("--hour", type=float, default=22.0, help="Local time at the place, hours")
+    hn.add_argument("--freqs", default="2,3.5,5,7,10,14,21,28", help="MHz, comma-separated")
+    hn.add_argument("--environment", default="rural",
+                    help="Man-made noise: business, residential, rural, quiet rural, or dBW/Hz at 3 MHz (e.g. 145)")
+    hn.add_argument("--fo-mhz", type=float, default=0.0, help="foF2 overhead: galactic noise is dropped at or below it")
+    hn.add_argument("--world", default=None, metavar="PNG", help="Also draw atmospheric noise over the world")
+    hn.add_argument("--world-freq", type=float, default=7.0)
     il = sub.add_parser("iono-link", help="Ionospheric delay, dispersion and Faraday rotation on a ground-to-space "
                                           "path (satellite links, space radar, GNSS)")
     il.add_argument("--lat", type=float, default=39.78)
@@ -1222,7 +1234,7 @@ def main() -> None:
     elif args.cmd == "iq-monobit-demo":
         _run_monobit_demo(args)
 
-    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path", "hf-fit", "hf-area"):
+    elif args.cmd in ("hf-maps", "iono-link", "hf-link", "hf-path", "hf-fit", "hf-area", "hf-noise"):
         _run_maps_command(args)
 
     elif args.cmd.startswith("hf-"):
@@ -1995,6 +2007,29 @@ def _run_hf_command(args) -> None:
 def _run_maps_command(args) -> None:
     from .hf import ccir
 
+    if args.cmd == "hf-noise":
+        import numpy as np
+
+        from .hf import p372
+
+        env = args.environment
+        try:
+            env = float(env)
+        except ValueError:
+            pass
+        f = np.array([float(v) for v in args.freqs.split(",")])
+        n = p372.noise(f, args.lat, args.lon, args.month, args.hour, env, args.fo_mhz)
+        print(f"{args.lat:g}, {args.lon:g}, month {args.month}, {args.hour:g} h local; man-made: {args.environment}")
+        print("   MHz   atmos  galactic  man-made   total (median)  deciles   N dBW/Hz")
+        for k in range(f.size):
+            g = f"{n.galactic[k]:8.1f}" if np.isfinite(n.galactic[k]) else "       -"
+            print(f"{f[k]:6.2f}  {n.atmospheric[k]:6.1f}  {g}  {n.man_made[k]:8.1f}   {n.total[k]:8.1f}        "
+                  f"+{n.upper_decile_db[k]:.1f}/-{n.lower_decile_db[k]:.1f}   {n.total[k] - 204:8.1f}")
+        if args.world:
+            ut = (args.hour - args.lon / 15.0) % 24.0
+            p372.plot_world(args.world_freq, args.month, round(ut, 2), mark=(args.lat, args.lon)).savefig(args.world, dpi=120)
+            print(f"Saved {args.world}")
+        return
     when = _utc_time(getattr(args, "time", None) or getattr(args, "date", None))
     if args.cmd == "hf-maps":
         p = ccir.peak(args.lat, args.lon, when, args.ssn, maps=args.maps)

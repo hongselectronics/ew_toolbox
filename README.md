@@ -57,6 +57,7 @@ Open-source electronic warfare analysis tools in Python. There are twenty-three 
      tilts), with the modes that reach a receiver
    - an effective sunspot number fitted to ionosonde foF2
    - an SNR map of where one transmitter is heard
+   - ITU-R P.372 radio noise for any place, month and hour (matches VOACAP)
    - MUF, skip distance and coverage
    - synthetic vertical and oblique ionograms
    - ground wave over a spherical Earth (residue series) and sea-echo
@@ -354,6 +355,7 @@ ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --bounce-g
 ew-toolbox hf-path --tx 39.78,-84.08 --rx 51.5,-0.1 --time 2026-12-21T12:00 --muf
 ew-toolbox hf-fit --file my_soundings.csv --lat 37.94 --lon -75.47
 ew-toolbox hf-area --tx 39.78,-84.08 --time 2026-12-21T15:00 --freq 14
+ew-toolbox hf-noise --lat 39.78 --lon -84.08 --month 12 --hour 22
 ```
 
 **What it covers:**

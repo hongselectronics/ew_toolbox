@@ -5,6 +5,9 @@ atmospheric noise from lightning (propagated worldwide by the ionosphere),
 galactic noise, and man-made noise. All are expressed as an external noise
 factor F_a in dB above k T0 B.
 
+* For a real place and month, ``external_noise_fa_db(..., lat_deg=, lon_deg=, month=)`` uses ITU-R P.372's
+  world maps instead (:mod:`ew_toolbox.hf.p372`, checked against VOACAP); the rest of this note is the
+  fallback used without a place.
 * **Atmospheric** noise is a coarse digitization of Kolosov et al. (1987),
   Fig. 5.3 (summer, a mid-latitude European site, after CCIR Report 322):
   F_a against local time for 1-25 MHz. It is strongest at night and at low
@@ -71,8 +74,18 @@ def man_made_fa_db(f_mhz, environment: str = "quiet rural"):
     return c - d * np.log10(np.asarray(f_mhz, dtype=float))
 
 
-def external_noise_fa_db(f_mhz, hour: float = 12.0, environment: str = "quiet rural", fo_mhz: float = 7.0):
-    """Total external noise factor (dB above kT0B): power sum of atmospheric, galactic and man-made."""
+def external_noise_fa_db(f_mhz, hour: float = 12.0, environment: str = "quiet rural", fo_mhz: float = 7.0,
+                         lat_deg: float | None = None, lon_deg: float | None = None, month: int | None = None):
+    """Total external noise factor (dB above kT0B).
+
+    With ``lat_deg``, ``lon_deg`` and ``month`` it is ITU-R P.372 for that place and season, as VOACAP computes
+    it (:mod:`ew_toolbox.hf.p372`; ``hour`` is local time there). Without them it is the power sum of the
+    one-site atmospheric curve above, galactic and man-made noise.
+    """
+    if lat_deg is not None and lon_deg is not None and month is not None:
+        from .p372 import noise
+
+        return noise(f_mhz, lat_deg, lon_deg, month, hour, environment, fo_mhz).total
     parts = [atmospheric_fa_db(f_mhz, hour), galactic_fa_db(f_mhz, fo_mhz), man_made_fa_db(f_mhz, environment)]
     tot = 10 * np.log10(sum(10 ** (np.asarray(p) / 10) for p in parts))
     return tot if np.ndim(f_mhz) else float(tot)
