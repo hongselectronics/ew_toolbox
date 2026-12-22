@@ -186,7 +186,9 @@ def _add_hf_commands(sub) -> None:
     hl.add_argument("--bounce-ground", default="wet", help="Ground at the reflections between hops (sea for an ocean)")
     hl.add_argument("--bandwidth-hz", type=float, default=3000.0)
     hl.add_argument("--snr-db", type=float, default=10.0, help="SNR the service needs in that bandwidth")
-    hl.add_argument("--excess-db", type=float, default=9.0, help="Lumped losses the model leaves out")
+    hl.add_argument("--excess-db", type=float, default=None,
+                    help="Lumped losses the model leaves out (default: VOACAP's excess system loss by geomagnetic "
+                         "latitude and local time)")
     hl.add_argument("--noise-env", default="rural", choices=["quiet rural", "rural", "residential", "business"])
     hl.add_argument("--maps", choices=["ursi", "ccir"], default="ursi")
     hl.add_argument("--budget", default=None, metavar="UT,MHZ", help="Also print the link budget at this hour and "

@@ -311,7 +311,7 @@ places, and when. Each n-hop mode reflects at the middle of each hop; the profil
 each hop is ray-traced through its own profile, which gives the hop's MUF, the elevation of the low ray and its
 group path. The signal is transmit power, both antennas' gains at that elevation over their ground, spreading
 over the group path, D-region absorption for each hop with the sun's zenith angle at its control point, the
-loss at each ground bounce, and a lumped excess loss (`--excess-db`, 9 dB) for what is left out. The noise is
+loss at each ground bounce, and VOACAP's excess system loss (`--excess-db` to set your own) for what is left out. The noise is
 P.372's atmospheric, galactic and man-made noise for the receiver's place, month and local time (see "Radio
 noise anywhere" below); the LUF is the lowest frequency
 whose SNR reaches what the service needs. The optimum working frequency is 0.85 MUF.
@@ -322,15 +322,15 @@ ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --ssn 70 -
 
 ```text
 6290 km path, 2026-12-21, sunspot number 70; SNR needed 10 dB
-   UT    MUF    FOT    LUF   best freq / SNR   mode
-   0.0    9.7    8.2      -     7.5 MHz /   2.6 dB   3F
-   3.0   10.5    8.9      -     8.0 MHz /   7.1 dB   3F
-   6.0    8.1    6.8      -     5.0 MHz /  -1.5 dB   4F
-   9.0    9.4    8.0      -     6.0 MHz /   5.3 dB   4F
-  12.0   16.8   14.2      -    12.5 MHz /   1.6 dB   3F
-  15.0   29.1   24.7   17.5    19.0 MHz /  14.5 dB   4F
-  18.0   19.9   16.9      -    14.5 MHz /   3.3 dB   3F
-  21.0   12.0   10.2      -     8.5 MHz /  -1.0 dB   3F
+   UT    MUF    FOT    LUF   best freq / SNR   mode   REL
+   0.0    9.7    8.2      -     7.5 MHz /   0.3 dB   3F    0.06
+   3.0   10.5    8.9      -     8.0 MHz /   5.0 dB   3F    0.20
+   6.0    8.1    6.9      -     5.0 MHz /  -3.0 dB   4F    0.04
+   9.0    9.3    7.9      -     7.5 MHz /   2.9 dB   3F    0.14
+  12.0   16.8   14.2      -    12.5 MHz /   0.1 dB   3F    0.06
+  15.0   29.0   24.7   17.5    19.0 MHz /  14.2 dB   4F    0.65
+  18.0   19.9   16.9      -    14.5 MHz /  -2.3 dB   3F    0.02
+  21.0   12.0   10.2      -     8.5 MHz /  -2.5 dB   3F    0.03
 15 UT, 19 MHz, strongest mode 4F at 14.6 deg elevation
   transmit power           20.0 dBW
   transmit antenna         +5.2 dBi
@@ -338,27 +338,48 @@ ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --ssn 70 -
   spreading (6734 km)   -134.6 dB
   D-region absorption      -7.8 dB
   ground bounces           -1.1 dB
-  excess loss              -9.0 dB
-  signal                 -122.0 dBW
+  excess loss              -9.3 dB (VOACAP's table unless set)
+  signal                 -122.3 dBW
   noise in bandwidth     -136.1 dBW (F_a 33.1 dB)
-  SNR (all modes)          14.5 dB
+  SNR (all modes)          14.2 dB, -14.2/+7.8 dB deciles over the month
+  MUF on 100 % of days; reliability 65 % (SNR 10 dB or more)
 ```
 
 (The table above is every third hour; the command prints every second.) With 100 W and dipoles the path is open
-for 10 dB SSB only in the early afternoon UT, on 17.5 to 24 MHz.
+for 10 dB SSB only in the early afternoon UT, on 17.5 to 24 MHz, and even then on about two days in three.
 
 ![Dayton to London through a December day](hf/hf_link_dayton_london.png)
 
 `--budget UT,MHZ` prints the strongest mode's budget term by term, so you can see what sets the answer (here
-the spreading over 6700 km of group path dominates). This is a median-day prediction that has **not been compared with VOACAP or P.533 output**: it has no
-day-to-day variability or reliability figures and no E-layer screening. Treat its SNR as good to 10 dB or so, and its MUF as good as the maps' (see
-above). The path is great-circle: no long path, no chordal hops.
+the spreading over 6700 km of group path dominates). The excess loss is VOACAP's measured table, by geomagnetic
+latitude and local time at each control point: about 9 dB at mid latitudes, 15 to 25 dB under the auroral oval.
+The reliability (REL) is the share of the month's days the SNR reaches what the service needs, from the deciles
+of the signal and of the noise and the chance that the day's MUF is above the frequency, as VOACAP works it out.
+
+**Checked against VOACAP.** VOACAP's own test circuit (Tangier to Belgrade, June 1994, 500 kW, sunspot number
+100) prints its MUF, signal, noise, SNR deciles and reliability for every hour at nine frequencies;
+`tests/data/voacap_tangier_belgrade.json` keeps them and `tests/test_voacap.py` runs `hf-link` on the same
+circuit:
+
+| | hf-link against VOACAP |
+| --- | --- |
+| MUF, 24 hours | 0.5 MHz low on average, 0.7 MHz rms |
+| noise at the receiver | within 0.5 dB everywhere (VOACAP rounds to 1 dB) |
+| signal, F-layer modes below the MUF (92 cases) | 0.4 dB high on average; within 3 dB in 90 % |
+| signal, E-layer modes | about 6 dB low on average, 12 dB rms |
+| reliability | 0.07 low on average |
+| SNR lower and upper deciles | 2 dB and 1 dB smaller on average |
+
+The E-layer difference is a difference of model: by day this ray tracer turns low rays back at the E layer
+(screening), so a long F hop can be blocked, where VOACAP lets the F mode through and charges an obscuration
+loss. Above the MUF VOACAP still predicts a weak signal on some days; `hf-link` predicts none. It has no long
+path or chordal hops.
 
 ### Where one transmitter is heard (`area.py`)
 
 `hf-area` is the map view of `hf-link`: every receiver on a latitude/longitude grid gets the same treatment
 (control points from the maps, a ray-traced low ray per hop, antenna gains, spreading, absorption, bounces,
-excess loss and P.372 noise), at one frequency and one time. Control points are snapped to a 2 degree grid so
+VOACAP's excess loss and P.372 noise), at one frequency and one time. Control points are snapped to a 2 degree grid so
 each one's ray fan is traced once; a full North Atlantic map takes about 10 seconds.
 
 ```bash
@@ -367,7 +388,7 @@ ew-toolbox hf-area --tx 39.78,-84.08 --time 2026-12-21T15:00 --freq 14 --ssn 70
 
 ```text
 14 MHz from 39.78, -84.08 at 2026-12-21 15:00 UT, sunspot number 70
-  a mode reaches 75 % of the grid; 17 % has the 10 dB needed
+  a mode reaches 79 % of the grid; 16 % has the 10 dB needed
   usable from 839 to 4831 km
 ```
 

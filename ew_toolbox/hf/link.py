@@ -1,4 +1,4 @@
-"""Point-to-point HF circuit prediction through a day: MUF, FOT, LUF and SNR by frequency and hour.
+"""Point-to-point HF circuit prediction through a day: MUF, FOT, LUF, SNR and reliability by frequency and hour.
 
 The questions a VOACAP or ITU-R P.533 run answers for a fixed link (which frequencies work between two places,
 and when), answered with the parts of this package:
@@ -7,23 +7,29 @@ and when), answered with the parts of this package:
   the one IRI's maps give (:mod:`ew_toolbox.hf.ccir`) for that place and time. Each hop is ray-traced through
   its own profile (:func:`ew_toolbox.hf.skywave.hop_paths`), which gives the hop's skip distance, the elevation
   of the low ray that lands at the hop length, and its group path. A mode is open when every hop is.
-* **MUF** of an n-hop mode is the lowest of its hops' MUFs; the circuit's MUF is the highest over modes. The
+* **MUF** of an n-hop mode is the lowest of its hops' MUFs, each found by bisection on the frequency (the highest
+  at which some ray of the hop's fan lands at the hop length); the circuit's MUF is the highest over modes. The
   optimum working frequency is taken as 0.85 MUF (the usual stand-in for the frequency the MUF exceeds on
   90 % of the days of the month) and the highest probable frequency as 1.15 MUF.
 * **Signal.** Transmit power, the two antennas' gains at the mode's elevation over their ground
   (:mod:`ew_toolbox.hf.antennas`), free-space spreading over the group path, D-region absorption for each hop
   with the sun's zenith angle at its control point (George & Bradley / Lucas-Haydon form, as in
-  :func:`ew_toolbox.hf.skywave.absorption_db`), the loss at each ground bounce between hops, and a lumped
-  excess loss for what is not modelled (polarisation coupling, focusing, sporadic E, auroral and day-to-day
-  variability).
+  :func:`ew_toolbox.hf.skywave.absorption_db`), the loss at each ground bounce between hops, and VOACAP's excess
+  system loss for what is not modelled (polarisation coupling, focusing, sporadic E, auroral losses), from its
+  measured table by geomagnetic latitude and local time at the control points, with its deciles.
 * **Noise** at the receiver: atmospheric, galactic and man-made noise from ITU-R P.372's maps for the
   receiver's place, month and local time, combined as VOACAP does (:mod:`ew_toolbox.hf.p372`), in the receiver
   bandwidth.
 * **LUF**: the lowest frequency whose SNR reaches the required value.
+* **Reliability**, as VOACAP: the SNR's lower and upper deciles over the month combine the signal's (from the
+  excess-loss table) and the noise's (P.372); the share of days the SNR reaches the requirement is a normal
+  distribution on each side of the median, times MUFday, the share of days the MUF is above the frequency (P.533:
+  the MUF's deciles are 0.85 and 1.15 of it).
 
-This is a median-day prediction with a horizontally stratified ionosphere at each control point. It has not
-been compared with VOACAP or P.533 output; their day-to-day variability, reliability and E-layer screening are
-not modelled. The atmospheric noise is a one-site, one-season curve.
+Checked against VOACAP's own output for its test circuit (tests/test_voacap.py): MUF within 0.5 MHz on average,
+noise within 0.5 dB, F-layer signal levels within 3 dB nine times in ten, reliability within 0.07 on average.
+The ray tracer screens low rays at the E layer where VOACAP charges an obscuration loss instead, so daytime
+E-layer modes differ (about 6 dB weaker here); above the MUF VOACAP still gives a weak signal and this gives none.
 
 References: ITU-R P.533-14 (2019) "Method for the prediction of the performance of HF circuits" (control points,
 MUF, FOT and HPF). Lucas, D. L. & Haydon, G. W. (1966) "Predicting statistical performance indexes for high
@@ -40,7 +46,6 @@ import numpy as np
 
 from . import ccir
 from .antennas import Antenna, kit
-from .noise import external_noise_fa_db
 from .skywave import KT0_DBW_HZ, absorption_db, bounce_loss_db, hop_paths
 
 RE_KM = 6371.0
@@ -95,24 +100,29 @@ def _fan(p: ccir.F2Peak, freqs, elev) -> _Hop:
     return _Hop(p, np.array(g), np.array(gp), np.array(ap))
 
 
-def _low_ray(ground, other, elev, d_km):
-    """Elevation (and another ray quantity) of the low ray that lands at ``d_km``, per frequency; nan if none."""
+def _crossings(g, apex, d_km):
+    """Indices i where the fan's landing range crosses ``d_km`` between rays i and i+1 that turn in the same
+    layer (a jump from E-layer to F-layer rays is not a landing)."""
+    a, b = g[:-1] - d_km, g[1:] - d_km
+    same = np.abs(np.diff(apex)) < 40.0 if apex is not None else np.ones(len(a), bool)
+    return np.nonzero(np.isfinite(a) & np.isfinite(b) & (a * b <= 0) & same)[0]
+
+
+def _low_ray(ground, other, elev, d_km, apex=None):
+    """Elevation (and another ray quantity) of the lowest ray that lands at ``d_km``, per frequency; nan if none.
+    ``apex`` (same shape as ``ground``) keeps the search from bridging the gap between E- and F-layer rays."""
     n_f = ground.shape[0]
     e_out = np.full(n_f, np.nan)
     o_out = np.full(n_f, np.nan)
     for i in range(n_f):
         g = ground[i]
-        ok = np.isfinite(g)
-        if not ok.any() or not ok[0] or g[0] < d_km:
+        idx = _crossings(g, None if apex is None else apex[i], d_km)
+        if not idx.size:
             continue
-        k = int(np.nanargmin(g))
-        if g[k] > d_km:
-            continue
-        gl, el, ol = g[:k + 1], elev[:k + 1], other[i, :k + 1]
-        keep = np.isfinite(gl)
-        gl, el, ol = gl[keep][::-1], el[keep][::-1], ol[keep][::-1]
-        e_out[i] = np.interp(d_km, gl, el)
-        o_out[i] = np.interp(d_km, gl, ol)
+        k = int(idx[0])
+        w = (d_km - g[k]) / (g[k + 1] - g[k]) if g[k + 1] != g[k] else 0.0
+        e_out[i] = elev[k] + w * (elev[k + 1] - elev[k])
+        o_out[i] = other[i, k] + w * (other[i, k + 1] - other[i, k])
     return e_out, o_out
 
 
@@ -127,6 +137,31 @@ def _hop_muf(ground, freqs, d_km) -> float:
     if i + 1 < len(freqs) and np.isfinite(skip[i + 1]) and skip[i + 1] > skip[i]:
         return float(np.interp(d_km, [skip[i], skip[i + 1]], [freqs[i], freqs[i + 1]]))
     return float(freqs[i])
+
+
+def _muf_exact(peak, d_km: float, elev, f_hi: float = 45.0, tol: float = 0.05) -> float:
+    """MUF of one hop of ``d_km`` through ``peak``'s profile, by bisection on the frequency (independent of any
+    frequency list): the highest frequency some ray of the fan lands at ``d_km``."""
+    prof = peak.table(top_km=float(peak.hmF2) + 30.0)
+
+    def ok(f):
+        h = hop_paths(prof, f, elev, dh_km=0.5)
+        return bool(_crossings(h.ground_km, h.apex_km, d_km).size)
+
+    good = [f for f in np.arange(2.0, f_hi, 1.0) if ok(f)]     # coarse scan: below some frequency nothing reaches either
+    if not good:
+        return float("nan")
+    lo, hi = float(good[-1]), float(good[-1]) + 1.0
+    while hi - lo > tol:
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if ok(mid) else (lo, mid)
+    return lo
+
+
+def _phi(x):
+    from math import erf, sqrt
+
+    return 0.5 * (1.0 + np.vectorize(erf)(np.asarray(x, dtype=float) / sqrt(2.0)))
 
 
 @dataclass
@@ -145,6 +180,10 @@ class Prediction:
     required_snr_db: float
     ssn: float
     terms: dict               # name -> (hour, freq): the strongest mode's budget, dB
+    snr_lower_db: np.ndarray | None = None   # (hour, freq) lower decile deviation of the SNR over the month, dB
+    snr_upper_db: np.ndarray | None = None
+    mufday: np.ndarray | None = None         # (hour, freq) share of the month's days the MUF is above the frequency
+    rel: np.ndarray | None = None            # (hour, freq) share of days the SNR reaches the required value
 
     def budget_lines(self, hour: float, f_mhz: float) -> list[str]:
         """The strongest mode's link budget at one hour and frequency."""
@@ -161,10 +200,13 @@ class Prediction:
                 f"  spreading ({t['group_km']:.0f} km)  {-t['spreading']:7.1f} dB",
                 f"  D-region absorption   {-t['absorption']:7.1f} dB",
                 f"  ground bounces        {-t['bounces']:7.1f} dB",
-                f"  excess loss           {-t['excess']:7.1f} dB",
+                f"  excess loss           {-t['excess']:7.1f} dB (VOACAP's table unless set)",
                 f"  signal                {t['signal_dbw']:7.1f} dBW",
                 f"  noise in bandwidth    {t['noise_dbw']:7.1f} dBW (F_a {t['fa_db']:.1f} dB)",
-                f"  SNR (all modes)       {self.snr_db[i, j]:7.1f} dB"]
+                f"  SNR (all modes)       {self.snr_db[i, j]:7.1f} dB, -{self.snr_lower_db[i, j]:.1f}/+{self.snr_upper_db[i, j]:.1f} dB "
+                "deciles over the month",
+                f"  MUF on {self.mufday[i, j] * 100:.0f} % of days; reliability {self.rel[i, j] * 100:.0f} % "
+                f"(SNR {self.required_snr_db:g} dB or more)"]
 
     @property
     def fot(self):
@@ -196,7 +238,7 @@ class Prediction:
     def lines(self, every: int = 2) -> list[str]:
         out = [f"{self.distance_km:.0f} km path, {self.day:%Y-%m-%d}, sunspot number {self.ssn:g}; "
                f"SNR needed {self.required_snr_db:g} dB",
-               "   UT    MUF    FOT    LUF   best freq / SNR   mode"]
+               "   UT    MUF    FOT    LUF   best freq / SNR   mode   REL"]
         luf = self.luf
         for i in range(0, len(self.ut), every):
             f, s = self.best(i)
@@ -204,21 +246,28 @@ class Prediction:
             mode = self.mode[i, j] if j is not None else ""
             fmt = (lambda v: f"{v:5.1f}" if np.isfinite(v) else "    -")
             best = f"{f:5.1f} MHz / {s:5.1f} dB" if np.isfinite(f) else "           -     "
-            out.append(f"  {self.ut[i]:4.1f}  {fmt(self.muf[i])}  {fmt(self.fot[i])}  {fmt(luf[i])}   {best}   {mode}")
+            rel = f"{self.rel[i, j]:5.2f}" if j is not None and self.rel is not None else "    -"
+            out.append(f"  {self.ut[i]:4.1f}  {fmt(self.muf[i])}  {fmt(self.fot[i])}  {fmt(luf[i])}   {best}   {mode:4s} {rel}")
         return out
 
 
 def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: float = 100.0,
             tx_antenna: Antenna | str = "dipole", rx_antenna: Antenna | str = "dipole", design_mhz: float | None = None,
             tx_ground="wet", rx_ground="wet", bounce_ground="wet", bandwidth_hz: float = 3000.0,
-            required_snr_db: float = 10.0, excess_db: float = 9.0, noise_env: str = "rural",
-            max_hops: int = 3, elevations_deg=None, maps: str = "ursi") -> Prediction:
+            required_snr_db: float = 10.0, excess_db: float | None = None, noise_env: str = "rural",
+            max_hops: int = 3, elevations_deg=None, maps: str = "ursi", ig12: float | None = None) -> Prediction:
     """Predict a circuit from ``tx`` to ``rx`` (each (lat, lon)) through one UTC ``day``.
 
     Antennas are kit names (:func:`ew_toolbox.hf.antennas.kit`) or :class:`Antenna` objects, pointed along the
     path. A kit is cut for ``design_mhz``, or, when that is None, scaled to each frequency (a half-wave dipole
-    half a wavelength up on every band). ``excess_db`` lumps the losses the model leaves out.
+    half a wavelength up on every band). ``excess_db`` lumps the losses the model leaves out. ``ig12`` overrides
+    the index the foF2 map is interpolated with (VOACAP uses the sunspot number itself: pass ``ig12=ssn``).
+    ``excess_db`` None takes VOACAP's excess system loss and its deciles at each control point (by geomagnetic
+    latitude and local time); a number uses that, with VOACAP's low-latitude deciles.
     """
+    from .p372 import excess_loss, geomagnetic_latitude
+    from .p372 import noise as p372_noise
+
     freqs = np.arange(2.0, 30.01, 0.5) if freqs is None else np.asarray(freqs, dtype=float)
     hours = np.arange(0.0, 24.0, 1.0) if hours is None else np.asarray(hours, dtype=float)
     elev = np.arange(1.0, 60.01, 0.5) if elevations_deg is None else np.asarray(elevations_deg, dtype=float)
@@ -239,13 +288,18 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
     names = ("power_dbw", "g_tx", "g_rx", "spreading", "absorption", "bounces", "excess", "signal_dbw",
              "noise_dbw", "fa_db", "group_km")
     terms = {k: np.full((len(hours), len(freqs)), np.nan) for k in names}
+    sig_lo = np.full((len(hours), len(freqs)), np.nan)
+    sig_up = np.full((len(hours), len(freqs)), np.nan)
+    n_lo = np.full((len(hours), len(freqs)), np.nan)
+    n_up = np.full((len(hours), len(freqs)), np.nan)
     for ih, hr in enumerate(hours):
         when = base + timedelta(hours=float(hr))
         cache: dict[tuple[float, float], _Hop] = {}
         rx_local = (hr + rx[1] / 15.0) % 24.0
-        fo_rx = ccir.peak(*rx, when, ssn, maps=maps).foF2
-        fa = external_noise_fa_db(freqs, rx_local, noise_env, fo_mhz=fo_rx, lat_deg=rx[0], lon_deg=rx[1],
-                                  month=day.month)
+        fo_rx = ccir.peak(*rx, when, ssn, ig12=ig12, maps=maps).foF2
+        nz = p372_noise(freqs, rx[0], rx[1], day.month, rx_local, noise_env, fo_rx)
+        fa = nz.total
+        n_lo[ih], n_up[ih] = nz.lower_decile_db, nz.upper_decile_db
         noise_dbw = KT0_DBW_HZ + 10 * np.log10(bandwidth_hz) + fa
         best_lin = np.zeros(len(freqs))
         best_one = np.full(len(freqs), -np.inf)
@@ -256,17 +310,22 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
             for pt in pts:
                 key = (round(pt[0], 3), round(pt[1], 3))
                 if key not in cache:
-                    cache[key] = _fan(ccir.peak(*pt, when, ssn, maps=maps), freqs, elev)
+                    cache[key] = _fan(ccir.peak(*pt, when, ssn, ig12=ig12, maps=maps), freqs, elev)
                 fans.append(cache[key])
-            muf_n[n][ih] = min(_hop_muf(fh.ground_km, freqs, hop) for fh in fans)
+            muf_n[n][ih] = min(_muf_exact(fh.peak, hop, elev) for fh in fans)
+            gm = [geomagnetic_latitude(*pt, when) for pt in pts]
+            loc = [(hr + pt[1] / 15.0) % 24.0 for pt in pts]
+            ex = np.mean([excess_loss(g_, l_, day.month, d) for g_, l_ in zip(gm, loc)], axis=0)
+            ex_med = float(ex[0]) if excess_db is None else float(excess_db)
+            ex_dl, ex_du = float(ex[1]), float(ex[2])
             absorb = np.zeros(len(freqs))
             bounce = np.zeros(len(freqs))
             group = np.zeros(len(freqs))
             elevs = []
             apex = np.zeros(len(freqs))
             for fh in fans:
-                e, gp = _low_ray(fh.ground_km, fh.group_km, elev, hop)
-                _, ap = _low_ray(fh.ground_km, fh.apex_km, elev, hop)
+                e, gp = _low_ray(fh.ground_km, fh.group_km, elev, hop, fh.apex_km)
+                _, ap = _low_ray(fh.ground_km, fh.apex_km, elev, hop, fh.apex_km)
                 absorb = absorb + absorption_db(freqs, np.nan_to_num(e, nan=45.0), fh.peak.chi, ssn)
                 group = group + gp
                 apex = np.maximum(apex, ap)
@@ -279,15 +338,17 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
             lbf = 32.45 + 20 * np.log10(freqs) + 20 * np.log10(np.where(open_, group, 1.0))
             g_t = np.array([np.interp(x, eg, row) for x, row in zip(np.nan_to_num(e_mean), gt)])
             g_r = np.array([np.interp(x, eg, row) for x, row in zip(np.nan_to_num(e_mean), gr)])
-            s = 10 * np.log10(power_w) + g_t + g_r - lbf - absorb - bounce - excess_db
+            s = 10 * np.log10(power_w) + g_t + g_r - lbf - absorb - bounce - ex_med
             s = np.where(open_, s, -np.inf)
             layer = np.where(apex < 160.0, "E", "F")
             better = s > best_one
             for k, v in (("power_dbw", np.full(len(freqs), 10 * np.log10(power_w))), ("g_tx", g_t), ("g_rx", g_r),
                          ("spreading", lbf), ("absorption", absorb), ("bounces", bounce),
-                         ("excess", np.full(len(freqs), excess_db)), ("signal_dbw", s), ("noise_dbw", noise_dbw),
+                         ("excess", np.full(len(freqs), ex_med)), ("signal_dbw", s), ("noise_dbw", noise_dbw),
                          ("fa_db", fa), ("group_km", group)):
                 terms[k][ih] = np.where(better & open_, v, terms[k][ih])
+            sig_up[ih] = np.where(better & open_, max(ex_dl, 0.5), sig_up[ih])     # less loss than the median: signal up
+            sig_lo[ih] = np.where(better & open_, max(ex_du, 1.0), sig_lo[ih])
             best_one = np.where(better, s, best_one)
             mode[ih] = np.where(better & open_, [f"{n}{lay}" for lay in layer], mode[ih])
             elev_best[ih] = np.where(better & open_, e_mean, elev_best[ih])
@@ -295,9 +356,14 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
         with np.errstate(divide="ignore"):
             snr[ih] = np.where(best_lin > 0, 10 * np.log10(best_lin) - noise_dbw, np.nan)
     muf = np.nanmax(np.array(list(muf_n.values())), axis=0)
+    snr_lw = np.sqrt(sig_lo ** 2 + n_up ** 2)           # SNR low when the signal is low and the noise high
+    snr_up = np.sqrt(sig_up ** 2 + n_lo ** 2)
+    mufday = _phi((muf[:, None] - freqs[None, :]) / (0.15 / 1.28 * muf[:, None]))   # P.533: MUF deciles 0.85 and 1.15 of it
+    z = np.where(snr >= required_snr_db, (snr - required_snr_db) / (snr_lw / 1.28), (snr - required_snr_db) / (snr_up / 1.28))
+    rel = np.where(np.isfinite(snr), _phi(np.nan_to_num(z, nan=-10.0)) * mufday, 0.0)
     return Prediction(tx=tuple(tx), rx=tuple(rx), distance_km=d, day=base, ut=hours, freqs=freqs, snr_db=snr,
                       mode=mode, elev_deg=elev_best, muf=muf, muf_by_hops=muf_n, required_snr_db=required_snr_db,
-                      ssn=float(ssn), terms=terms)
+                      ssn=float(ssn), terms=terms, snr_lower_db=snr_lw, snr_upper_db=snr_up, mufday=mufday, rel=rel)
 
 
 def plot(pred: Prediction, label: str = ""):
