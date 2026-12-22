@@ -16,8 +16,9 @@ and when), answered with the parts of this package:
   :func:`ew_toolbox.hf.skywave.absorption_db`), the loss at each ground bounce between hops, and a lumped
   excess loss for what is not modelled (polarisation coupling, focusing, sporadic E, auroral and day-to-day
   variability).
-* **Noise** at the receiver: atmospheric, galactic and man-made (ITU-R P.372; :mod:`ew_toolbox.hf.noise`) at
-  the receiver's local time, in the receiver bandwidth.
+* **Noise** at the receiver: atmospheric, galactic and man-made noise from ITU-R P.372's maps for the
+  receiver's place, month and local time, combined as VOACAP does (:mod:`ew_toolbox.hf.p372`), in the receiver
+  bandwidth.
 * **LUF**: the lowest frequency whose SNR reaches the required value.
 
 This is a median-day prediction with a horizontally stratified ionosphere at each control point. It has not
@@ -243,7 +244,8 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
         cache: dict[tuple[float, float], _Hop] = {}
         rx_local = (hr + rx[1] / 15.0) % 24.0
         fo_rx = ccir.peak(*rx, when, ssn, maps=maps).foF2
-        fa = external_noise_fa_db(freqs, rx_local, noise_env, fo_mhz=fo_rx)
+        fa = external_noise_fa_db(freqs, rx_local, noise_env, fo_mhz=fo_rx, lat_deg=rx[0], lon_deg=rx[1],
+                                  month=day.month)
         noise_dbw = KT0_DBW_HZ + 10 * np.log10(bandwidth_hz) + fa
         best_lin = np.zeros(len(freqs))
         best_one = np.full(len(freqs), -np.inf)

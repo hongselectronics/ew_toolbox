@@ -8,7 +8,7 @@ loss; the noise is P.372's at the receiver's local time. To keep it quick, contr
 (``node_deg``, 2 degrees by default) and each node's ray fan is traced once.
 
 Same limits as :mod:`ew_toolbox.hf.link` (median day, no variability, no lateral gradients, great-circle short
-path only, one-site atmospheric noise). Country outlines are Natural Earth's 1:110m (public domain).
+path only). Country outlines are Natural Earth's 1:110m (public domain).
 """
 
 from __future__ import annotations
@@ -141,7 +141,8 @@ def area(tx, when: datetime, f_mhz: float, ssn: float, lat_range=(-10.0, 80.0), 
                     best, best_lab = s, f"{n}{'E' if ap < 160.0 else 'F'}"
             if total > 0:
                 local = (ut + rx[1] / 15.0) % 24.0
-                fa = external_noise_fa_db(f_mhz, local, noise_env, fo_mhz=float(rx_peak.foF2[i, j]))
+                fa = external_noise_fa_db(f_mhz, local, noise_env, fo_mhz=float(rx_peak.foF2[i, j]),
+                                          lat_deg=rx[0], lon_deg=rx[1], month=when.month)
                 snr[i, j] = 10 * np.log10(total) - (KT0_DBW_HZ + 10 * np.log10(bandwidth_hz) + fa)
                 mode[i, j] = best_lab
     return Area(tuple(tx), when, float(f_mhz), float(ssn), lat, lon, snr, mode, dist, required_snr_db)

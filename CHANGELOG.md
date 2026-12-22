@@ -7,6 +7,12 @@
 - **Where one HF transmitter is heard** (`ew_toolbox/hf/area.py`, `hf-area`): SNR over a latitude/longitude grid
   at one frequency and time, each receiver treated as an `hf-link` path, with country outlines, range rings, the
   day/night line and the required-SNR contour. Checked against `hf-link` at a grid point.
+- **ITU-R P.372 radio noise for any place, month and hour** (`ew_toolbox/hf/p372.py`, `hf-noise`): VOACAP's
+  atmospheric-noise maps and frequency curves (US Government, public domain coefficients), galactic and man-made
+  noise, and Spaulding's lognormal sum with deciles. Reproduces VOACAP's printed receiver noise on its test
+  circuit at all 216 hours and frequencies to within its 1 dB rounding. A world map of atmospheric noise.
+- `hf-link` and `hf-area` use it at each receiver in place of the one-site summer curve (`noise.py` keeps that
+  curve for the tools with no place). Dayton to London: night-time SNRs change by up to 4 dB.
 - `examples/21_ionosphere_maps.py` draws the coverage map too.
 - Natural Earth 1:110m country outlines (public domain) ship with the package and are drawn on the `hf-maps`
   world map.
