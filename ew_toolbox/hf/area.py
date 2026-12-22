@@ -77,20 +77,22 @@ class Area:
         return float(self.snr_db[i, j]), str(self.mode[i, j])
 
 
-def area(tx, when: datetime, f_mhz: float, ssn: float, lat_range=(-10.0, 80.0), lon_range=(-160.0, 60.0),
-         step_deg: float = 2.0, node_deg: float = 2.0, power_w: float = 100.0, tx_antenna: str = "dipole",
-         rx_antenna: str = "dipole", ground="wet", bounce_ground="wet", bandwidth_hz: float = 3000.0,
-         required_snr_db: float = 10.0, excess_db: float = 9.0, noise_env: str = "rural", max_hops: int = 3,
-         maps: str = "ursi") -> Area:
-    """SNR at ``f_mhz`` from a transmitter at ``tx`` (lat, lon) over a grid of receivers, at UTC ``when``."""
-    lat = np.arange(lat_range[0], lat_range[1] + 1e-9, step_deg)
-    lon = np.arange(lon_range[0], lon_range[1] + 1e-9, step_deg)
+def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg: float = 2.0,
+               power_w: float = 100.0, tx_antenna: str = "dipole", rx_antenna: str = "dipole", ground="wet",
+               bounce_ground="wet", bandwidth_hz: float = 3000.0, excess_db: float = 9.0, noise_env: str = "rural",
+               max_hops: int = 3, maps: str = "ursi"):
+    """SNR (dB, nan where no mode reaches), strongest mode and distance (km) at receivers ``lat``/``lon`` (any
+    shape) from a transmitter at ``tx`` (lat, lon), at UTC ``when``."""
+    lat = np.asarray(lat, dtype=float)
+    lon = np.asarray(lon, dtype=float)
+    shape = lat.shape
+    la, lo = lat.ravel(), lon.ravel()
     elev = np.r_[np.arange(1.0, 30.0, 0.5), np.arange(30.0, 86.0, 2.0)]
     eg = np.arange(0.0, 90.01, 0.5)
     g_tx = kit(tx_antenna, f_mhz).gain_dbi(eg, 0.0, f_mhz, ground)
     g_rx = kit(rx_antenna, f_mhz).gain_dbi(eg, 0.0, f_mhz, ground)
-    la, lo = np.meshgrid(lat, lon, indexing="ij")
-    rx_peak = ccir.peak(la, lo, when, ssn, maps=maps)
+    rx_fo = ccir.peak(la, lo, when, ssn, maps=maps).foF2
+    rx_fo = np.atleast_1d(rx_fo)
     ut = when.hour + when.minute / 60.0
     nodes: dict = {}
 
@@ -106,45 +108,58 @@ def area(tx, when: datetime, f_mhz: float, ssn: float, lat_range=(-10.0, 80.0), 
     mode = np.full(la.shape, "", dtype=object)
     dist = np.zeros(la.shape)
     p_dbw = 10 * np.log10(power_w)
-    for i in range(la.shape[0]):
-        for j in range(la.shape[1]):
-            rx = (float(la[i, j]), float(lo[i, j]))
-            d = great_circle_km(*tx, *rx)
-            dist[i, j] = d
-            if d < 50.0:
+    for i in range(la.size):
+        rx = (float(la[i]), float(lo[i]))
+        d = great_circle_km(*tx, *rx)
+        dist[i] = d
+        if d < 50.0:
+            continue
+        n0 = max(1, int(np.ceil(d / MAX_HOP_KM)))
+        total, best, best_lab = 0.0, -np.inf, ""
+        for n in range(n0, n0 + max_hops):
+            hop = d / n
+            es, gs, absb, ap = [], 0.0, 0.0, 0.0
+            ok = True
+            for k in range(n):
+                p, g, gp, apx = node(intermediate(*tx, *rx, (2 * k + 1) / (2 * n)))
+                e, grp = _low_ray(g, gp, elev, hop)
+                if not np.isfinite(e[0]):
+                    ok = False
+                    break
+                _, a = _low_ray(g, apx, elev, hop)
+                es.append(e[0])
+                gs += grp[0]
+                ap = max(ap, a[0])
+                absb += float(absorption_db(f_mhz, e[0], p.chi, ssn))
+            if not ok:
                 continue
-            n0 = max(1, int(np.ceil(d / MAX_HOP_KM)))
-            total, best, best_lab = 0.0, -np.inf, ""
-            for n in range(n0, n0 + max_hops):
-                hop = d / n
-                es, gs, absb, ap = [], 0.0, 0.0, 0.0
-                ok = True
-                for k in range(n):
-                    p, g, gp, apx = node(intermediate(*tx, *rx, (2 * k + 1) / (2 * n)))
-                    e, grp = _low_ray(g, gp, elev, hop)
-                    if not np.isfinite(e[0]):
-                        ok = False
-                        break
-                    _, a = _low_ray(g, apx, elev, hop)
-                    es.append(e[0])
-                    gs += grp[0]
-                    ap = max(ap, a[0])
-                    absb += float(absorption_db(f_mhz, e[0], p.chi, ssn))
-                if not ok:
-                    continue
-                em = float(np.mean(es))
-                bounce = (n - 1) * float(bounce_loss_db(em, f_mhz, bounce_ground))
-                lbf = 32.45 + 20 * np.log10(f_mhz) + 20 * np.log10(gs)
-                s = p_dbw + np.interp(em, eg, g_tx) + np.interp(em, eg, g_rx) - lbf - absb - bounce - excess_db
-                total += 10 ** (s / 10)
-                if s > best:
-                    best, best_lab = s, f"{n}{'E' if ap < 160.0 else 'F'}"
-            if total > 0:
-                local = (ut + rx[1] / 15.0) % 24.0
-                fa = external_noise_fa_db(f_mhz, local, noise_env, fo_mhz=float(rx_peak.foF2[i, j]),
-                                          lat_deg=rx[0], lon_deg=rx[1], month=when.month)
-                snr[i, j] = 10 * np.log10(total) - (KT0_DBW_HZ + 10 * np.log10(bandwidth_hz) + fa)
-                mode[i, j] = best_lab
+            em = float(np.mean(es))
+            bounce = (n - 1) * float(bounce_loss_db(em, f_mhz, bounce_ground))
+            lbf = 32.45 + 20 * np.log10(f_mhz) + 20 * np.log10(gs)
+            s = p_dbw + np.interp(em, eg, g_tx) + np.interp(em, eg, g_rx) - lbf - absb - bounce - excess_db
+            total += 10 ** (s / 10)
+            if s > best:
+                best, best_lab = s, f"{n}{'E' if ap < 160.0 else 'F'}"
+        if total > 0:
+            local = (ut + rx[1] / 15.0) % 24.0
+            fa = external_noise_fa_db(f_mhz, local, noise_env, fo_mhz=float(rx_fo[i]), lat_deg=rx[0], lon_deg=rx[1],
+                                      month=when.month)
+            snr[i] = 10 * np.log10(total) - (KT0_DBW_HZ + 10 * np.log10(bandwidth_hz) + fa)
+            mode[i] = best_lab
+    return snr.reshape(shape), mode.reshape(shape), dist.reshape(shape)
+
+
+def area(tx, when: datetime, f_mhz: float, ssn: float, lat_range=(-10.0, 80.0), lon_range=(-160.0, 60.0),
+         step_deg: float = 2.0, node_deg: float = 2.0, power_w: float = 100.0, tx_antenna: str = "dipole",
+         rx_antenna: str = "dipole", ground="wet", bounce_ground="wet", bandwidth_hz: float = 3000.0,
+         required_snr_db: float = 10.0, excess_db: float = 9.0, noise_env: str = "rural", max_hops: int = 3,
+         maps: str = "ursi") -> Area:
+    """SNR at ``f_mhz`` from a transmitter at ``tx`` (lat, lon) over a grid of receivers, at UTC ``when``."""
+    lat = np.arange(lat_range[0], lat_range[1] + 1e-9, step_deg)
+    lon = np.arange(lon_range[0], lon_range[1] + 1e-9, step_deg)
+    la, lo = np.meshgrid(lat, lon, indexing="ij")
+    snr, mode, dist = snr_points(tx, when, f_mhz, ssn, la, lo, node_deg, power_w, tx_antenna, rx_antenna, ground,
+                                 bounce_ground, bandwidth_hz, excess_db, noise_env, max_hops, maps)
     return Area(tuple(tx), when, float(f_mhz), float(ssn), lat, lon, snr, mode, dist, required_snr_db)
 
 

@@ -1,6 +1,6 @@
 // Boot: load the chart and the scenes, then run the clock, the timeline, the instrument panel and the film.
 import { World, lerp, smooth } from './world.js';
-import { Hunt, Scan, Sar, Stand, Form, Ops, Oth, Bearings, Gmti, Isar, readSeconds } from './scenes.js';
+import { Hunt, Scan, Sar, Stand, Form, Ops, Oth, Bearings, Gmti, Isar, Cover, readSeconds } from './scenes.js';
 import { updateSpectrum } from './spectrum.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,7 @@ const clockText = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${Strin
 // one caption for its whole length (its own, or one of the scene's short film captions), and lasts long enough to read it.
 const MAIN = [
   { scene: 'stand', from: 40, to: 40, seconds: 12, a: { pos: [-470, 450, 590], target: [20, 0, 90] }, b: { pos: [-400, 380, 500], target: [20, 0, 95] },
-    caption: ['Electronic warfare, worked out and drawn on a chart.', 'Ten scenes from an open-source Python package: nine on real maps, one on an invented coast. Everything on them is invented.'] },
+    caption: ['Electronic warfare, worked out and drawn on a chart.', 'Eleven scenes from an open-source Python package: ten on real maps, one on an invented coast. Everything on them is invented.'] },
   { scene: 'hunt', variant: 0, from: 0, to: 58, seconds: 8.5, cap: 'listen', a: { pos: [-52, 205, 232], target: [10, 0, -10] }, b: { pos: [-32, 156, 176], target: [6, 0, -14] } },
   { scene: 'hunt', variant: 0, from: 58, to: 120, seconds: 12, cap: 'fix', a: { pos: [-32, 156, 176], target: [6, 0, -14] }, b: { pos: [-10, 60, 44], target: [5, 0, -20] } },
   { scene: 'scan', from: 0, to: 7, seconds: 10.5, cap: 'sweep', a: { pos: [-20, 160, 215], target: [92, 0, -34] }, b: { pos: [6, 134, 176], target: [92, 0, -36] } },
@@ -35,6 +35,7 @@ const MAIN = [
   { scene: 'ops', variant: 'cut', from: 20, to: 330, seconds: 11.5, cap: 'links', a: { pos: [50, 330, 160], target: [226, 0, -215] }, b: { pos: [84, 286, 96], target: [222, 0, -236] } },
   { scene: 'ops', variant: 'protected', from: 1040, to: 1440, seconds: 13.5, cap: 'shots', a: { pos: [200, 96, -160], target: [266, 0, -282] }, b: { pos: [236, 50, -226], target: [272, 0, -293] } },
   { scene: 'oth', from: ['ladder', 0], to: ['ladder', 45], seconds: 13.5, cap: 'paint', a: { pos: [-1900, 3600, 5400], target: [2300, -500, 800] }, b: { pos: [-1500, 4400, 6200], target: [2700, -600, 900] } },
+  { scene: 'cover', from: 54, to: 82, seconds: 10, cap: 'cover', a: { pos: [-900, 4200, 5600], target: [1800, -500, 600] }, b: { pos: [-1300, 4700, 6300], target: [2000, -600, 700] } },
   { scene: 'stand', from: 1040, to: 1040, seconds: 9, a: { pos: [-400, 380, 500], target: [20, 0, 95] }, b: { pos: [-470, 450, 590], target: [20, 0, 90] },
     caption: ['ew_toolbox', 'Open source, in Python. Every number in this film was computed by the package from a fixed seed. github.com/hongselectronics/ew_toolbox'] },
 ];
@@ -166,7 +167,7 @@ function route() {
 
 async function boot() {
   const [geo, hunt, scan, stand, form, sar, coast, ops, pacific, oth] = await Promise.all(['geo', 'hunt', 'scan', 'standoff', 'formation', 'sar', 'coast_geo', 'ops', 'pacific_geo', 'oth'].map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
-  const [dfind, gmti, isar] = await Promise.all(['df', 'gmti', 'isar'].map((n) => fetch(`data/${n}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));   // written only when the relief is baked
+  const [dfind, gmti, isar, cover] = await Promise.all(['df', 'gmti', 'isar', 'cover'].map((n) => fetch(`data/${n}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));   // written only when the relief is baked
   await world.loadSheet(geo, 'strait'); await world.loadSheet(coast, 'coast'); await world.loadSheet(pacific, 'pacific');
   const [image, chip, gnss] = await Promise.all([world.gray(`data/${sar.file}`), world.gray(`data/${sar.chip.file}`), world.gray(`data/${ops.gnss_file}`)]);
   await Promise.all(['500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '500 14px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
@@ -177,7 +178,9 @@ async function boot() {
   if (isar) state.scenes.isar = new Isar(world, isar); else document.querySelector('#tabs a[data-chapter="isar"]')?.remove();
   demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ...(sar.more.ghosts ? [['ghosts', sar.more.ghosts.file]] : []), ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
     .filter(([, file]) => file).map(([key, file, nearest]) => world.gray(`data/${file}`, nearest).then((a) => { more[key] = a; }))).catch(() => {});
-  world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('pacific'); state.scenes.oth = new Oth(world, oth, pacific); world.use('strait');     // rings are laid on the relief of the sheet in use
+  world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('pacific'); state.scenes.oth = new Oth(world, oth, pacific);
+  if (cover) state.scenes.cover = new Cover(world, cover, pacific); else document.querySelector('#tabs a[data-chapter="cover"]')?.remove();
+  world.use('strait');     // rings are laid on the relief of the sheet in use
   wire(); world.view(WIDE); route();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !state.film) { state.playing = false; state.t = state.now.duration * 0.6; }
   $('loading').classList.add('gone');

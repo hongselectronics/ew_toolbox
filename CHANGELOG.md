@@ -13,6 +13,10 @@
   circuit at all 216 hours and frequencies to within its 1 dB rounding. A world map of atmospheric noise.
 - `hf-link` and `hf-area` use it at each receiver in place of the one-site summer curve (`noise.py` keeps that
   curve for the tools with no place). Dayton to London: night-time SNRs change by up to 4 dB.
+- **Live demo: HF coverage** (`ew_toolbox/web/cover.py`): an eleventh scene, where a 10 kW transmitter at the
+  invented Pacific site is heard through 21 June 2026 at 14 MHz and then 7 MHz, every point of the chart a
+  receiver with IRI's ionosphere at each hop and P.372 noise; a shot in the main film. `area.snr_points`
+  evaluates any list of receivers.
 - `examples/21_ionosphere_maps.py` draws the coverage map too.
 - Natural Earth 1:110m country outlines (public domain) ship with the package and are drawn on the `hf-maps`
   world map.
