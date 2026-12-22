@@ -710,6 +710,16 @@ ew-toolbox sar-waves --part cutoff      # a wind sea from an aircraft and a sate
 ew-toolbox sar-waves --part direction   # wave direction from the look cross spectrum
 ```
 
+Wide swath with several channels (`ew_toolbox.sar.hrws`, `ew-toolbox sar-hrws`):
+five receive channels along the track let the PRF drop to a fifth, for five
+times the swath. One channel alone at 1,700 Hz shows ghosts at -1.5 dB; the five
+reconstructed leave -32 dB at worst, for 0.8 dB more noise. A few degrees of
+phase mismatch between channels brings the ghosts back to about -34 dB.
+
+```bash
+ew-toolbox sar-hrws --prf 1700
+```
+
 ![Along-track interferometry: the ship drawn off its wake, its phase, and the SIMP metric](docs/sar_sea/ati.png)
 
 **Details:** [`docs/sar.md`](docs/sar.md).

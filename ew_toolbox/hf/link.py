@@ -460,19 +460,34 @@ def predict(tx, rx, day: datetime, ssn: float, freqs=None, hours=None, power_w: 
                       long_path=bool(long_path), composite=lp, composite_terms=comp if lp is not None else None)
 
 
-def plot(pred: Prediction, label: str = ""):
-    """SNR by hour and frequency, with the MUF, FOT and LUF."""
+def plot(pred: Prediction, label: str = "", view: str = "snr"):
+    """SNR (``view`` "snr") or reliability (``view`` "rel": the share of the month's days the SNR reaches the
+    required value) by hour and frequency, with the MUF, FOT and LUF; on the reliability view also the most
+    reliable frequency each hour."""
     import matplotlib.pyplot as plt
 
+    if view not in ("snr", "rel"):
+        raise ValueError("view is 'snr' or 'rel'")
+    if view == "rel" and pred.rel is None:
+        raise ValueError("this prediction has no reliability")
     fig, ax = plt.subplots(figsize=(9.5, 5.2), constrained_layout=True)
     ax.set_facecolor("#d9d9d9")                 # grey: no mode open
-    s = np.ma.masked_invalid(pred.snr_db.T)
     df = pred.freqs[1] - pred.freqs[0] if len(pred.freqs) > 1 else 1.0
     dt = pred.ut[1] - pred.ut[0] if len(pred.ut) > 1 else 1.0
-    mesh = ax.pcolormesh(np.r_[pred.ut, pred.ut[-1] + dt] - dt / 2, np.r_[pred.freqs, pred.freqs[-1] + df] - df / 2,
-                         s, cmap="YlGnBu", vmin=pred.required_snr_db - 20, vmax=pred.required_snr_db + 30,
-                         shading="flat")
-    fig.colorbar(mesh, ax=ax, label=f"SNR in the receiver bandwidth, dB (needed: {pred.required_snr_db:g})")
+    xe = np.r_[pred.ut, pred.ut[-1] + dt] - dt / 2
+    ye = np.r_[pred.freqs, pred.freqs[-1] + df] - df / 2
+    if view == "snr":
+        s = np.ma.masked_invalid(pred.snr_db.T)
+        mesh = ax.pcolormesh(xe, ye, s, cmap="YlGnBu", vmin=pred.required_snr_db - 20,
+                             vmax=pred.required_snr_db + 30, shading="flat")
+        fig.colorbar(mesh, ax=ax, label=f"SNR in the receiver bandwidth, dB (needed: {pred.required_snr_db:g})")
+    else:
+        r = np.ma.masked_where(~np.isfinite(pred.snr_db.T), 100 * pred.rel.T)
+        mesh = ax.pcolormesh(xe, ye, r, cmap="YlGnBu", vmin=0, vmax=100, shading="flat")
+        fig.colorbar(mesh, ax=ax, label=f"reliability: % of days with SNR {pred.required_snr_db:g} dB or more")
+        best = best_reliable(pred)
+        ok = best[:, 1] >= 0.05                 # only where it works on at least one day in twenty
+        ax.plot(pred.ut[ok], best[ok, 0], "o", color="#c0392b", ms=4, label="most reliable frequency (5 % of days or more)")
     ax.plot(pred.ut, pred.muf, color="#1a1a1a", lw=2, label="MUF")
     ax.plot(pred.ut, pred.fot, color="#1a1a1a", lw=1.4, ls="--", label="FOT (0.85 MUF)")
     ax.plot(pred.ut, pred.luf, color="#c47a00", lw=2, label="LUF")
@@ -486,3 +501,12 @@ def plot(pred: Prediction, label: str = ""):
     ax.set_title(f"{title}: {pred.distance_km:.0f} km{' long path' if pred.long_path else ''}, {pred.day:%Y-%m-%d}, sunspot number {pred.ssn:g}"
                  "  (grey: no mode open)", fontsize=10)
     return fig
+
+
+def best_reliable(pred: Prediction) -> np.ndarray:
+    """(hour, 2): the frequency with the highest reliability each hour and that reliability (0 where none)."""
+    if pred.rel is None:
+        raise ValueError("this prediction has no reliability")
+    r = np.where(np.isfinite(pred.snr_db), pred.rel, 0.0)
+    j = np.argmax(r, axis=1)
+    return np.c_[pred.freqs[j], r[np.arange(r.shape[0]), j]]
