@@ -70,3 +70,27 @@ def test_cli(tmp_path, capsys, monkeypatch):
     main()
     out = capsys.readouterr().out
     assert "MUF" in out and "spreading" in out and (tmp_path / "l.png").exists()
+
+
+def test_reliability_view_and_best_frequency():
+    from datetime import datetime
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import numpy as np
+
+    from ew_toolbox.hf import link
+
+    p = link.predict((39.78, -84.08), (51.5, -0.1), datetime(2026, 12, 21), 70.0, freqs=np.arange(5.0, 26.0, 1.0),
+                     hours=np.array([3.0, 15.0]), bounce_ground="sea")
+    b = link.best_reliable(p)
+    assert b.shape == (2, 2) and np.all((b[:, 1] >= 0) & (b[:, 1] <= 1))
+    i = int(np.argmax(p.rel[1]))
+    assert b[1, 0] == p.freqs[i] and b[1, 1] > b[0, 1]         # the afternoon path is the reliable one
+    link.plot(p, view="rel")
+    try:
+        link.plot(p, view="nope")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("bad view accepted")

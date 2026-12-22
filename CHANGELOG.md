@@ -10,6 +10,8 @@
   ghosts with one channel, after reconstruction, and with channel phase and gain errors. Five 2 m channels at
   1,700 Hz: ghosts from -1.5 dB to -32 dB for 0.8 dB of noise, and 76 km of swath where one channel gets 8 km.
   `examples/22_sar_wide_swath.py`.
+- `hf-link --view rel` charts the reliability by hour and frequency, with the most reliable frequency each hour
+  (`link.plot(view="rel")`, `link.best_reliable`).
 
 ## 0.7.0 (2026-12-22)
 

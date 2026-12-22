@@ -196,6 +196,8 @@ def _add_hf_commands(sub) -> None:
     hl.add_argument("--maps", choices=["ursi", "ccir"], default="ursi")
     hl.add_argument("--budget", default=None, metavar="UT,MHZ", help="Also print the link budget at this hour and "
                                                                      "frequency")
+    hl.add_argument("--view", choices=["snr", "rel"], default="snr",
+                    help="Chart the SNR, or the reliability (share of days the SNR reaches --snr-db)")
     hl.add_argument("--out", default="hf_link.png")
     hp = sub.add_parser("hf-path", help="Rays along a real path through an ionosphere that changes along it (IRI's "
                                          "maps every 200 km): the modes that reach the receiver and the MUF by hops")
@@ -2198,7 +2200,7 @@ def _run_maps_command(args) -> None:
             ut, f = (float(v) for v in args.budget.split(","))
             print("\n".join(pred.budget_lines(ut, f)))
         if args.out:
-            link.plot(pred).savefig(args.out, dpi=130)
+            link.plot(pred, view=args.view).savefig(args.out, dpi=130)
             print(f"Saved {args.out}")
         return
     from .hf import transiono
