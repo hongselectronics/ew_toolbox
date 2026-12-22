@@ -17,6 +17,10 @@
   invented Pacific site is heard through 21 June 2026 at 14 MHz and then 7 MHz, every point of the chart a
   receiver with IRI's ionosphere at each hop and P.372 noise; a shot in the main film. `area.snr_points`
   evaluates any list of receivers.
+- **P.372 noise in the radar tools.** `hf-detect`, `hf-track`, `hf-day` and `hf-swr` take `--noise-at LAT,LON`
+  for ITU-R P.372's noise at the receive site and month in place of the one-site curves (`Conditions.site`,
+  `scan_day(site=)`, `HFSWR(site=, month=)`). The OTH radar scene in the demo now uses it: against the site's June
+  noise it paints the sea from 850 to 3,325 km on 14 to 28 MHz.
 - **`hf-link` checked against VOACAP, with reliability.** Run on VOACAP's own test circuit (its printed output is
   kept in `tests/data/`), `hf-link` gets the MUF within 0.5 MHz on average, the noise within 0.5 dB and F-layer
   signal levels within 3 dB nine times in ten (`tests/test_voacap.py`). New: VOACAP's measured excess system

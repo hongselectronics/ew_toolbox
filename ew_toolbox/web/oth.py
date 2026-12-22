@@ -61,12 +61,15 @@ def oth(sheet: WideSheet = PACIFIC, boresight_deg: float = 105.0, half_sector_de
             ut = (h - cp_lon / 15.0) % 24.0
             return ccir.peak(cp_lat, cp_lon, datetime(*date) + timedelta(hours=ut), ssn).table()
         source = {"kind": "maps", "date": "%04d-%02d-%02d" % tuple(date), "ssn": ssn, "lat": round(cp_lat, 2), "lon": round(cp_lon, 2)}
+        dt = (sheet.lon - cp_lon) / 15.0               # the radar's local time less the control point's
     else:
+        dt = 0.0
         def iono_at(h):
             return diurnal(h, lat, day_of_year)
         source = {"kind": "teaching"}
     iono = iono_at(hour)
-    cond = Conditions.at(iono, hour, lat, day_of_year)
+    site = (lat, sheet.lon)                           # P.372 noise at the radar for its place and month
+    cond = Conditions.at(iono, hour, lat, day_of_year, site=site, month=date[1], site_dt_h=dt)
 
     def rcs(f):
         return aircraft_rcs_m2(f, wingspan_m)
@@ -103,7 +106,7 @@ def oth(sheet: WideSheet = PACIFIC, boresight_deg: float = 105.0, half_sector_de
     # a day: the ionosphere, the noise and the absorption of each hour
     hours = np.arange(0.0, 24.0, 1.0 if detail >= 1 else 4.0)
     day = scan_day(radar, rcs, np.arange(6.0, 30.1, 1.0 if detail >= 1 else 4.0), hours=hours, lat_deg=lat, day_of_year=day_of_year,
-                   need_db=need_db, iono_at=iono_at)
+                   need_db=need_db, iono_at=iono_at, site=site, site_dt_h=dt)
     dkeep = day.range_km <= max_km
     at = [1000.0, 2000.0, 3000.0]
     cols = [int(np.argmin(np.abs(day.range_km - r))) for r in at]
