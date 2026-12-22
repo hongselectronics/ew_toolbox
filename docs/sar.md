@@ -218,6 +218,51 @@ ew-toolbox sar-waves --part direction
 Not modelled: hydrodynamic modulation, the orbital acceleration's azimuth smearing within the integration time,
 and scene coherence time; the image is formed by moving facets rather than from raw echoes.
 
+## Wide swath with several channels
+
+`ew_toolbox.sar.hrws` (`ew-toolbox sar-hrws`) models high-resolution wide-swath (HRWS) imaging. A strip-map
+radar with a `d` antenna resolves `d / 2` along the track, but its echoes spread over a Doppler band of about
+`2V / d` that the pulse rate must cover, and the pulse rate also caps the swath at `c / 2 PRF`. Fine detail
+and a wide swath pull the PRF opposite ways.
+
+Transmit with a short aperture and receive on `N` subapertures `d` long side by side, and each pulse gives
+`N` samples of the Doppler history at once, at phase centres `d / 2` apart midway between transmitter and
+each receiver. At the PRF `2V / (N d)` they land on an even grid: the samples one channel would take at `N`
+times the PRF, so `N` times the swath. At any other PRF they are uneven. In the Doppler domain the `N`
+channels then give `N` equations for the `N` aliased parts of the spectrum at each frequency, and a small
+matrix inverse per frequency separates them (Krieger, Gebert and Moreira, 2004). The echoes are simulated
+with the exact two-way path to each receiver and each aperture's pattern; one range cell, range-compressed.
+
+With five 2 m channels at 5.55 cm, 7.5 km/s and 850 km, a single channel would need 7,500 Hz and get 8 km of
+swath; the uniform PRF is 1,500 Hz, giving 88 km. At 1,700 Hz (76 km):
+
+| | one channel | five channels reconstructed |
+| --- | ---: | ---: |
+| a target's first ghosts, 5.3 km either side | -1.5 dB | -32 dB at worst, 1 to 4 such spacings out |
+| next ghosts, 26.7 km either side | | -47 dB |
+| noise | | 0.8 dB more than at the uniform PRF |
+
+![One channel at 1,700 Hz, five reconstructed, and the noise cost of the PRF](sar_hrws/hrws.png)
+
+**The price of an uneven PRF** is noise: the inverse amplifies it, by 0.8 dB at 1,700 Hz and 2.9 dB at 1,800 Hz
+(`snr_scaling_db`, as in Gebert, Krieger and Moreira, 2009; the tests check it against white noise put
+through the reconstruction). Near PRFs where a later pulse's samples land on an earlier one's, `2V / (k d)`
+for `k < N` (1,875 Hz here), the equations become nearly singular and the cost passes 20 dB; exactly on
+such a PRF the repeated sample is merely redundant.
+
+**Channel mismatch.** The reconstruction assumes the channels match. A phase error it does not know about lets
+the ghosts back in. At the uniform PRF, where the reconstruction leaves nothing else there, four random draws
+of 1 degree rms give ghosts at -44 dB on average, 3 degrees -34 dB and 10 degrees -23 dB; a 10 % rms gain error
+gives -35 dB. Real systems calibrate the channels for this.
+
+```bash
+ew-toolbox sar-hrws                              # 1,700 Hz: one channel against five reconstructed
+ew-toolbox sar-hrws --prf 1500 --phase-err-deg 3  # the uniform PRF, with channels mismatched by 3 degrees rms
+```
+
+Not modelled: range migration, a squinted or elevation-steered beam (SCORE), and the timing diagram's nadir
+and transmit blanking, which further limit which PRFs a real swath can use.
+
 ## What is simplified
 
 Flat earth and a straight track; the radar stands still for each pulse; scatterers are isotropic; no
@@ -235,6 +280,10 @@ atmosphere and errors in the baseline; real height maps are limited by those, no
 - K. Hasselmann and S. Hasselmann, "On the nonlinear mapping of an ocean wave spectrum into a synthetic aperture radar image spectrum and its inversion," *J. Geophys. Res.*, 96(C6), 10713-10729, 1991.
 - M. Bao and W. Alpers, "On the cross spectrum between individual-look synthetic aperture radar images of ocean waves," *IEEE Trans. Geosci. Remote Sens.*, 36(3), 922-932, 1998.
 - T. Yoshida, "Numerical research on clear imaging of azimuth-traveling ocean waves in SAR images," *Radio Science*, 51, 989-998, 2016.
+- G. Krieger, N. Gebert and A. Moreira, "Unambiguous SAR signal reconstruction from nonuniform displaced phase
+  center sampling", *IEEE Geoscience and Remote Sensing Letters* 1(4), 260-264, 2004.
+- N. Gebert, G. Krieger and A. Moreira, "Digital beamforming on receive: techniques and optimization strategies
+  for high-resolution wide-swath SAR imaging", *IEEE Trans. Aerospace and Electronic Systems* 45(2), 564-592, 2009.
 - I. G. Cumming and F. H. Wong, *Digital Processing of Synthetic Aperture Radar Data*, Artech House, 2005.
 - W. G. Carrara, R. S. Goodman and R. M. Majewski, *Spotlight Synthetic Aperture Radar*, Artech House, 1995.
 - L. A. Gorham and L. J. Moore, "SAR image formation toolbox for MATLAB", Proc. SPIE 7699, 2010 (backprojection).
