@@ -1,0 +1,147 @@
+{
+ "caracas_birmingham": {
+  "source": "ITURHFProp (ITU-R Study Group 3, free of copyright assertions), sample output ITURHFProp/Bin/caracas_201805_10_31_B4.out: the long-distance method's quantities (P.533 section 5.3) on a 7405 km path",
+  "tx": [
+   10.48,
+   -66.9
+  ],
+  "rx": [
+   52.4862,
+   -1.8904
+  ],
+  "year": 2018,
+  "month": 5,
+  "ssn": 10,
+  "freq_mhz": 14.0,
+  "pt_dbkw": -10.0,
+  "g_tl_dbi": 0.01,
+  "e0": 61.784,
+  "g_ap": 1.026,
+  "f_h": 1.106,
+  "hours": [
+   {
+    "hour": 2,
+    "f_m": 13.444,
+    "f_l": 1.571,
+    "field": -43.302,
+    "k_t": 1.508,
+    "k_r": 1.575
+   },
+   {
+    "hour": 4,
+    "f_m": 12.706,
+    "f_l": 1.571,
+    "field": -50.11,
+    "k_t": 1.533,
+    "k_r": 1.588
+   },
+   {
+    "hour": 6,
+    "f_m": 14.622,
+    "f_l": 1.763,
+    "field": -34.328,
+    "k_t": 1.546,
+    "k_r": 1.558
+   },
+   {
+    "hour": 8,
+    "f_m": 15.381,
+    "f_l": 4.539,
+    "field": -31.158,
+    "k_t": 1.587,
+    "k_r": 1.513
+   },
+   {
+    "hour": 10,
+    "f_m": 21.123,
+    "f_l": 7.357,
+    "field": -18.868,
+    "k_t": 1.516,
+    "k_r": 1.5
+   },
+   {
+    "hour": 12,
+    "f_m": 21.087,
+    "f_l": 9.005,
+    "field": -23.636,
+    "k_t": 1.488,
+    "k_r": 1.503
+   },
+   {
+    "hour": 14,
+    "f_m": 21.262,
+    "f_l": 9.579,
+    "field": -25.122,
+    "k_t": 1.486,
+    "k_r": 1.503
+   },
+   {
+    "hour": 16,
+    "f_m": 20.756,
+    "f_l": 9.504,
+    "field": -25.553,
+    "k_t": 1.467,
+    "k_r": 1.505
+   },
+   {
+    "hour": 18,
+    "f_m": 21.493,
+    "f_l": 8.769,
+    "field": -22.359,
+    "k_t": 1.461,
+    "k_r": 1.502
+   },
+   {
+    "hour": 20,
+    "f_m": 25.01,
+    "f_l": 6.964,
+    "field": -11.976,
+    "k_t": 1.459,
+    "k_r": 1.491
+   },
+   {
+    "hour": 22,
+    "f_m": 22.205,
+    "f_l": 3.534,
+    "field": -7.572,
+    "k_t": 1.459,
+    "k_r": 1.499
+   },
+   {
+    "hour": 24,
+    "f_m": 17.658,
+    "f_l": 2.231,
+    "field": -18.748,
+    "k_t": 1.477,
+    "k_r": 1.525
+   }
+  ]
+ },
+ "sydney_birmingham": {
+  "source": "ITURHFProp sample output ITURHFProp/Bin/sydney_201805_10_31_B4.out (17038 km, hour 12 UTC)",
+  "tx": [
+   -33.87,
+   151.17
+  ],
+  "rx": [
+   52.4862,
+   -1.8904
+  ],
+  "year": 2018,
+  "month": 5,
+  "hour": 12,
+  "ssn": 10,
+  "freq_mhz": 14.0,
+  "pt_dbkw": -10.0,
+  "g_tl_dbi": 0.01,
+  "distance_km": 17038.272,
+  "slant_km": 17767.288,
+  "e0": 54.608,
+  "g_ap": 7.736,
+  "f_m": 17.628,
+  "f_l": 8.295,
+  "f_h": 1.255,
+  "field": -22.899,
+  "basic_muf": 11.32
+ }
+}

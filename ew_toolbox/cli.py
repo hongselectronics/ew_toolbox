@@ -196,6 +196,8 @@ def _add_hf_commands(sub) -> None:
     hl.add_argument("--maps", choices=["ursi", "ccir"], default="ursi")
     hl.add_argument("--budget", default=None, metavar="UT,MHZ", help="Also print the link budget at this hour and "
                                                                      "frequency")
+    hl.add_argument("--long-path", action="store_true", help="The long way round the great circle (give a "
+                                                             "negative latitude as --rx=-31.95,115.86)")
     hl.add_argument("--out", default="hf_link.png")
     hp = sub.add_parser("hf-path", help="Rays along a real path through an ionosphere that changes along it (IRI's "
                                          "maps every 200 km): the modes that reach the receiver and the MUF by hops")
@@ -2155,16 +2157,23 @@ def _run_maps_command(args) -> None:
             print(f"Saved {args.out}")
         return
     if args.cmd == "hf-link":
+        import math
+
         from .hf import link
 
         tx = tuple(float(v) for v in args.tx.split(","))
         rx = tuple(float(v) for v in args.rx.split(","))
-        print(f"Predicting {link.great_circle_km(*tx, *rx):.0f} km through 24 hours (about 20 s)...", flush=True)
+        d = link.great_circle_km(*tx, *rx)
+        if args.long_path:
+            d = 2 * math.pi * link.RE_KM - d
+        how = "P.533's long-distance method, a few seconds" if d >= 9000 else "about 20 s"
+        print(f"Predicting {d:.0f} km{' (long path)' if args.long_path else ''} through 24 hours ({how})...",
+              flush=True)
         pred = link.predict(tx, rx, when, args.ssn, power_w=args.power_w, tx_antenna=args.tx_ant,
                             rx_antenna=args.rx_ant, design_mhz=args.design_mhz, tx_ground=args.ground,
                             rx_ground=args.ground, bounce_ground=args.bounce_ground, bandwidth_hz=args.bandwidth_hz,
                             required_snr_db=args.snr_db, excess_db=args.excess_db, noise_env=args.noise_env,
-                            maps=args.maps)
+                            maps=args.maps, long_path=args.long_path)
         print("\n".join(pred.lines()))
         if args.budget:
             ut, f = (float(v) for v in args.budget.split(","))
