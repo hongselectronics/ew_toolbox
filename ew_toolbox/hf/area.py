@@ -77,6 +77,18 @@ class Area:
         return float(self.snr_db[i, j]), str(self.mode[i, j])
 
 
+def _one_peak(peaks, j):
+    """Point ``j`` of a :class:`ccir.F2Peak` computed over an array of points."""
+    from dataclasses import fields, replace
+
+    pick = {}
+    for fl in fields(peaks):
+        v = getattr(peaks, fl.name)
+        if isinstance(v, np.ndarray) and v.ndim == 1:
+            pick[fl.name] = float(v[j])
+    return replace(peaks, **pick)
+
+
 def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg: float = 2.0,
                power_w: float = 100.0, tx_antenna: str = "dipole", rx_antenna: str = "dipole", ground="wet",
                bounce_ground="wet", bandwidth_hz: float = 3000.0, excess_db: float | None = None,
@@ -96,20 +108,14 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
     rx_fo = ccir.peak(la, lo, when, ssn, maps=maps).foF2
     rx_fo = np.atleast_1d(rx_fo)
     ut = when.hour + when.minute / 60.0
-    nodes: dict = {}
 
-    def node(pt):
-        key = (round(pt[0] / node_deg) * node_deg, round(pt[1] / node_deg) * node_deg)
-        if key not in nodes:
-            p = ccir.peak(*key, when, ssn, maps=maps)
-            h = hop_paths(p.table(top_km=float(p.hmF2) + 30.0), f_mhz, elev, dh_km=0.5)
-            nodes[key] = (p, h.ground_km[None, :], h.group_km[None, :], h.apex_km[None, :])
-        return nodes[key]
+    def snap(pt):
+        return (round(pt[0] / node_deg) * node_deg, round(pt[1] / node_deg) * node_deg)
 
-    snr = np.full(la.shape, np.nan)
-    mode = np.full(la.shape, "", dtype=object)
+    # First the geometry alone: each receiver's modes and their control points, so the ionosphere at every
+    # node and the excess loss at every control point can be worked out in one go.
+    plan, cps = [], []
     dist = np.zeros(la.shape)
-    p_dbw = 10 * np.log10(power_w)
     for i in range(la.size):
         rx = (float(la[i]), float(lo[i]))
         d = great_circle_km(*tx, *rx)
@@ -117,17 +123,47 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
         if d < 50.0:
             continue
         n0 = max(1, int(np.ceil(d / MAX_HOP_KM)))
-        total, best, best_lab = 0.0, -np.inf, ""
+        modes = []
         for n in range(n0, n0 + max_hops):
+            first = len(cps)
+            cps.extend(intermediate(*tx, *rx, (2 * k + 1) / (2 * n)) for k in range(n))
+            modes.append((n, first))
+        plan.append((i, rx, d, modes))
+    keys = sorted({snap(cp) for cp in cps})
+    nodes: dict = {}
+    if keys:
+        kl = np.array([k[0] for k in keys])
+        kn = np.array([k[1] for k in keys])
+        peaks = ccir.peak(kl, kn, when, ssn, maps=maps)
+
+        def trace(j):
+            p = _one_peak(peaks, j)
+            h = hop_paths(p.table(top_km=float(p.hmF2) + 30.0), f_mhz, elev, dh_km=0.5)
+            return p, h.ground_km[None, :], h.group_km[None, :], h.apex_km[None, :]
+
+        nodes = {key: trace(j) for j, key in enumerate(keys)}
+    if excess_db is None and cps:
+        cl = np.array([c[0] for c in cps])
+        cn = np.array([c[1] for c in cps])
+        gm = geomagnetic_latitude(cl, cn, when)
+        loc = (ut + cn / 15.0) % 24.0
+        ex_short = excess_loss(gm, loc, when.month, 0.0)[0]
+        ex_long = excess_loss(gm, loc, when.month, 1e9)[0]
+
+    snr = np.full(la.shape, np.nan)
+    mode = np.full(la.shape, "", dtype=object)
+    p_dbw = 10 * np.log10(power_w)
+    for i, rx, d, modes in plan:
+        exs = None if excess_db is not None else (ex_long if d > 2500.0 else ex_short)
+        total, best, best_lab = 0.0, -np.inf, ""
+        for n, first in modes:
             hop = d / n
             es, gs, absb, ap, exl = [], 0.0, 0.0, 0.0, []
             ok = True
             for k in range(n):
-                cp = intermediate(*tx, *rx, (2 * k + 1) / (2 * n))
-                p, g, gp, apx = node(cp)
+                p, g, gp, apx = nodes[snap(cps[first + k])]
                 if excess_db is None:
-                    exl.append(float(excess_loss(geomagnetic_latitude(*cp, when), (ut + cp[1] / 15.0) % 24.0, when.month,
-                                                 d)[0]))
+                    exl.append(float(exs[first + k]))
                 e, grp = _low_ray(g, gp, elev, hop, apx)
                 if not np.isfinite(e[0]):
                     ok = False

@@ -54,3 +54,18 @@ def test_cli(tmp_path, capsys, monkeypatch):
     main()
     out = capsys.readouterr().out
     assert "14 MHz from 39.78, -84.08" in out and (tmp_path / "a.png").exists()
+
+
+def test_snr_points_fixed_excess_matches_default_shape():
+    from datetime import datetime
+
+    import numpy as np
+
+    from ew_toolbox.hf.area import snr_points
+
+    lat, lon = np.array([45.0, 51.5, 30.0]), np.array([-60.0, -0.1, -84.0])
+    when = datetime(2026, 12, 21, 15)
+    a = snr_points((39.78, -84.08), when, 14.0, 70.0, lat, lon)
+    b = snr_points((39.78, -84.08), when, 14.0, 70.0, lat, lon, excess_db=9.0)
+    assert a[0].shape == b[0].shape == (3,) and np.isnan(a[0][2]) == np.isnan(b[0][2])
+    assert np.allclose(np.nan_to_num(a[2]), np.nan_to_num(b[2]))

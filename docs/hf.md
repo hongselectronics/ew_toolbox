@@ -380,7 +380,9 @@ path or chordal hops.
 `hf-area` is the map view of `hf-link`: every receiver on a latitude/longitude grid gets the same treatment
 (control points from the maps, a ray-traced low ray per hop, antenna gains, spreading, absorption, bounces,
 VOACAP's excess loss and P.372 noise), at one frequency and one time. Control points are snapped to a 2 degree grid so
-each one's ray fan is traced once; a full North Atlantic map takes about 10 seconds.
+each one's ray fan is traced once. The geometry of every receiver's modes is worked out first, so the ionosphere at
+all the nodes and the excess loss at all the control points come in one batch each; the full map below takes about
+9 seconds here, including the plot, half what it did.
 
 ```bash
 ew-toolbox hf-area --tx 39.78,-84.08 --time 2026-12-21T15:00 --freq 14 --ssn 70
