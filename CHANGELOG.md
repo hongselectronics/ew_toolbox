@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- `hf-link --view rel` charts the reliability by hour and frequency, with the most reliable frequency each hour
+  (`link.plot(view="rel")`, `link.best_reliable`).
+
 ## 0.7.0 (2026-12-22)
 
 HF prediction checked against VOACAP: ITU-R P.372 radio noise for any place and season, VOACAP's excess loss and

@@ -356,6 +356,16 @@ latitude and local time at each control point: about 9 dB at mid latitudes, 15 t
 The reliability (REL) is the share of the month's days the SNR reaches what the service needs, from the deciles
 of the signal and of the noise and the chance that the day's MUF is above the frequency, as VOACAP works it out.
 
+`--view rel` charts the reliability instead, with the most reliable frequency each hour. On this path it is
+17 to 19 MHz from 14 to 16 UT, open for 10 dB on half to two thirds of the month's days; at night the best is
+about one day in three.
+
+```bash
+ew-toolbox hf-link --tx 39.78,-84.08 --rx 51.5,-0.1 --date 2026-12-21 --ssn 70 --bounce-ground sea --view rel
+```
+
+![Reliability of Dayton to London through a December day](hf/hf_link_rel.png)
+
 **Checked against VOACAP.** VOACAP's own test circuit (Tangier to Belgrade, June 1994, 500 kW, sunspot number
 100) prints its MUF, signal, noise, SNR deciles and reliability for every hour at nine frequencies;
 `tests/data/voacap_tangier_belgrade.json` keeps them and `tests/test_voacap.py` runs `hf-link` on the same
