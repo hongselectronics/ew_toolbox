@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Wide swath with several channels** (`ew_toolbox/sar/hrws.py`, `sar-hrws`): high-resolution wide-swath SAR with
+  `N` receive subapertures along the track. Echoes with the exact two-way path to each receiver; the Doppler-domain
+  reconstruction of Krieger, Gebert and Moreira (2004); its noise cost against PRF, checked with white noise; the
+  ghosts with one channel, after reconstruction, and with channel phase and gain errors. Five 2 m channels at
+  1,700 Hz: ghosts from -1.5 dB to -32 dB for 0.8 dB of noise, and 76 km of swath where one channel gets 8 km.
+  `examples/22_sar_wide_swath.py`.
 - `hf-link --view rel` charts the reliability by hour and frequency, with the most reliable frequency each hour
   (`link.plot(view="rel")`, `link.best_reliable`).
 

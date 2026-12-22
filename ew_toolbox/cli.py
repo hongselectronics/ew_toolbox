@@ -547,6 +547,17 @@ def _add_scene_commands(sub) -> None:
     sw.add_argument("--part", choices=["bunching", "cutoff", "direction"], default="cutoff")
     sw.add_argument("--out", default=None, help="PNG (default sar_waves_<part>.png)")
 
+    hw = sub.add_parser("sar-hrws", help="Multichannel high-resolution wide-swath SAR: one channel at a low PRF "
+                                         "against several reconstructed, the swath gained and the noise cost")
+    hw.add_argument("--prf", type=float, default=1700.0, help="Pulse repetition frequency, Hz")
+    hw.add_argument("--channels", type=int, default=5, help="Receive subapertures along the track")
+    hw.add_argument("--sub-m", type=float, default=2.0, help="Length of each receive subaperture (and the transmit "
+                                                              "aperture), m")
+    hw.add_argument("--phase-err-deg", type=float, default=0.0,
+                    help="RMS phase mismatch between channels that the reconstruction does not know about")
+    hw.add_argument("--seed", type=int, default=0)
+    hw.add_argument("--out", default="sar_hrws.png")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
@@ -1347,6 +1358,23 @@ def main() -> None:
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])
         print(f"Saved {out}")
+
+    elif args.cmd == "sar-hrws":
+        import numpy as np
+
+        from .sar import hrws
+
+        radar = hrws.Hrws(channels=args.channels, sub_m=args.sub_m, tx_m=args.sub_m)
+        err = None
+        if args.phase_err_deg > 0:
+            err = np.radians(args.phase_err_deg) * np.random.default_rng(args.seed).standard_normal(args.channels)
+        lk = hrws.look(radar, args.prf, phase_err_rad=err)
+        print("\n".join(hrws.summary_lines(radar, args.prf)))
+        print(f"  a target's first ghosts: {lk.ghost_single_db:.1f} dB with one channel; after reconstruction the "
+              f"worst left at those places is {lk.ghost_multi_db:.1f} dB, and the next ghosts out "
+              f"({radar.channels * radar.ghost_offset_m(args.prf) / 1e3:.1f} km) are {lk.ghost_far_db:.1f} dB")
+        hrws.plot(radar, lk).savefig(args.out, dpi=130, bbox_inches="tight")
+        print(f"Saved {args.out}")
 
     elif args.cmd == "iq-info":
         from . import recordings
