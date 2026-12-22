@@ -79,10 +79,12 @@ class Area:
 
 def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg: float = 2.0,
                power_w: float = 100.0, tx_antenna: str = "dipole", rx_antenna: str = "dipole", ground="wet",
-               bounce_ground="wet", bandwidth_hz: float = 3000.0, excess_db: float = 9.0, noise_env: str = "rural",
-               max_hops: int = 3, maps: str = "ursi"):
+               bounce_ground="wet", bandwidth_hz: float = 3000.0, excess_db: float | None = None,
+               noise_env: str = "rural", max_hops: int = 3, maps: str = "ursi"):
     """SNR (dB, nan where no mode reaches), strongest mode and distance (km) at receivers ``lat``/``lon`` (any
-    shape) from a transmitter at ``tx`` (lat, lon), at UTC ``when``."""
+    shape) from a transmitter at ``tx`` (lat, lon), at UTC ``when``. ``excess_db`` None takes VOACAP's excess
+    system loss at each control point, as :func:`ew_toolbox.hf.link.predict` does."""
+    from .p372 import excess_loss, geomagnetic_latitude
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
     shape = lat.shape
@@ -118,15 +120,19 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
         total, best, best_lab = 0.0, -np.inf, ""
         for n in range(n0, n0 + max_hops):
             hop = d / n
-            es, gs, absb, ap = [], 0.0, 0.0, 0.0
+            es, gs, absb, ap, exl = [], 0.0, 0.0, 0.0, []
             ok = True
             for k in range(n):
-                p, g, gp, apx = node(intermediate(*tx, *rx, (2 * k + 1) / (2 * n)))
-                e, grp = _low_ray(g, gp, elev, hop)
+                cp = intermediate(*tx, *rx, (2 * k + 1) / (2 * n))
+                p, g, gp, apx = node(cp)
+                if excess_db is None:
+                    exl.append(float(excess_loss(geomagnetic_latitude(*cp, when), (ut + cp[1] / 15.0) % 24.0, when.month,
+                                                 d)[0]))
+                e, grp = _low_ray(g, gp, elev, hop, apx)
                 if not np.isfinite(e[0]):
                     ok = False
                     break
-                _, a = _low_ray(g, apx, elev, hop)
+                _, a = _low_ray(g, apx, elev, hop, apx)
                 es.append(e[0])
                 gs += grp[0]
                 ap = max(ap, a[0])
@@ -136,7 +142,8 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
             em = float(np.mean(es))
             bounce = (n - 1) * float(bounce_loss_db(em, f_mhz, bounce_ground))
             lbf = 32.45 + 20 * np.log10(f_mhz) + 20 * np.log10(gs)
-            s = p_dbw + np.interp(em, eg, g_tx) + np.interp(em, eg, g_rx) - lbf - absb - bounce - excess_db
+            xs = float(np.mean(exl)) if excess_db is None else float(excess_db)
+            s = p_dbw + np.interp(em, eg, g_tx) + np.interp(em, eg, g_rx) - lbf - absb - bounce - xs
             total += 10 ** (s / 10)
             if s > best:
                 best, best_lab = s, f"{n}{'E' if ap < 160.0 else 'F'}"
@@ -152,7 +159,7 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
 def area(tx, when: datetime, f_mhz: float, ssn: float, lat_range=(-10.0, 80.0), lon_range=(-160.0, 60.0),
          step_deg: float = 2.0, node_deg: float = 2.0, power_w: float = 100.0, tx_antenna: str = "dipole",
          rx_antenna: str = "dipole", ground="wet", bounce_ground="wet", bandwidth_hz: float = 3000.0,
-         required_snr_db: float = 10.0, excess_db: float = 9.0, noise_env: str = "rural", max_hops: int = 3,
+         required_snr_db: float = 10.0, excess_db: float | None = None, noise_env: str = "rural", max_hops: int = 3,
          maps: str = "ursi") -> Area:
     """SNR at ``f_mhz`` from a transmitter at ``tx`` (lat, lon) over a grid of receivers, at UTC ``when``."""
     lat = np.arange(lat_range[0], lat_range[1] + 1e-9, step_deg)

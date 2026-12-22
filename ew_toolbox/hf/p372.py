@@ -225,3 +225,36 @@ def plot_world(f_mhz: float, month: int, ut_hour: float, mark=None):
     months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
     ax.set_title(f"ITU-R P.372 atmospheric noise (VOACAP's maps), {months[month - 1]}, {ut_hour:g} UT", fontsize=10)
     return fig
+
+
+# ---------------------------------------------------------------------------
+# VOACAP's excess system loss and its deciles (SYSSY)
+# ---------------------------------------------------------------------------
+
+def geomagnetic_latitude(lat_deg, lon_deg, when=2025.0):
+    """Dipole (geomagnetic) latitude in degrees, from the first-degree IGRF-14 coefficients."""
+    from .. import geomag
+
+    g, h = geomag.coefficients(geomag.decimal_year(when))
+    g10, g11, h11 = g[1, 0], g[1, 1], h[1, 1]
+    b0 = np.sqrt(g10 ** 2 + g11 ** 2 + h11 ** 2)
+    pole_colat = np.arccos(-g10 / b0)                  # the boreal geomagnetic pole
+    pole_lon = np.arctan2(-h11, -g11)
+    la, lo = np.radians(lat_deg), np.radians(lon_deg)
+    s = np.sin(la) * np.cos(pole_colat) + np.cos(la) * np.sin(pole_colat) * np.cos(lo - pole_lon)
+    return np.degrees(np.arcsin(np.clip(s, -1.0, 1.0)))
+
+
+def excess_loss(gm_lat_deg, local_hour, month: int, path_km: float):
+    """VOACAP's excess system loss at a control point (median, lower and upper decile, dB): the part of the path
+    loss that ray theory and absorption leave out, from measurements, by geomagnetic latitude (5 degree bands
+    from 40 to 80) and three-hour block of local time. Paths over 2500 km use the long-path set."""
+    s = _coef()["sys"][month - 1]
+    g = np.abs(np.asarray(gm_lat_deg, dtype=float))
+    kj = np.clip(((g - 40.0) / 5.0 + 1.5).astype(int), 1, 9)
+    j = (np.asarray(local_hour, dtype=float) + 0.5).astype(int)
+    lj = (j / 3.0 + 0.67).astype(int)
+    lj = np.where(lj < 1, 8, lj)
+    lol = lj + np.where(np.asarray(gm_lat_deg) < 0, 8, 0)
+    nn = 5 if path_km > 2500.0 else 2
+    return s[kj - 1, lol - 1, nn - 1], s[kj - 1, lol - 1, nn - 2], s[kj - 1, lol - 1, nn]
