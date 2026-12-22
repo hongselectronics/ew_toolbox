@@ -17,6 +17,9 @@
   invented Pacific site is heard through 21 June 2026 at 14 MHz and then 7 MHz, every point of the chart a
   receiver with IRI's ionosphere at each hop and P.372 noise; a shot in the main film. `area.snr_points`
   evaluates any list of receivers.
+- `hf-area` (and the demo's coverage scene) runs in about half the time: it lays out every receiver's modes first,
+  then computes the ionosphere at all the control-point nodes and VOACAP's excess loss at all the control points
+  in one batch each. The results are the same to 1e-12 dB.
 - **P.372 noise in the radar tools.** `hf-detect`, `hf-track`, `hf-day` and `hf-swr` take `--noise-at LAT,LON`
   for ITU-R P.372's noise at the receive site and month in place of the one-site curves (`Conditions.site`,
   `scan_day(site=)`, `HFSWR(site=, month=)`). The OTH radar scene in the demo now uses it: against the site's June
