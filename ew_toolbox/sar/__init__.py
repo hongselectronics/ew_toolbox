@@ -1,6 +1,7 @@
 """Synthetic aperture radar: resolution, echoes, image formation by backprojection, a relief image, jamming, moving targets and height from two passes.
 
-The model is in :mod:`.model`.
+The model is in :mod:`.model`; ships at sea in :mod:`.maritime`, ocean waves in :mod:`.waves`, and
+multichannel high-resolution wide-swath imaging in :mod:`.hrws`.
 """
 
 from .model import (

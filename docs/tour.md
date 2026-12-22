@@ -96,6 +96,12 @@ most scripts take seconds.
   space.
 - Read next: the ocean-waves section of [`sar.md`](sar.md).
 
+**`22_sar_wide_swath.py`**: five receive channels let the pulse rate fall to a fifth.
+- Look at the two images: one channel's ghosts nearly as bright as the ship, gone after the reconstruction.
+- Try: a PRF of 1870 Hz, just under where a later pulse's samples land on an earlier one's. The noise cost
+  climbs past 20 dB.
+- Read next: the "Wide swath with several channels" section of [`sar.md`](sar.md).
+
 ## 6. Propagation (30 minutes)
 
 **`06_sea_propagation.py`**: two rays over a rough sea, an evaporation duct, the parabolic equation.
