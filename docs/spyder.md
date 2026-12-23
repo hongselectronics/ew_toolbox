@@ -31,6 +31,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `19_sar_ocean_waves.py` | a wind sea imaged from the air and from space; wave direction from two looks | about 5 s |
 | `20_recordings.py` | SigMF and raw IQ files; bearings from a five-channel capture; a modulation named blind | seconds |
 | `21_ionosphere_maps.py` | foF2, hmF2 and MUF anywhere from IRI's maps; a world map; the Dayton-London circuit through a day and its rays at dawn; a coverage map; delay and Faraday rotation to a satellite | about 45 s |
+| `23_sar_interference.py` | why a ground emitter whites out a stripe in a radar satellite's image, the power it takes, and locating it from passes both ways | about 45 s |
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
 
 ## Setting it up

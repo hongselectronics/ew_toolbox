@@ -710,6 +710,16 @@ ew-toolbox sar-waves --part cutoff      # a wind sea from an aircraft and a sate
 ew-toolbox sar-waves --part direction   # wave direction from the look cross spectrum
 ```
 
+Interference stripes (`ew_toolbox.sar.rfi`, `ew-toolbox sar-rfi`): a ground
+emitter in a radar satellite's band, as a noise jammer or a scanning search radar,
+whites out a stripe across the swath. About 70 W toward the satellite in its main
+beam matches the echo. One pass fixes where the emitter is along the track, and an
+ascending and a descending pass cross at it.
+
+```bash
+ew-toolbox sar-rfi --kind radar --passes-each 6
+```
+
 Wide swath with several channels (`ew_toolbox.sar.hrws`, `ew-toolbox sar-hrws`):
 five receive channels along the track let the PRF drop to a fifth, for five
 times the swath. One channel alone at 1,700 Hz shows ghosts at -1.5 dB; the five

@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Interference stripes in radar satellite images** (`ew_toolbox/sar/rfi.py`, `sar-rfi`): a noise jammer or a
+  scanning pulsed radar in a C-band satellite's band, followed pulse by pulse through the satellite's antenna
+  pattern and the processing, giving a stripe across the swath. `blanking_erp_w` gives the ERP that matches the
+  echo (72 W in the main beam here). `locate` and `run` place the emitter where the stripes from ascending and
+  descending passes cross, with the error ellipse. Repeat passes average out a scanning radar's bursts.
+  `examples/23_sar_interference.py`.
+
 - **Paths beyond 9,000 km and the long path** (`ew_toolbox/hf/p533long.py`, `hf-link --long-path`): ITU-R P.533's
   long-distance (composite-mode) method, used by `hf-link` from 9,000 km and blended with the hop sum from 7,000,
   as P.533 does. Checked against ITU-R Study Group 3's reference program's saved outputs: Sydney to Birmingham

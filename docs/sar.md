@@ -263,6 +263,57 @@ ew-toolbox sar-hrws --prf 1500 --phase-err-deg 3  # the uniform PRF, with channe
 Not modelled: range migration, a squinted or elevation-steered beam (SCORE), and the timing diagram's nadir
 and transmit blanking, which further limit which PRFs a real swath can use.
 
+## Interference stripes, and finding the emitter
+
+`ew_toolbox.sar.rfi` (`ew-toolbox sar-rfi`) models what a ground emitter in a radar satellite's band does to its
+images. The satellite's echo comes back two ways (`1 / R^4`) and gains from pulse compression and from adding a
+few hundred pulses in phase. An emitter arrives one way (`1 / R^2`) and gains nothing, because it matches neither
+the chirp nor the Doppler history. For a notional C-band satellite (antenna 12.3 by 0.82 m, 835 km slant range,
+50 MHz), matching the echo of one image cell takes about 72 W toward the satellite in its main beam and 4.4 kW in
+its second sidelobe. A search radar of 100 kW peak and 35 dBi puts megawatts toward the satellite even through its
+own elevation sidelobes, so it can white out tens of kilometres of image without being aimed at the satellite.
+
+Because the processor does not focus that energy, it spreads over every range cell of each pulse and over one
+synthetic aperture along the track. The result is a stripe across the whole swath, over the stretch where the
+satellite's antenna hears the emitter:
+
+- a **noise jammer** tracking the satellite gives one smooth band, centred where the jammer is broadside;
+- a **scanning radar** gives a steady band from its sidelobes, plus a bright burst wherever its beam swept past
+  the satellite, once per turn (27.6 km apart for a 4 s turn).
+
+**Finding it.** The middle of the stripe fixes the emitter's along-track position but not where it is across the
+swath, so a single image gives a line. An ascending and a descending pass give two lines that cross at the
+emitter. A near-polar orbit flies both ways at nearly the same heading, so the lines cross at a shallow angle:
+16 degrees at the equator, 31 at 58 N, 49 at 70 N. The error ellipse is therefore long along the stripes.
+`locate` solves for any number of passes.
+
+The stripe centre's error was measured over 24 random draws:
+
+| emitter | stripe-centre error, rms | one pass each way, median miss |
+| --- | ---: | ---: |
+| 10 kW noise jammer (J/S 21 dB) | 9 m | about 25 m |
+| 1 kW noise jammer (11 dB) | 50 m | |
+| 100 W noise jammer (1 dB) | 390 m | |
+| scanning radar, 10 MW as the beam passes, -20 dB sidelobes | 680 m | about 1.5 km |
+
+![A noise jammer from an ascending and a descending pass](sar_rfi/noise_jammer.png)
+
+A radar is harder to pin down than a jammer. A burst that lands near broadside merges with the steady band and
+pulls the centre toward it, and where the burst lands depends on where the beam happened to be in its turn.
+Repeat passes on other days catch the beam at other points, so the bursts average out. The median miss falls from
+1.5 km with one pass each way to 0.8 km with three and 0.4 km with six (eight draws each).
+
+![A scanning radar from six passes each way](sar_rfi/scanning_radar.png)
+
+```bash
+ew-toolbox sar-rfi                                    # 10 kW noise jammer, one pass each way
+ew-toolbox sar-rfi --kind radar --passes-each 6       # a search radar, six passes each way
+```
+
+Simplified: flat earth within the scene; strip-map imaging (burst modes steer the beam and break a stripe into
+bursts); interference counted as noise of the right power after processing; invented sites; the satellite's
+pattern as a uniform aperture's `sinc^2`.
+
 ## What is simplified
 
 Flat earth and a straight track; the radar stands still for each pulse; scatterers are isotropic; no
@@ -280,6 +331,8 @@ atmosphere and errors in the baseline; real height maps are limited by those, no
 - K. Hasselmann and S. Hasselmann, "On the nonlinear mapping of an ocean wave spectrum into a synthetic aperture radar image spectrum and its inversion," *J. Geophys. Res.*, 96(C6), 10713-10729, 1991.
 - M. Bao and W. Alpers, "On the cross spectrum between individual-look synthetic aperture radar images of ocean waves," *IEEE Trans. Geosci. Remote Sens.*, 36(3), 922-932, 1998.
 - T. Yoshida, "Numerical research on clear imaging of azimuth-traveling ocean waves in SAR images," *Radio Science*, 51, 989-998, 2016.
+- A. Monti-Guarnieri, D. Giudici and A. Recchia, "Identification of C-band radio frequency interferences from
+  Sentinel-1 data", *Remote Sensing* 9(11), 1183, 2017.
 - G. Krieger, N. Gebert and A. Moreira, "Unambiguous SAR signal reconstruction from nonuniform displaced phase
   center sampling", *IEEE Geoscience and Remote Sensing Letters* 1(4), 260-264, 2004.
 - N. Gebert, G. Krieger and A. Moreira, "Digital beamforming on receive: techniques and optimization strategies

@@ -102,6 +102,11 @@ most scripts take seconds.
   climbs past 20 dB.
 - Read next: the "Wide swath with several channels" section of [`sar.md`](sar.md).
 
+**`23_sar_interference.py`**: a ground emitter whites out a stripe across a radar satellite's image.
+- Look at the second plot: one smooth band for a jammer; for a search radar, a steady band plus a burst once per turn.
+- Try: the repeat-pass cell. A radar's bursts pull each stripe's centre, and passes on other days average them out.
+- Read next: the "Interference stripes, and finding the emitter" section of [`sar.md`](sar.md).
+
 ## 6. Propagation (30 minutes)
 
 **`06_sea_propagation.py`**: two rays over a rough sea, an evaporation duct, the parabolic equation.
