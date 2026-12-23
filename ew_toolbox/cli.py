@@ -549,6 +549,17 @@ def _add_scene_commands(sub) -> None:
     sw.add_argument("--part", choices=["bunching", "cutoff", "direction"], default="cutoff")
     sw.add_argument("--out", default=None, help="PNG (default sar_waves_<part>.png)")
 
+    ri = sub.add_parser("sar-rfi", help="Interference stripes in a radar satellite's images: a noise jammer or a "
+                                        "scanning radar, the power it takes, and the emitter located from passes "
+                                        "both ways")
+    ri.add_argument("--kind", choices=["noise", "radar"], default="noise")
+    ri.add_argument("--erp-w", type=float, default=None,
+                    help="ERP toward the satellite, W (default 1e4 for a jammer, 1e7 for a radar as its beam passes)")
+    ri.add_argument("--passes-each", type=int, default=1, help="Ascending and descending passes, this many of each")
+    ri.add_argument("--lat", type=float, default=58.0, help="Latitude, for the two tracks' headings")
+    ri.add_argument("--seed", type=int, default=0)
+    ri.add_argument("--out", default="sar_rfi.png")
+
     hw = sub.add_parser("sar-hrws", help="Multichannel high-resolution wide-swath SAR: one channel at a low PRF "
                                          "against several reconstructed, the swath gained and the noise cost")
     hw.add_argument("--prf", type=float, default=1700.0, help="Pulse repetition frequency, Hz")
@@ -1360,6 +1371,17 @@ def main() -> None:
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])
         print(f"Saved {out}")
+
+    elif args.cmd == "sar-rfi":
+        from .sar import rfi
+
+        kw = dict(rfi.RADAR) if args.kind == "radar" else {}
+        if args.erp_w is not None:
+            kw["erp_w"] = args.erp_w
+        sc = rfi.run(emitter=rfi.Emitter(**kw), lat_deg=args.lat, passes_each=args.passes_each, seed=args.seed)
+        print("\n".join(rfi.summary_lines(sc)))
+        rfi.plot(sc).savefig(args.out, dpi=130, bbox_inches="tight")
+        print(f"Saved {args.out}")
 
     elif args.cmd == "sar-hrws":
         import numpy as np
