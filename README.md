@@ -10,6 +10,8 @@
 
 Electronic warfare, worked out in Python and drawn on a chart.
 
+The [project page](https://hongselectronics.github.io/ew_toolbox/) shows what the package computes and what it is checked against.
+
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to
 install: drag to turn the chart, scroll to zoom), or **[play the film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**,
 three minutes.

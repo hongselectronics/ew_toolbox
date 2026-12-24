@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox: electronic warfare and radar in Python</title>
+<meta name="description" content="Open-source electronic warfare and radar analysis in Python: HF propagation, geolocation, direction finding, SAR, STAP, deinterleaving, checked against VOACAP, NEC-2, IRI and ITU reference programs.">
+<meta property="og:title" content="EW Toolbox">
+<meta property="og:description" content="Electronic warfare, worked out in Python and drawn on a chart.">
+<meta property="og:image" content="https://hongselectronics.github.io/ew_toolbox/demo/social.jpg">
+<meta property="og:url" content="https://hongselectronics.github.io/ew_toolbox/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="demo/brand/ew-toolbox-logo.webp">
+<style>
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 400; font-display: swap;
+  src: url("demo/fonts/barlow-semi-condensed-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 500; font-display: swap;
+  src: url("demo/fonts/barlow-semi-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap;
+  src: url("demo/fonts/barlow-semi-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap;
+  src: url("demo/fonts/barlow-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap;
+  src: url("demo/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("demo/fonts/newsreader-latin-opsz-normal.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-style: italic; font-weight: 200 800; font-display: swap;
+  src: url("demo/fonts/newsreader-latin-opsz-italic.woff2") format("woff2"); }
+
+:root {
+  --abyss: #06122A; --deep: #0B1F3F; --shelf: #1B4F7C; --bone: #EAE3D2; --sodium: #FFC53A;
+  --paper: #F3F2EE; --plate: #FFFFFF; --ink: #0B1F3F; --ink-2: #3D4F66; --rule: rgba(11, 31, 63, .16);
+  --ui: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --fig: "Barlow Condensed", "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --wrap: 1180px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 18px/1.5 var(--ui);
+  font-variant-numeric: tabular-nums; }
+a { color: var(--shelf); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--sodium); outline-offset: 2px; border-radius: 2px; }
+code, pre { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: .82em; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 28px; }
+
+/* ---------- top: the brand's night chart */
+.top { background: var(--abyss); color: var(--bone); }
+.top a { color: var(--bone); }
+.top-inner { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center;
+  padding-top: 56px; padding-bottom: 64px; }
+.logo { display: block; width: 88px; height: auto; margin: 0 0 28px; }
+h1 { font: 400 clamp(34px, 4.2vw, 54px)/1.08 var(--serif); margin: 0 0 20px; letter-spacing: -.01em; }
+.lead { font-size: 20px; max-width: 34em; color: rgba(234, 227, 210, .78); margin: 0 0 30px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; }
+.btn { display: inline-block; background: var(--sodium); color: var(--abyss) !important; text-decoration: none;
+  font: 600 19px/1 var(--ui); padding: 14px 20px 13px; border-radius: 3px; }
+.btn:hover { background: #ffd56b; }
+.quiet { font-weight: 500; }
+.hero { margin: 0; }
+.hero a { display: block; border: 1px solid rgba(234, 227, 210, .16); }
+.hero img { display: block; width: 100%; height: auto; }
+.hero figcaption { font: 500 15px/1.4 var(--fig); color: rgba(234, 227, 210, .62); margin-top: 10px; }
+
+/* ---------- sections */
+section { padding: 72px 0 8px; }
+h2 { font: 600 clamp(28px, 3vw, 38px)/1.1 var(--fig); margin: 0 0 14px; }
+.intro { max-width: 44em; color: var(--ink-2); margin: 0 0 32px; }
+
+/* ---------- the ledger: a calibration certificate for the code */
+.cert { background: var(--plate); border: 1px solid var(--rule); border-top: 6px solid var(--ink); }
+.cert-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px;
+  padding: 18px 24px 14px; border-bottom: 1px solid var(--rule); font: 500 16px/1.35 var(--fig); color: var(--ink-2); }
+.cert-head strong { font-weight: 600; color: var(--ink); font-size: 20px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 13px 24px; border-bottom: 1px solid var(--rule); }
+th { font: 600 15px/1.2 var(--fig); color: var(--ink-2); background: #F7F7F4; }
+tbody tr:last-child td { border-bottom: 0; }
+td.ref { font-weight: 600; width: 26%; }
+td.ref small { display: block; font-weight: 400; color: var(--ink-2); font-size: 15px; margin-top: 2px; }
+td.how { white-space: nowrap; width: 1%; }
+td.how span { background: linear-gradient(transparent 58%, rgba(255, 197, 58, .55) 58%); font-weight: 600; padding: 0 2px; }
+td.test { width: 1%; white-space: nowrap; }
+td.test a { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+.cert-foot { padding: 14px 24px 16px; border-top: 1px solid var(--rule); font-size: 16px; color: var(--ink-2); }
+
+/* ---------- gallery */
+.parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 40px; }
+.part { margin: 0; }
+.plate { display: block; background: var(--plate); border: 1px solid var(--rule); aspect-ratio: 16 / 9;
+  padding: 10px; }
+.plate img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.part h3 { font: 600 24px/1.15 var(--fig); margin: 16px 0 6px; }
+.part p { margin: 0 0 10px; max-width: 36em; }
+.part .cmd { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: 16px; color: var(--ink-2); }
+.part .cmd code { color: var(--ink); background: rgba(11, 31, 63, .06); padding: 2px 6px; border-radius: 2px; }
+.more { columns: 2; column-gap: 40px; padding: 0; margin: 48px 0 0; list-style: none; max-width: 980px; }
+.more li { break-inside: avoid; padding: 8px 0; border-top: 1px solid var(--rule); }
+.more strong { font-weight: 600; }
+
+/* ---------- run it */
+.run { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 40px; align-items: start; }
+pre { background: var(--deep); color: var(--bone); padding: 20px 22px; margin: 0; overflow-x: auto; line-height: 1.6;
+  border-radius: 3px; font-size: 15px; }
+.run p { margin: 0 0 14px; max-width: 34em; }
+
+footer { margin-top: 88px; background: var(--abyss); color: rgba(234, 227, 210, .72); font-size: 16px; }
+footer a { color: var(--bone); }
+footer .wrap { padding-top: 36px; padding-bottom: 44px; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; }
+footer p { margin: 0 0 10px; max-width: 40em; }
+
+@media (max-width: 900px) {
+  .top-inner, .run, footer .wrap { grid-template-columns: 1fr; }
+  .top-inner { gap: 36px; padding-top: 36px; }
+  .parts { grid-template-columns: 1fr; }
+  .more { columns: 1; }
+  thead { display: none; }
+  table, tbody, tr, td { display: block; width: auto !important; }
+  tr { padding: 14px 20px; border-bottom: 1px solid var(--rule); }
+  td { border: 0; padding: 2px 0; white-space: normal !important; }
+  td.how, td.test { display: inline-block; margin-right: 14px; }
+}
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  .wrap { padding: 0 18px; }
+  .cert-head, .cert-foot { padding-left: 18px; padding-right: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero img[data-still] { content: url("demo/poster.jpg"); }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div>
+      <img class="logo" src="demo/brand/ew-toolbox-logo.webp" alt="EW Toolbox" width="2048" height="2048">
+      <h1>Electronic warfare, worked out in Python and drawn on a chart.</h1>
+      <p class="lead">An open-source package for radar and EW analysis: HF propagation and over-the-horizon radar,
+        emitter geolocation and direction finding, pulse deinterleaving, SAR, ISAR, STAP, jamming and more.
+        Its models are checked against the reference programs and published measurements below, on every change.</p>
+      <div class="actions">
+        <a class="btn" href="demo/">Open the live 3D demo</a>
+        <a class="quiet" href="https://github.com/hongselectronics/ew_toolbox">Code on GitHub</a>
+        <a class="quiet" href="demo/#film">Play the three-minute film</a>
+      </div>
+    </div>
+    <figure class="hero">
+      <a href="demo/"><img data-still src="demo/hero.gif" width="960" height="540"
+        alt="Doppler and pulse spectra with waterfalls, a ship coming into focus in a radar image, noise jamming on two ships, and the Operations replay"></a>
+      <figcaption>Eleven scenes in the demo, each computed by the package from fixed seeds and drawn on real relief.
+        Every ship, radar and aircraft in them is invented.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<main>
+<section id="checked">
+  <div class="wrap">
+    <h2>Checked against outside references</h2>
+    <p class="intro">Each row is a test in the repository. It runs on every pull request on Linux and Windows,
+      with Python 3.10 and 3.12 and with the oldest supported NumPy, and a change does not merge unless it passes.</p>
+    <div class="cert">
+      <div class="cert-head"><strong>Reference checks</strong><span>ew_toolbox 0.8.0, test suite</span></div>
+      <table>
+        <thead><tr><th>Reference</th><th>What is compared</th><th>How close</th><th>Test</th></tr></thead>
+        <tbody>
+          <tr><td class="ref">VOACAP<small>its own Tangier to Belgrade test circuit</small></td>
+            <td>MUF through the day, and F-layer signal at nine frequencies</td>
+            <td class="how"><span>MUF rms under 1.2 MHz</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_voacap.py">test_voacap.py</a></td></tr>
+          <tr><td class="ref">ITU's ITURHFProp<small>the P.533 reference program's sample outputs</small></td>
+            <td>Long-distance basic MUF and field strength, Sydney to Birmingham and Caracas to Birmingham</td>
+            <td class="how"><span>MUF 2 %, field 0.5 dB</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_p533long.py">test_p533long.py</a></td></tr>
+          <tr><td class="ref">IRI-2016<small>the iri2016 package's own test case</small></td>
+            <td>foF2, NmF2 and hmF2 over Fairbanks from the CCIR maps</td>
+            <td class="how"><span>foF2 to 1 part in 10⁵</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_ccir.py">test_ccir.py</a></td></tr>
+          <tr><td class="ref">ITU-R P.372, as VOACAP prints it</td>
+            <td>Total radio noise at the receiver, hour by hour</td>
+            <td class="how"><span>0.55 dB</span> (VOACAP rounds to 1)</td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_p372.py">test_p372.py</a></td></tr>
+          <tr><td class="ref">NEC-2</td>
+            <td>Gain against elevation of HF antennas over real ground, and of arrays</td>
+            <td class="how"><span>0.3 dB, arrays 0.1 dB</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_hf_antennas.py">test_hf_antennas.py</a></td></tr>
+          <tr><td class="ref">ITU-R BS.705</td>
+            <td>Curtain-array peak gain and take-off angle</td>
+            <td class="how"><span>0.3 dB and 1°</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_hf_antennas.py">test_hf_antennas.py</a></td></tr>
+          <tr><td class="ref">NTIA/ITS LF/MF test data</td>
+            <td>Ground-wave loss over a spherical Earth at 5,000 and 3,000 km</td>
+            <td class="how"><span>0.06 dB</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_groundwave.py">test_groundwave.py</a></td></tr>
+          <tr><td class="ref">ITU-R validation examples<small>P.838-3 and P.618-13</small></td>
+            <td>Rain's specific attenuation and the rain loss on a satellite path</td>
+            <td class="how"><span>1 part in 10⁶</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_satcom.py">test_satcom.py</a></td></tr>
+          <tr><td class="ref">Cramér–Rao bound</td>
+            <td>Bearing error of MUSIC on a coherent array</td>
+            <td class="how"><span>0.85 to 1.35 × the bound</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_df.py">test_df.py</a></td></tr>
+          <tr><td class="ref">Reed, Mallett and Brennan</td>
+            <td>SINR loss of sample-matrix inversion against the number of training snapshots</td>
+            <td class="how"><span>0.02 in the mean</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_stap.py">test_stap.py</a></td></tr>
+          <tr><td class="ref">Monte Carlo</td>
+            <td>Whether a TDOA fix's 95 % error ellipse holds the truth 95 % of the time</td>
+            <td class="how"><span>91 to 99 % of 300 trials</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_geoloc.py">test_geoloc.py</a></td></tr>
+          <tr><td class="ref">Measurements Barrick quotes</td>
+            <td>Bragg line of the sea echo at 2.90 and 8.37 MHz</td>
+            <td class="how"><span>0.002 Hz</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_hfswr.py">test_hfswr.py</a></td></tr>
+          <tr><td class="ref">Swami and Sadler (2000)</td>
+            <td>Fourth-order cumulants of six constellations, used to name an intercepted signal</td>
+            <td class="how"><span>their Table I</span></td>
+            <td class="test"><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/tests/test_modclass.py">test_modclass.py</a></td></tr>
+        </tbody>
+      </table>
+      <p class="cert-foot">More checks sit beside these: textbook formulas for the quick-look calculators,
+        Brennan's rule for clutter rank, sea fading against Dahman et al.'s measurements, IGRF-14 against an
+        independent implementation. The tests folder holds about 700 tests in all.</p>
+    </div>
+  </div>
+</section>
+
+<section id="parts">
+  <div class="wrap">
+    <h2>What it computes</h2>
+    <p class="intro">Each figure is drawn by one command after installing the package. The numbers in the
+      captions are the ones the command prints from its fixed seed.</p>
+    <div class="parts">
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/df.md"><img loading="lazy" src="df/fix.png" alt="Bearings taken from a car along a winding road cross at a transmitter"></a>
+        <h3>Direction finding from a moving car</h3>
+        <p>Twenty-one MUSIC bearings along 5 km of road put a transmitter 67 m from the truth, 3.1 km off the road,
+          inside a 179 by 75 m ellipse. Written for a KrakenSDR's five channels.</p>
+        <div class="cmd"><code>ew-toolbox df-fix</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/df.md">Direction finding</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hf.md"><img loading="lazy" src="hf/hf_link_rel.png" alt="Reliability by frequency and hour for an HF circuit from Dayton to London"></a>
+        <h3>HF circuits through the day</h3>
+        <p>Dayton to London on a December day: how often each frequency is open, hour by hour, with the most
+          reliable one marked. The method is the one checked against VOACAP above.</p>
+        <div class="cmd"><code>ew-toolbox hf-link --view rel</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hf.md">HF propagation</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/sar.md#interference-stripes-and-finding-the-emitter"><img loading="lazy" src="sar_rfi/noise_jammer.png" alt="A jammer's stripe in an ascending and a descending radar image, and where the two stripes cross"></a>
+        <h3>A jammer located from its stripes in radar images</h3>
+        <p>A ground jammer stripes a radar satellite's image across the swath. One pass each way gives two lines
+          that cross at it: about 25 m median miss for a 10 kW jammer.</p>
+        <div class="cmd"><code>ew-toolbox sar-rfi</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/sar.md">Synthetic aperture radar</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hf_detection.md"><img loading="lazy" src="hf/antenna_patterns.png" alt="Gain against elevation for five HF antennas over dry ground, wet ground and sea water"></a>
+        <h3>HF antennas over real ground</h3>
+        <p>Five antennas over dry ground, wet ground and sea water. The ground decides the low-angle gain that an
+          over-the-horizon radar lives on.</p>
+        <div class="cmd"><code>ew-toolbox hf-antenna</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hf_detection.md">Skywave radar detection</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/deinterleaving.md"><img loading="lazy" src="benchmark/jitter.png" alt="Emitter recovery and pulse accuracy of six deinterleaving methods as PRI jitter grows"></a>
+        <h3>Pulse deinterleaving benchmark</h3>
+        <p>CDIF, SDIF and the PRI transform, each with and without presorting, swept one difficulty at a time to
+          show where each method breaks.</p>
+        <div class="cmd"><code>ew-toolbox benchmark</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/deinterleaving.md">Deinterleaving testbed</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/stap.md"><img loading="lazy" src="stap/map.png" alt="Range-Doppler maps without adaptation, with post-Doppler STAP and with full STAP"></a>
+        <h3>STAP for airborne moving-target indication</h3>
+        <p>Two slow movers hidden in ground clutter, without adaptation, with post-Doppler STAP and with full STAP.</p>
+        <div class="cmd"><code>ew-toolbox stap --part map</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/stap.md">STAP</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/sar.md"><img loading="lazy" src="sar_sea/ati.png" alt="A moving ship in a radar image, its interferometric phase, and the SIMP metric"></a>
+        <h3>Moving ships in radar images</h3>
+        <p>A moving ship is drawn 416 m off its wake. Along-track interferometry measures its speed and puts it
+          back 28 m from the centre of its hull.</p>
+        <div class="cmd"><code>ew-toolbox sar-sea --part ati</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/sar.md">Synthetic aperture radar</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/drfm.md"><img loading="lazy" src="drfm/isrj.png" alt="False targets from an interrupted-sampling repeater, and the result of blanking its slices"></a>
+        <h3>Interrupted-sampling repeater jamming</h3>
+        <p>The comb of false targets a slicing repeater draws on a chirped radar. Blanking the slices drops the
+          strongest from +6.0 to −13.4 dB, at a cost of 2.5 dB to the echo.</p>
+        <div class="cmd"><code>ew-toolbox isrj</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/drfm.md">DRFM jamming</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/array.md"><img loading="lazy" src="array/adaptive.png" alt="An adaptive array's nulls on two jammers, and SINR loss against training snapshots"></a>
+        <h3>Adaptive nulling</h3>
+        <p>MVDR nulls on two jammers, and how many snapshots sample-matrix inversion needs to come within 3 dB.</p>
+        <div class="cmd"><code>ew-toolbox array --part adaptive</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/array.md">Phased arrays</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/isar.md"><img loading="lazy" src="isar/windows.png" alt="Window scores for ISAR imaging of a rolling ship, and the images three windows give"></a>
+        <h3>ISAR of a rolling, pitching ship</h3>
+        <p>Choosing the 2 s window where the ship's turning holds steadiest, checked against the true motion. The
+          usual contrast measure picks a smeared one.</p>
+        <div class="cmd"><code>ew-toolbox isar --part windows</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/isar.md">ISAR</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/sea.md"><img loading="lazy" src="sea/coverage.png" alt="Parabolic-equation coverage diagrams at 10 GHz in standard air and in an evaporation duct"></a>
+        <h3>Coverage over the sea</h3>
+        <p>A parabolic-equation solver at 10 GHz from an antenna 10 m up: lobes and the horizon's shadow in
+          standard air, then a 15 m evaporation duct carrying the signal past it.</p>
+        <div class="cmd"><code>ew-toolbox sea-coverage</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/sea.md">Propagation over the sea</a></div>
+      </figure>
+      <figure class="part">
+        <a class="plate" href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/lpi.md"><img loading="lazy" src="lpi/lpi.png" alt="FMCW and P4 waveforms in noise in the Wigner-Ville distribution, cyclic features, and intercept ranges"></a>
+        <h3>Intercepting low-probability-of-intercept radar</h3>
+        <p>FMCW and polyphase waveforms found in noise by time-frequency and cyclic processing, their parameters
+          measured, and who sees whom first.</p>
+        <div class="cmd"><code>ew-toolbox lpi</code><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/lpi.md">LPI radar</a></div>
+      </figure>
+    </div>
+
+    <ul class="more">
+      <li><strong>Geolocation</strong>: TDOA, FDOA and AOA on a WGS-84 Earth with one solver, GDOP maps and the
+        cross-ambiguity function. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/geolocation.md">Read</a></li>
+      <li><strong>ESM chain</strong>: deinterleave at several receivers, then locate each emitter from pulse
+        arrival times or from when its beam sweeps past. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/esm_chain.md">Read</a></li>
+      <li><strong>Over-the-horizon radar</strong>: curved-Earth ray tracing through IRI's ionosphere, detection
+        range, and an aircraft followed look by look. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hf_detection.md">Read</a></li>
+      <li><strong>Wideband search receiver</strong>: find signals in wideband IQ, channelize them, demodulate FM
+        and read a CTCSS tone. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/search.md">Read</a></li>
+      <li><strong>Satellite links</strong>: ITU-R rain, a transponder under uplink jamming, and the jammer located
+        through two satellites. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/satcom.md">Read</a></li>
+      <li><strong>Scenarios</strong>: radars, jammers, data links and missiles on an invented coast, with one
+        mission run six ways and written for Tacview. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/ops.md">Read</a></li>
+      <li><strong>Hardware</strong>: UHD and Pluto receivers, a cabled loopback, SigMF recordings, and a bring-up
+        check that runs against simulated devices first. <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hardware_day.md">Read</a></li>
+      <li><strong>Quick-look calculators</strong>: link budget, J/S, burn-through and radar horizon, from the
+        command line, a small GUI or Python. <a href="https://github.com/hongselectronics/ew_toolbox#ew-calculators">Read</a></li>
+    </ul>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap run">
+    <div>
+      <h2>Run it</h2>
+      <p>The package needs Python 3.10 or newer, NumPy and Matplotlib, nothing else. Every figure on this page
+        comes from a command; <code>ew-toolbox --help</code> lists them all.</p>
+      <p>The scripts in <a href="https://github.com/hongselectronics/ew_toolbox/tree/main/examples">examples/</a>
+        are split into cells for <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/spyder.md">Spyder</a>
+        or VS Code, so each step can be run and changed on its own.</p>
+    </div>
+<pre><code>git clone https://github.com/hongselectronics/ew_toolbox.git
+cd ew_toolbox
+python -m pip install -e .
+ew-toolbox df-fix</code></pre>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p>Everything here is generic and educational: open-literature methods and synthetic, textbook-style emitter
+        parameters. Nothing represents a real system, and the models are not for mission planning.</p>
+      <p>MIT licence. Written by Jeremy Hong.</p>
+    </div>
+    <div>
+      <p><a href="https://github.com/hongselectronics/ew_toolbox">Repository</a></p>
+      <p><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/CHANGELOG.md">Changelog</a></p>
+      <p><a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/web_demo.md">How the demo is built</a></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
