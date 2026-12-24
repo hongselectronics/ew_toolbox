@@ -95,7 +95,9 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
                noise_env: str = "rural", max_hops: int = 3, maps: str = "ursi"):
     """SNR (dB, nan where no mode reaches), strongest mode and distance (km) at receivers ``lat``/``lon`` (any
     shape) from a transmitter at ``tx`` (lat, lon), at UTC ``when``. ``excess_db`` None takes VOACAP's excess
-    system loss at each control point, as :func:`ew_toolbox.hf.link.predict` does."""
+    system loss at each control point, as :func:`ew_toolbox.hf.link.predict` does. Past 9000 km the signal is
+    ITU-R P.533's long-distance method (:mod:`ew_toolbox.hf.p533long`), blended with the hops from 7000 km, as
+    ``predict`` does too."""
     from .p372 import excess_loss, geomagnetic_latitude
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
@@ -124,7 +126,7 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
             continue
         n0 = max(1, int(np.ceil(d / MAX_HOP_KM)))
         modes = []
-        for n in range(n0, n0 + max_hops):
+        for n in (range(n0, n0 + max_hops) if d < 9000.0 else ()):   # beyond 9000 km: P.533's method alone
             first = len(cps)
             cps.extend(intermediate(*tx, *rx, (2 * k + 1) / (2 * n)) for k in range(n))
             modes.append((n, first))
@@ -150,12 +152,23 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
         ex_short = excess_loss(gm, loc, when.month, 0.0)[0]
         ex_long = excess_loss(gm, loc, when.month, 1e9)[0]
 
+    # P.533's long-distance method for every receiver past 7000 km, in one batch
+    from . import p533long
+    far = [(i, rx, d) for i, rx, d, _ in plan if d > 7000.0]
+    lps = dict(zip((i for i, _, _ in far), p533long.long_paths(tx, [rx for _, rx, _ in far], when, ssn, maps=maps,
+                                                               ig12=None)))
+    if far:
+        g_tl = p533long.best_low_gain(kit(tx_antenna, f_mhz), f_mhz, ground)
+        g_rw = p533long.best_low_gain(kit(rx_antenna, f_mhz), f_mhz, ground)
+        hh = int(round(ut)) % 24
+        pt_dbkw = 10 * np.log10(power_w / 1000.0)
+
     snr = np.full(la.shape, np.nan)
     mode = np.full(la.shape, "", dtype=object)
     p_dbw = 10 * np.log10(power_w)
     for i, rx, d, modes in plan:
         exs = None if excess_db is not None else (ex_long if d > 2500.0 else ex_short)
-        total, best, best_lab = 0.0, -np.inf, ""
+        total, best, best_lab, best_grx = 0.0, -np.inf, "", 0.0
         for n, first in modes:
             hop = d / n
             es, gs, absb, ap, exl = [], 0.0, 0.0, 0.0, []
@@ -183,6 +196,17 @@ def snr_points(tx, when: datetime, f_mhz: float, ssn: float, lat, lon, node_deg:
             total += 10 ** (s / 10)
             if s > best:
                 best, best_lab = s, f"{n}{'E' if ap < 160.0 else 'F'}"
+                best_grx = float(np.interp(em, eg, g_rx))
+        if i in lps:
+            lp = lps[i]
+            e_l = float(lp.field([f_mhz], pt_dbkw, g_tl, hour=hh)[0]) if lp.share(f_mhz, hh) > 0 else -np.inf
+            if d >= 9000.0:
+                e_p = e_l
+            else:
+                e_s = (10 * np.log10(total) - best_grx + 20 * np.log10(f_mhz) + 107.2) if total > 0 else -np.inf
+                e_p = float(p533long.blend_field(e_s, e_l, d))
+            total = 10 ** (float(p533long.power_dbw(e_p, f_mhz, g_rw)) / 10) if np.isfinite(e_p) else 0.0
+            best_lab = "long" if d >= 9000.0 else best_lab
         if total > 0:
             local = (ut + rx[1] / 15.0) % 24.0
             fa = external_noise_fa_db(f_mhz, local, noise_env, fo_mhz=float(rx_fo[i]), lat_deg=rx[0], lon_deg=rx[1],

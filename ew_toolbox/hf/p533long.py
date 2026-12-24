@@ -125,12 +125,24 @@ class LongPath:
         return e[0] if hour is not None else e
 
 
-def long_path(tx, rx, day: datetime, ssn: float, long_way: bool = False, maps: str = "ccir",
-              ig12: float | None = "ssn") -> LongPath:
-    """The reference frequencies and fixed terms of P.533's long-distance method for the path ``tx`` to ``rx``
-    on ``day`` (its month's ionosphere at each UT hour), for 12-month sunspot number ``ssn``. ``long_way`` takes
-    the long great-circle arc. P.533 interpolates the CCIR maps with the sunspot number itself, which the
-    default ``ig12`` "ssn" does; None takes IRI's relation between the two, as the rest of this package does."""
+@dataclass
+class _Geometry:
+    d: float
+    n_l: int
+    n_m: int
+    i90: float
+    ptick: float
+    e0: float
+    g_ap: float
+    pen: list
+    cps: list
+    mid: tuple
+    azm: float           # the path's direction at its midpoint, for K's east-west/north-south weighting
+    f_d: float
+
+
+def _geometry(tx, rx, long_way: bool) -> _Geometry:
+    """Everything about one path that does not depend on the ionosphere or the sun."""
     from .link import RE_KM, bearing_deg, destination, great_circle_km, intermediate
 
     d_short = great_circle_km(*tx, *rx)
@@ -165,78 +177,104 @@ def long_path(tx, rx, day: datetime, ssn: float, long_way: bool = False, maps: s
         pen.append(point(((i + 1) * d_l - dh90) / d))
     cps = [point(1.0 / (2 * (n_m + 1))), point(1.0 - 1.0 / (2 * (n_m + 1)))]
     mid = point(0.5)
-
     psi = d_m / (2 * R0)
     ptick = abs(2 * R0 * np.sin(psi) / np.cos(delta_m + psi)) * (n_m + 1)
     e0 = 139.6 - 20 * np.log10(ptick)
     g_ap = min(10 * np.log10(d / (R0 * abs(np.sin(d / R0)))), 15.0)
-    base = datetime(day.year, day.month, 15)
-    f_h = 0.5 * (gyro_mhz(*cps[0], base) + gyro_mhz(*cps[1], base))
-    ig = ssn if isinstance(ig12, str) else ig12
-
-    # basic MUF of a d_M hop at each control point through the day
     f_d = (((((((-2.40074637494790e-24 * d_m + 25.8520201885984e-21) * d_m - 92.4986988833091e-18) * d_m
                 + 102.342990689362e-15) * d_m + 22.0776941764705e-12) * d_m + 87.4376851991085e-9) * d_m
             + 29.1996868566837e-6) * d_m)
-    hours = np.arange(24)
-    fbm = np.zeros((2, 24))
-    lat = np.array([c[0] for c in cps])
-    lon = np.array([c[1] for c in cps])
-    fh_cp = np.array([gyro_mhz(*c, base) for c in cps])
-    for t in hours:
-        p = ccir.peak(lat, lon, base + timedelta(hours=float(t)), ssn, ig12=ig, maps=maps)
-        f4 = 1.1 * np.asarray(p.foF2) * np.asarray(p.m3000)
-        fz = np.asarray(p.foF2) + 0.5 * fh_cp
-        fbm[:, t] = fz + (f4 - fz) * f_d
-    noon = [int(12.0 - c[1] / 15.0) % 24 for c in cps]
-    fbm_min = fbm.min(axis=1)
-    # W, X, Y interpolated between east-west and north-south by the azimuth at the midpoint
-    a = _bearing(*mid, *rx) if not long_way else _bearing(*mid, *point(0.75))
-    if a > np.pi:
-        a -= np.pi
-    a = a - np.pi / 2 if a >= np.pi / 2 else np.pi / 2 - a
-    ew = a / (np.pi / 2)
-    w = 0.1 * (1 - ew) + 0.2 * ew
-    x = 1.2 * (1 - ew) + 0.2 * ew
-    y = 0.6 * (1 - ew) + 0.4 * ew
-    k = np.zeros((24, 2))
-    for n in range(2):
-        fn = fbm[n, noon[n]]
-        k[:, n] = 1.2 + w * fbm[n] / fn + x * ((fn / fbm[n]) ** (1 / 3) - 1.0) + y * (fbm_min[n] / fn) ** 2
-    f_m = np.minimum(k[:, 0] * fbm[0], k[:, 1] * fbm[1])
-    f_bm = fbm.min(axis=0)
+    azm = _bearing(*mid, *rx) if not long_way else _bearing(*mid, *point(0.75))
+    return _Geometry(d, n_l, n_m, i90, ptick, float(e0), float(g_ap), pen, cps, mid, azm, f_d)
 
-    # lower reference frequency from the sun at the 90-km penetration points
-    pl = np.array([q[0] for q in pen])
-    pn = np.array([q[1] for q in pen])
+
+def long_paths(tx, rxs, day: datetime, ssn: float, long_way: bool = False, maps: str = "ccir",
+               ig12: float | None = "ssn") -> list[LongPath]:
+    """:func:`long_path` for many receivers at once: the ionosphere at every control point and the sun at every
+    penetration point are worked out in one batch per hour, which keeps a coverage map of thousands of paths fast."""
+    geos = [_geometry(tx, tuple(rx), long_way) for rx in rxs]
+    if not geos:
+        return []
+    base = datetime(day.year, day.month, 15)
+    ig = ssn if isinstance(ig12, str) else ig12
+    hours = np.arange(24)
+    # the two control points of every path
+    cl = np.array([c[0] for g in geos for c in g.cps])
+    cn = np.array([c[1] for g in geos for c in g.cps])
+    bn, be, bd = geomag.field(cl, cn, 300.0, base)
+    fh_cp = 2.8e-5 * np.sqrt(np.asarray(bn) ** 2 + np.asarray(be) ** 2 + np.asarray(bd) ** 2)
+    f_d = np.repeat([g.f_d for g in geos], 2)
+    fbm_all = np.zeros((cl.size, 24))
+    for t in hours:
+        p = ccir.peak(cl, cn, base + timedelta(hours=float(t)), ssn, ig12=ig, maps=maps)
+        fo = np.atleast_1d(np.asarray(p.foF2, float))
+        f4 = 1.1 * fo * np.atleast_1d(np.asarray(p.m3000, float))
+        fz = fo + 0.5 * fh_cp
+        fbm_all[:, t] = fz + (f4 - fz) * f_d
+    # the penetration points of every path
+    pl = np.array([q[0] for g in geos for q in g.pen])
+    pn = np.array([q[1] for g in geos for q in g.pen])
+    owner = np.repeat(np.arange(len(geos)), [len(g.pen) for g in geos])
     doy = base.timetuple().tm_yday
-    sum_cos = np.zeros(24)
+    sum_cos = np.zeros((len(geos), 24))
     for t in hours:
         local = np.mod(t + pn / 15.0, 24.0)
         _, chi, _, _ = ccir.solar(doy, local, pl, pn, 90.0)
-        chi = np.radians(np.asarray(chi, float))
+        chi = np.radians(np.atleast_1d(np.asarray(chi, float)))
         lit = (chi > 0) & (chi < np.pi / 2)
-        sum_cos[t] = np.sum(np.sqrt(np.cos(chi[lit])))
-    aw = winter_anomaly(mid[0], day.month)
-    f_ln = np.sqrt(d / 3000.0)
-    f_l = np.maximum((5.3 * np.sqrt((1.0 + 0.009 * ssn) * sum_cos / (np.cos(i90) * np.log(9.5e6 / ptick))) - f_h)
-                     * (aw + 1.0), f_ln)
-    # day to night: after the LUF falls through 2 f_LN it decays by 0.7945 an hour for three hours
-    tr = None
-    for now in range(24):
-        prev = (now - 1) % 24
-        if f_l[prev] >= 2 * f_ln and f_l[now] <= 2 * f_ln:
-            tr = now
-            dt = (2 * f_ln - f_l[now]) / (f_l[prev] - f_l[now])
-            ftr = 0.7945 * f_l[prev] * (dt * (1 - 0.7945) + 0.7945)
-            f_l[now] = max(f_l[now], ftr)
-            break
-    if tr is not None:
-        for i in range(1, 4):
-            now = (tr + i) % 24
-            f_l[now] = max(f_l[(now - 1) % 24] * 0.7945, f_l[now])
-    return LongPath(d, hours.astype(float), f_m, f_bm, f_l, f_h, k, float(e0), float(g_ap), float(ptick), n_m + 1,
-                    n_l + 1, tuple(cps))
+        sum_cos[:, t] = np.bincount(owner, weights=np.where(lit, np.sqrt(np.abs(np.cos(chi))), 0.0),
+                                    minlength=len(geos))
+    out = []
+    for j, g in enumerate(geos):
+        fbm = fbm_all[2 * j:2 * j + 2]
+        fhc = fh_cp[2 * j:2 * j + 2]
+        f_h = 0.5 * (fhc[0] + fhc[1])
+        noon = [int(12.0 - c[1] / 15.0) % 24 for c in g.cps]
+        fbm_min = fbm.min(axis=1)
+        a = g.azm
+        if a > np.pi:
+            a -= np.pi
+        a = a - np.pi / 2 if a >= np.pi / 2 else np.pi / 2 - a
+        ew = a / (np.pi / 2)
+        w = 0.1 * (1 - ew) + 0.2 * ew
+        x = 1.2 * (1 - ew) + 0.2 * ew
+        y = 0.6 * (1 - ew) + 0.4 * ew
+        k = np.zeros((24, 2))
+        for n in range(2):
+            fn = fbm[n, noon[n]]
+            k[:, n] = 1.2 + w * fbm[n] / fn + x * ((fn / fbm[n]) ** (1 / 3) - 1.0) + y * (fbm_min[n] / fn) ** 2
+        f_m = np.minimum(k[:, 0] * fbm[0], k[:, 1] * fbm[1])
+        f_bm = fbm.min(axis=0)
+        aw = winter_anomaly(g.mid[0], day.month)
+        f_ln = np.sqrt(g.d / 3000.0)
+        f_l = np.maximum((5.3 * np.sqrt((1.0 + 0.009 * ssn) * sum_cos[j]
+                                        / (np.cos(g.i90) * np.log(9.5e6 / g.ptick))) - f_h) * (aw + 1.0), f_ln)
+        # day to night: after the LUF falls through 2 f_LN it decays by 0.7945 an hour for three hours
+        tr = None
+        for now in range(24):
+            prev = (now - 1) % 24
+            if f_l[prev] >= 2 * f_ln and f_l[now] <= 2 * f_ln:
+                tr = now
+                dt = (2 * f_ln - f_l[now]) / (f_l[prev] - f_l[now])
+                ftr = 0.7945 * f_l[prev] * (dt * (1 - 0.7945) + 0.7945)
+                f_l[now] = max(f_l[now], ftr)
+                break
+        if tr is not None:
+            for i in range(1, 4):
+                now = (tr + i) % 24
+                f_l[now] = max(f_l[(now - 1) % 24] * 0.7945, f_l[now])
+        out.append(LongPath(g.d, hours.astype(float), f_m, f_bm, f_l, float(f_h), k, g.e0, g.g_ap, float(g.ptick),
+                            g.n_m + 1, g.n_l + 1, tuple(g.cps)))
+    return out
+
+
+def long_path(tx, rx, day: datetime, ssn: float, long_way: bool = False, maps: str = "ccir",
+              ig12: float | None = "ssn") -> LongPath:
+    """The reference frequencies and fixed terms of P.533's long-distance method for the path ``tx`` to ``rx``
+    on ``day`` (its month's ionosphere at each UT hour), for 12-month sunspot number ``ssn``. ``long_way`` takes
+    the long great-circle arc. P.533 interpolates the CCIR maps with the sunspot number itself, which the
+    default ``ig12`` "ssn" does; None takes IRI's relation between the two, as the rest of this package does."""
+    return long_paths(tx, [rx], day, ssn, long_way, maps, ig12)[0]
 
 
 def best_low_gain(antenna, f_mhz: float, ground) -> float:
@@ -258,4 +296,5 @@ def blend_field(e_short, e_long, distance_km: float):
         return e_long
     xs = 10 ** (np.asarray(e_short) / 100.0)
     xl = 10 ** (np.asarray(e_long) / 100.0)
-    return 100 * np.log10(xs + (distance_km - 7000.0) / 2000.0 * (xl - xs))
+    with np.errstate(divide="ignore"):                  # neither method has a signal: -inf
+        return 100 * np.log10(xs + (distance_km - 7000.0) / 2000.0 * (xl - xs))
