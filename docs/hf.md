@@ -419,8 +419,17 @@ Dayton, sunrise at Perth.
 `hf-area` is the map view of `hf-link`: every receiver on a latitude/longitude grid gets the same treatment
 (control points from the maps, a ray-traced low ray per hop, antenna gains, spreading, absorption, bounces,
 VOACAP's excess loss and P.372 noise), at one frequency and one time. Control points are snapped to a 2 degree grid so
-each one's ray fan is traced once. Unlike `hf-link`, it adds hops one by one at every distance, so
-it is pessimistic for receivers more than about 9,000 km away. The geometry of every receiver's modes is worked out first, so the ionosphere at
+each one's ray fan is traced once. Receivers more than 9,000 km away get ITU-R P.533's long-distance
+method, worked out for all of them in one batch, and receivers between 7,000 and 9,000 km get the blend of the
+two, as in `hf-link`, which they match exactly. The whole world at 3 degrees takes about 12 seconds:
+
+```bash
+ew-toolbox hf-area --tx 39.78,-84.08 --time 2026-12-21T15:00 --freq 14 --ssn 70 --region=-60,80,-180,180 --step 3
+```
+
+![14 MHz from Dayton over the whole world: Australia's south-west by P.533's long-distance method](hf/hf_area_world.png)
+
+ The geometry of every receiver's modes is worked out first, so the ionosphere at
 all the nodes and the excess loss at all the control points come in one batch each; the full map below takes about
 9 seconds here, including the plot, half what it did.
 
