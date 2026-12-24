@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- **Interference stripes in real products** (`ew_toolbox/sar/products.py`, `sar-rfi-detect`):
+  - reads Sentinel-1 ground-range products (`.SAFE` or `.zip`) or any image with a `.geo.json` sidecar;
+  - a TIFF reader for uncompressed strip and tile layouts that averages the image down while reading, plus a
+    writer;
+  - finds stripes block by block across the swath;
+  - crosses the stripes' ground lines from two or more products to locate the emitter, with an error ellipse;
+  - `synthetic_safe` and `--demo` make a synthetic pair from the `sar-rfi` model. Tested on synthetic products
+    only so far.
+
 ## 0.8.0 (2026-12-24)
 
 Ready for hardware: driver and device checks, receive-only capture to SigMF and a step-by-step plan for the first

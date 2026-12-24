@@ -549,6 +549,19 @@ def _add_scene_commands(sub) -> None:
     sw.add_argument("--part", choices=["bunching", "cutoff", "direction"], default="cutoff")
     sw.add_argument("--out", default=None, help="PNG (default sar_waves_<part>.png)")
 
+    rd = sub.add_parser("sar-rfi-detect", help="Find interference stripes in radar satellite products (Sentinel-1 "
+                                               ".SAFE or .zip, or an image with a .geo.json) and locate the emitter "
+                                               "where two products' stripes cross")
+    rd.add_argument("products", nargs="*", help="Products: .SAFE folders, .zip files, or images with .geo.json")
+    rd.add_argument("--pol", default="vv", help="Polarisation to read (default vv)")
+    rd.add_argument("--decimate", type=int, default=10, help="Average the image down by this much (default 10)")
+    rd.add_argument("--threshold-db", type=float, default=4.0, help="How far a row must stand out (default 4 dB)")
+    rd.add_argument("--pick", type=int, nargs="*", help="Which stripe of each product to cross (default the "
+                                                       "strongest of each)")
+    rd.add_argument("--demo", action="store_true", help="Make two synthetic products from the sar-rfi model "
+                                                        "(an invented site at 50 N, 100 W) and run on those")
+    rd.add_argument("--out", default="sar_rfi_detect.png")
+
     ri = sub.add_parser("sar-rfi", help="Interference stripes in a radar satellite's images: a noise jammer or a "
                                         "scanning radar, the power it takes, and the emitter located from passes "
                                         "both ways")
@@ -1398,6 +1411,42 @@ def main() -> None:
         figs[args.part].savefig(out, dpi=130, bbox_inches="tight")
         plt.close(figs[args.part])
         print(f"Saved {out}")
+
+    elif args.cmd == "sar-rfi-detect":
+        import tempfile
+
+        import numpy as np
+
+        from .sar import products as sp
+
+        paths = list(args.products)
+        if args.demo:
+            work = tempfile.mkdtemp(prefix="sar-rfi-demo-")
+            paths = [str(p) for p in sp.synthetic_safe(work)]
+            print(f"demo: two synthetic products in {work}, emitter at 50.0000, -100.0000")
+            args.decimate = min(args.decimate, 2)
+        if not paths:
+            raise SystemExit("give one or more products (or --demo)")
+        prods = [sp.read_product(pth, args.pol, args.decimate) for pth in paths]
+        found = [sp.find_stripes(p, threshold_db=args.threshold_db) for p in prods]
+        print("\n".join(sp.lines(prods, found)))
+        located, picks = None, None
+        usable = [(p, f[0]) for p, f in zip(prods, found) if f[0]]
+        if len(usable) >= 2:
+            sel = args.pick or [0] * len(usable)
+            if len(sel) != len(usable):
+                raise SystemExit(f"--pick needs one stripe number for each of the {len(usable)} products with stripes")
+            picks = [st[k] for (_, st), k in zip(usable, sel)]
+            located = sp.cross(picks)
+            lat, lon, cov, ang = located
+            ax = np.sqrt(np.linalg.eigvalsh(cov))
+            print(f"stripes cross at {ang:.0f} deg: {lat:.4f}, {lon:.4f}; 1-sigma ellipse {ax[1] / 1e3:.1f} x "
+                  f"{ax[0] / 1e3:.1f} km (from the stripes' widths)")
+            if ang < 10:
+                print("  the lines are nearly parallel: use products from opposite pass directions")
+        sp.plot([p for p, _ in usable] if located else prods, [(st, None) for _, st in usable] if located else found,
+                located, picks).savefig(args.out, dpi=120, bbox_inches="tight")
+        print(f"Saved {args.out}")
 
     elif args.cmd == "sar-rfi":
         from .sar import rfi
