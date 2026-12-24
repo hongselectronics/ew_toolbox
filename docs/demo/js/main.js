@@ -176,7 +176,7 @@ async function boot() {
   if (dfind) state.scenes.df = new Bearings(world, dfind); else document.querySelector('#tabs a[data-chapter="df"]')?.remove();
   if (gmti) state.scenes.gmti = new Gmti(world, gmti); else document.querySelector('#tabs a[data-chapter="gmti"]')?.remove();
   if (isar) state.scenes.isar = new Isar(world, isar); else document.querySelector('#tabs a[data-chapter="isar"]')?.remove();
-  demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ...(sar.more.ghosts ? [['ghosts', sar.more.ghosts.file]] : []), ['fakes', sar.more.fakes.file], ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
+  demo.extras = !sar.more ? Promise.resolve() : Promise.all([['spot', sar.more.spot.file], ['wake', sar.more.wake.file], ...(sar.more.ghosts ? [['ghosts', sar.more.ghosts.file]] : []), ['fakes', sar.more.fakes.file], ...(sar.more.locate ? [['locate', sar.more.locate.file]] : []), ['fringes', sar.more.height.file, true], ['clean', sar.clean_file]]
     .filter(([, file]) => file).map(([key, file, nearest]) => world.gray(`data/${file}`, nearest).then((a) => { more[key] = a; }))).catch(() => {});
   world.use('coast'); state.scenes.ops = new Ops(world, ops, coast, { gnss }); world.use('pacific'); state.scenes.oth = new Oth(world, oth, pacific);
   if (cover) state.scenes.cover = new Cover(world, cover, pacific); else document.querySelector('#tabs a[data-chapter="cover"]')?.remove();

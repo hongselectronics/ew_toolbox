@@ -348,10 +348,54 @@ def ghosts(e_km: float = 16.0, n_km: float = -96.0, looks: int = 6, seed: int = 
             "file": "sar_ghosts.png", "images": {"sar_ghosts.png": np.hstack(frames)}}
 
 
+def locate(jammer_km=(20.0, 56.0), erp_w: float = 1000.0, lat_deg: float = 24.5, seed: int = 1, px: int = 4) -> dict:
+    """A noise jammer imaged from an ascending and a descending pass of a C-band strip-map satellite
+    (:mod:`ew_toolbox.sar.rfi`): each image's stripe, where it lies on the ground, and where the two cross.
+    Ground positions are chart km; the crossing, its 95 % ellipse and the stripe lines are also given in metres
+    from the jammer for the close-up. The two images go side by side in one picture, flight direction up."""
+    from ..sar import rfi
+
+    sat, em = rfi.Satellite(), rfi.Emitter(erp_w=erp_w)
+    sc = rfi.run(sat, em, lat_deg=lat_deg, seed=seed)
+    J = np.asarray(jammer_km, float)
+    km = lambda en_m: np.round(J + np.asarray(en_m, float) / 1e3, 3).tolist()            # noqa: E731
+    near, L, W = sat.near_m(), sc.length_m, sat.swath_m
+    passes, frames = [], []
+    for k, (ps, img, c) in enumerate(zip(sc.passes, sc.images, sc.centres)):
+        mid = img.emitter_r_m
+        passes.append({"heading_deg": round(ps.heading_deg, 2), "ascending": k == 0,
+                       "corners": [km(ps.to_ground(a, r)) for a, r in ((0, 0), (L, 0), (L, W), (0, W))],
+                       "track": [km(ps.to_ground(a, -near)) for a in (0.0, L)],
+                       "stripe": [km(ps.to_ground(c, r)) for r in (0.0, W)],
+                       "centre_km": round(c / 1e3, 3), "true_km": round(img.emitter_a_m / 1e3, 3),
+                       "error_m": round(c - img.emitter_a_m, 1), "across_km": round(mid / 1e3, 2),
+                       "point_m": np.round(ps.to_ground(c, mid), 1).tolist(), "dir": np.round(ps.across, 5).tolist(),
+                       "lit_pct": round(float(np.mean(img.js_db > 0)) * 100, 1)})
+        p = img.power_db
+        na, nr = (p.shape[0] // px) * px, (p.shape[1] // px) * px
+        lin = (10 ** (p[:na, :nr] / 10)).reshape(na // px, px, nr // px, px).mean(axis=(1, 3))
+        frames.append(10 * np.log10(lin)[::-1])                                        # flight direction up
+    lo, hi = np.percentile(np.hstack(frames), [2, 99.7])
+    sheet = np.round(255 * np.clip((np.hstack(frames) - lo) / (hi - lo), 0, 1)).astype(np.uint8)
+    val, vec = np.linalg.eigh(sc.cov)
+    ring = rfi.ellipse(sc.cov, k=float(np.sqrt(-2 * np.log(0.05))), n=73)
+    cross = abs(((sc.passes[0].heading_deg - sc.passes[1].heading_deg + 180) % 360) - 180)
+    return {"e": float(J[0]), "n": float(J[1]), "erp_w": erp_w, "js_db": round(sat.js_db(erp_w, em.bandwidth_hz), 1),
+            "length_km": L / 1e3, "swath_km": W / 1e3, "near_km": round(near / 1e3, 1), "alt_km": sat.altitude_m / 1e3,
+            "speed_kms": sat.ground_speed_ms / 1e3, "wavelength_cm": round(sat.wavelength_m * 100, 2),
+            "footprint_km": round(sat.footprint_m / 1e3, 2), "sigma_m": round(sc.sigma_m, 1),
+            "passes": passes, "found_m": np.round(sc.estimate, 1).tolist(), "found": km(sc.estimate),
+            "miss_m": round(float(np.hypot(*sc.estimate)), 1), "cross_deg": round(min(cross, 180 - cross), 1),
+            "ellipse_m": np.round(ring + sc.estimate, 1).tolist(),
+            "axes_m": np.round(np.sqrt(-2 * np.log(0.05)) * np.sqrt(val[::-1]), 0).tolist(),
+            "size": [int(frames[0].shape[1]), int(frames[0].shape[0])], "file": "sar_locate.png",
+            "images": {"sar_locate.png": sheet}}
+
+
 def more(chart, heights_m=None, detail: float = 1.0) -> dict:
-    """The five scenarios, keyed by name, with their pictures gathered under ``images``."""
+    """The six scenarios, keyed by name, with their pictures gathered under ``images``."""
     out = {"spot": spot(detail=detail), "wake": wake(detail=detail), "fakes": fakes(detail=detail), "height": height(chart, heights_m),
-           "ghosts": ghosts(detail=detail)}
+           "ghosts": ghosts(detail=detail), "locate": locate()}
     images = {}
     for scenario in out.values():
         images.update(scenario.pop("images"))

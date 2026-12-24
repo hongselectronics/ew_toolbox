@@ -321,8 +321,8 @@ export class Scan extends Scene {
 }
 
 // ================================================================================================ radar image
-const SAR_ORDER = ['pass', 'spot', 'wake', 'ghosts', 'fakes', 'height'];
-const SAR_NAMES = { pass: 'Pass', spot: 'Spot', wake: 'Wake', ghosts: 'Ghosts', fakes: 'Fakes', height: 'Height' };
+const SAR_ORDER = ['pass', 'spot', 'wake', 'ghosts', 'fakes', 'locate', 'height'];
+const SAR_NAMES = { pass: 'Pass', spot: 'Spot', wake: 'Wake', ghosts: 'Ghosts', fakes: 'Fakes', locate: 'Locate', height: 'Height' };
 const WHEEL = [[128, 219, 255], [255, 13, 89], [255, 143, 10], [128, 219, 255]];      // the turn of colour the chart gives a phase
 const wheel = (x) => { const t = (((x % 1) + 1) % 1) * 3, i = Math.min(2, Math.floor(t)), f = t - i; return `rgb(${WHEEL[i].map((c, k) => Math.round(c + (WHEEL[i + 1][k] - c) * f)).join(',')})`; };
 
@@ -336,9 +336,10 @@ export class Sar extends Scene {
     const own = (keys, o) => { for (const k of keys) this.only[k].push(o); return o; };
     const label = (keys, html, cls, pos) => { const t = this.tag(html, cls, pos); this.labels.push([keys, t]); return t; };
     this.end = tr.n_start + d.pass_s * tr.speed_kms; this.jamAt = (d.jammer.n - tr.n_start) / tr.speed_kms;
-    this.add(w.line([this.orbit(tr.n_start), this.orbit(this.end)], { color: HEX.ice, width: 1.1, opacity: 0.3 }));
-    this.add(w.line([at(tr.e, tr.n_start, 0.01), at(tr.e, this.end, 0.01)], { color: HEX.ice, width: 1, opacity: 0.22, dashed: true, dash: 7, gap: 7 }));
-    for (const e of [sw.e0, sw.e1]) this.add(w.line([at(e, tr.n_start + 20, 0.01), at(e, this.end - 20, 0.01)], { color: HEX.ice, width: 1, opacity: 0.16 }));
+    const strip = SAR_ORDER.filter((k) => k !== 'locate');            // the scenarios flown on the strait pass's own track
+    own(strip, this.add(w.line([this.orbit(tr.n_start), this.orbit(this.end)], { color: HEX.ice, width: 1.1, opacity: 0.3 })));
+    own(strip, this.add(w.line([at(tr.e, tr.n_start, 0.01), at(tr.e, this.end, 0.01)], { color: HEX.ice, width: 1, opacity: 0.22, dashed: true, dash: 7, gap: 7 })));
+    for (const e of [sw.e0, sw.e1]) own(strip, this.add(w.line([at(e, tr.n_start + 20, 0.01), at(e, this.end - 20, 0.01)], { color: HEX.ice, width: 1, opacity: 0.16 })));
     this.sat = this.add(w.marker('sat', HEX.ice, 13, 1.5)); this.satTag = this.tag('Radar satellite', 'ice');
     this.plumb = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 1, opacity: 0.25, dashed: true, dash: 5, gap: 5 }));
     this.front = this.add(w.line([at(0, 0), at(0, 0, 1)], { color: HEX.ice, width: 2.2, gain: 1.6 }));
@@ -350,8 +351,8 @@ export class Sar extends Scene {
       const m = own(['pass'], this.add(w.marker('ship', HEX.magenta, 8, 1.4))); m.position.copy(at(s.e, s.n, 0.03));
       if (s.name === d.chip.ship || d.jammer.ships_hidden.includes(s.name)) label(['pass'], `Ship ${s.name}`, 'magenta', at(s.e, s.n, 0.03)).dy = s.name === d.chip.ship ? 12 : -16;
     });
-    const j = own(['pass', 'fakes'], this.add(w.marker('site', HEX.sodium, 9, 1.6))); j.position.copy(at(d.jammer.e, d.jammer.n, 0.03));
-    this.jamTag = label(['pass', 'fakes'], '', 'sodium', at(d.jammer.e, d.jammer.n, 0.03)); this.jamTag.anchor = 'left'; this.jamTag.dx = -118; this.jamTag.dy = 4;
+    const j = own(['pass', 'fakes', 'locate'], this.add(w.marker('site', HEX.sodium, 9, 1.6))); j.position.copy(at(d.jammer.e, d.jammer.n, 0.03));
+    this.jamTag = label(['pass', 'fakes', 'locate'], '', 'sodium', at(d.jammer.e, d.jammer.n, 0.03)); this.jamTag.anchor = 'left'; this.jamTag.dx = -118; this.jamTag.dy = 4;
     own(['pass'], this.add(w.ring(d.chip.e, d.chip.n, 7, { color: HEX.ice, width: 1.6, opacity: 0.85 })));
     if (!M) return;
     const S = M.spot, n0 = S.n - S.aperture_km / 2;                     // where the spotlight dwell begins
@@ -378,6 +379,19 @@ export class Sar extends Scene {
     const F = M.fakes;
     own(['fakes'], this.add(w.ring(F.e, F.n, 5, { color: HEX.ice, width: 1.6, opacity: 0.9 })));
     label(['fakes'], `Close-up<small>${fmt(F.across_m / 1000, 1)} km of open water</small>`, 'ice', at(F.e, F.n, 0.03)).dy = 16;
+    const Lc = M.locate;
+    if (Lc) {                                                           // two passes of another satellite, each with its stripe, and where they cross
+      const g = (q, h = 0.02) => at(q[0], q[1], h), sky = (q) => new THREE.Vector3(q[0], Lc.alt_km, -q[1]);
+      this.locs = Lc.passes.map((P) => {
+        own(['locate'], this.add(w.line(P.track.map(sky), { color: HEX.ice, width: 1.1, opacity: 0.3 })));
+        own(['locate'], this.add(w.line(P.corners.map((q) => g(q)), { color: HEX.ice, width: 1, opacity: 0.3, closed: true })));
+        const [s0, s1] = P.stripe.map((q) => [q[0], q[1]]), dx = s1[0] - s0[0], dy = s1[1] - s0[1];
+        const far = own(['locate'], this.add(w.line([g([s0[0] - 0.6 * dx, s0[1] - 0.6 * dy], 0.03), g([s1[0] + 0.6 * dx, s1[1] + 0.6 * dy], 0.03)], { color: HEX.sodium, width: 1.1, opacity: 0.55, dashed: true, dash: 4, gap: 4 })));
+        const line = own(['locate'], this.add(w.line([g(s0, 0.04), g(s1, 0.04)], { color: HEX.sodium, width: 3, gain: 1.7 })));
+        return { line, far };
+      });
+      this.found = own(['locate'], this.add(w.ring(Lc.found[0], Lc.found[1], 4, { color: HEX.ice, width: 1.8, opacity: 0.95 })));
+    }
     const P = M.height.profile;
     if (P) own(['height'], this.add(w.line([at(P.e[0], P.n, 0.02), at(P.e[P.e.length - 1], P.n, 0.02)], { color: HEX.bone, width: 1.2, opacity: 0.5, dashed: true, dash: 4, gap: 4 })));
   }
@@ -385,11 +399,11 @@ export class Sar extends Scene {
   get M() { return this.d.more?.[this.v]; }
   get duration() { if (this.v === 'pass' || !this.d.more) return this.d.duration; this.plan(); return this.mk[this.v].end; }
   set duration(x) { /* each scenario has its own length */ }
-  get big() { return ['spot', 'wake', 'ghosts', 'fakes'].includes(this.v); }             // the close-up is the point: give it room
+  get big() { return ['spot', 'wake', 'ghosts', 'fakes', 'locate'].includes(this.v); }             // the close-up is the point: give it room
   get home() {
     return { pass: { pos: [-960, 800, 1180], target: [-80, 230, 0] }, spot: { pos: [-760, 610, 1150], target: [6, 150, 231] }, wake: { pos: [-820, 640, 1040], target: [3, 150, 126] },
       ghosts: { pos: [-790, 625, 1095], target: [5, 150, 180] },
-      fakes: { pos: [-960, 800, 1180], target: [40, 160, 90] }, height: { pos: [-170, 190, 210], target: [100, 0, -10] } }[this.v];
+      fakes: { pos: [-960, 800, 1180], target: [40, 160, 90] }, locate: { pos: [-760, 900, 900], target: [10, 220, -60] }, height: { pos: [-170, 190, 210], target: [100, 0, -10] } }[this.v];
   }
 
   orbit(n) { return new THREE.Vector3(this.d.track.e, this.d.track.alt_km, -n); }        // true height: the satellite is not stretched like the relief
@@ -404,6 +418,7 @@ export class Sar extends Scene {
     for (const list of Object.values(this.only)) for (const o of list) o.visible = false;
     for (const o of this.only[v]) o.visible = true;
     for (const [keys, tag] of this.labels) tag.show = keys.includes(v);
+    if (v === 'locate') { this.locUpdate(t); return; }
     let n, over, front, image = this.assets.image.tex, dwell = false;
     const K = this.mk[v], kms = tr.speed_kms;
     if (v === 'spot') { dwell = t >= K.dwellAt; over = t < K.dwellAt + K.dwell; n = dwell ? this.n0 + M.spot.aperture_km * clamp((t - K.dwellAt) / K.dwell, 0, 1) : this.n0 - (K.dwellAt - t) * kms; front = n; }
@@ -431,6 +446,29 @@ export class Sar extends Scene {
       const F = M.fakes;
       this.jamTag.set(step < 1 ? 'Jammer site<small>silent</small>' : step < 2 ? `Noise jammer<small>${fmt(F.noise_w / 1000, 0)} kW effective</small>` : `Repeater<small>${fmt(F.repeater_w * 1000, 0)} mW for each false ship</small>`);
     } else this.jamTag.set(`Jammer<small>${fmt(d.jammer.erp_w / 1000, 0)} kW effective</small>`);
+  }
+
+  locAt(t) {                                                          // which pass is flying, and how far along its strip
+    const Lc = this.d.more.locate, K = this.mk.locate, k = t < K.second ? 0 : 1;
+    return { k, s: clamp((t - (k ? K.second : 0) - 2) * Lc.speed_kms, 0, Lc.length_km) };
+  }
+
+  locUpdate(t) {
+    const Lc = this.d.more.locate, K = this.mk.locate, W = this.world, { k, s } = this.locAt(t), P = Lc.passes[k], f = s / Lc.length_km;
+    const mix = (q0, q1) => [q0[0] + (q1[0] - q0[0]) * f, q0[1] + (q1[1] - q0[1]) * f], C = P.corners;
+    const tr = mix(P.track[0], P.track[1]), p = new THREE.Vector3(tr[0], Lc.alt_km, -tr[1]), na = mix(C[0], C[1]), fa = mix(C[3], C[2]);
+    const a = at(na[0], na[1], 0.02), b = at(fa[0], fa[1], 0.02), fan = this.fan.geometry.attributes.position, over = s > 0 && s < Lc.length_km;
+    this.sat.position.copy(p); this.satTag.pos.copy(p); setSeg(this.plumb, p, at(tr[0], tr[1], 0.01));
+    setSeg(this.front, a, b); setSeg(this.rays[0], p, a); setSeg(this.rays[1], p, b);
+    fan.setXYZ(0, p.x, p.y, p.z); fan.setXYZ(1, a.x, a.y, a.z); fan.setXYZ(2, b.x, b.y, b.z); fan.needsUpdate = true;
+    for (const o of [this.front, ...this.rays]) o.visible = over;
+    this.fan.visible = over; this.hold && (this.hold.visible = this.began.visible = false);
+    W.radar(null); W.fringes(null); W.rise(1);
+    const crossed = t >= K.cross;
+    this.locs.forEach((L, i) => { L.line.visible = i < k || (i === k && s >= Lc.passes[i].centre_km); L.far.visible = crossed; });
+    this.found.visible = crossed;
+    this.satTag.set(`Radar satellite<small>${P.ascending ? 'flying north, looking east' : 'another day: flying south, looking west'}</small>`);
+    this.jamTag.set(crossed ? `Noise jammer<small>the stripes cross ${fmt(Lc.miss_m, 0)} m from it</small>` : `Noise jammer<small>${fmt(Lc.erp_w / 1000, 0)} kW effective</small>`);
   }
 
   caps() {
@@ -472,6 +510,15 @@ export class Sar extends Scene {
       this.mk.fakes = { noise: t1, repeater: t2, antenna: t3, n0: F.jammer.n - (t1 + 4) * d.track.speed_kms, end: t3 + this.read(c3) + 6 };
       return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }, { from: t3, cap: c3 }];
     }
+    if (v === 'locate') {
+      const L = M.locate, [A, B] = L.passes, run = L.length_km / L.speed_kms + 4;
+      const c0 = ['A jammer\u2019s stripe says where it is along the track, but not across it.', `A C-band satellite comes over flying north and looking east. ${fmt(L.erp_w / 1000, 0)} kW of noise lands ${fmt(L.js_db, 0)} dB above the ground\u2019s echo and paints a stripe right across the ${fmt(L.swath_km, 0)} km swath. The stripe\u2019s centre is a line on the ground, and the jammer is somewhere on it.`];
+      const c1 = ['A pass the other way draws a second line.', `On another day the satellite comes over flying south and looking west. Its track is turned ${fmt(L.cross_deg, 0)}\u00b0 from the first, so its stripe crosses the first one.`];
+      const c2 = ['Where the stripes cross is the jammer.', `Each stripe\u2019s centre is found to ${fmt(Math.abs(A.error_m), 0)} and ${fmt(Math.abs(B.error_m), 0)} m. The crossing lands <b>${fmt(L.miss_m, 0)} m</b> from the jammer, inside a 95 % ellipse ${fmt(L.axes_m[0] * 2, 0)} by ${fmt(L.axes_m[1] * 2, 0)} m. It is long because at this latitude the two tracks are only ${fmt(L.cross_deg, 0)}\u00b0 apart.`];
+      const t1 = Math.max(this.read(c0), run), t2 = t1 + Math.max(this.read(c1), run);
+      this.mk.locate = { second: t1, cross: t2, end: t2 + this.read(c2) + 6 };
+      return [{ cap: c0 }, { from: t1, cap: c1 }, { from: t2, cap: c2 }];
+    }
     if (v === 'height') {
       const H = M.height, B = H.baselines_m;
       const c0 = ['A radar image is flat. It has no heights.', 'Each echo is filed by its range and its place along the track. A peak and a plain at the same range land on one spot.'];
@@ -512,7 +559,7 @@ export class Sar extends Scene {
   get title() {
     const M = this.M;
     return { pass: `Ship ${this.d.chip.ship} from ${fmt(this.d.chip.range_km, 0)} km, as the aperture grows`, spot: M && `Ships at anchor from ${fmt(M.range_km, 0)} km`, wake: M && `A ship under way, from ${fmt(M.range_km, 0)} km`,
-      ghosts: M && `A ship and its ghosts, from ${fmt(M.range_km, 0)} km`, fakes: 'Open water beyond the jammer site', height: 'A slice through the mountains' }[this.v];
+      ghosts: M && `A ship and its ghosts, from ${fmt(M.range_km, 0)} km`, fakes: 'Open water beyond the jammer site', locate: 'The jammer from two passes', height: 'A slice through the mountains' }[this.v];
   }
   note() {
     const M = this.M;
@@ -521,6 +568,7 @@ export class Sar extends Scene {
       wake: M && `North is up; ${fmt(M.across_m / 1000, 2)} km across. The V is the wake. The bright mark below it is the ship.`,
       ghosts: M && `Three patches ${fmt(M.across_m, 0)} m across, north up, on one scale: ${fmt(M.offset_km, 1)} km south, the ship, ${fmt(M.offset_km, 1)} km north. Below: each one\u2019s range in each look.`,
       fakes: M && `North is up; ${fmt(M.across_m / 1000, 1)} km across. A ring\u2019s number is the angle a second antenna measures: near zero arrives from where it is drawn.`,
+      locate: M && `Each picture is ${fmt(M.length_km, 0)} km along the track, flight direction up, by ${fmt(M.swath_km, 0)} km across, farther from the satellite to the right. Then the ground around the jammer, north up.`,
       height: 'The relief along the dashed line, coloured the way the fringes colour it. Dots: the heights worked back from the fringes.' }[this.v];
   }
 
@@ -530,6 +578,7 @@ export class Sar extends Scene {
     if (v === 'wake') return [['Ship\u2019s speed', `${fmt(M.speed_kn, 0)} kn`], ['Its range opens at', `${fmt(M.range_rate_ms, 2)} m/s`], ['Drawn off its wake by', `${fmt(Math.abs(M.shift_m), 0)} m`, 'ice'], ['Measured in the picture', `${fmt(Math.abs(M.found_shift_m), 0)} m`], ['Speed from the picture', `${fmt(M.found_speed_kn, 1)} kn`, 'ice']];
     if (v === 'ghosts') { const T = M.tests; return [['Pulse rate', `${fmt(M.prf_hz, 0)} Hz`], ['Doppler of the beam', `${fmt(M.band_hz, 0)} Hz`], ['Copies along the track', `${fmt(M.offset_km, 2)} km`, 'ice'], ['Copies below the ship', `${fmt(-M.ghost_db, 1)} dB`], ['Predicted', `${fmt(-M.aasr_db, 1)} dB`], ['Drift: ship, copies', `${fmt(Math.abs(T.ship.drift_m), 0)}, ${fmt(Math.abs(T['ghost-'].drift_m), 0)}, ${fmt(Math.abs(T['ghost+'].drift_m), 0)} m`, 'sodium']]; }
     if (v === 'fakes') { const flagged = M.blobs.filter((b) => b.flag).length; return [['Noise jammer', `${fmt(M.noise_w / 1000, 0)} kW`], ['Large ship over the noise', `${fmt(-M.noise_js_db, 1)} dB`], ['Repeater, for each false ship', `${fmt(M.repeater_w * 1000, 0)} mW`, 'sodium'], ['Phase for each km out of place', `${fmt(M.phase_per_km_deg, 1)}\u00b0`], ['Marked as copies', `${flagged} of ${M.blobs.length}`, 'sodium']]; }
+    if (v === 'locate') { const [A, B] = M.passes; return [['Noise jammer', `${fmt(M.erp_w / 1000, 0)} kW`], ['Over the ground\u2019s echo', `${fmt(M.js_db, 1)} dB`, 'sodium'], ['Stripe centre errors', `${fmt(Math.abs(A.error_m), 0)} and ${fmt(Math.abs(B.error_m), 0)} m`], ['Tracks cross at', `${fmt(M.cross_deg, 0)}\u00b0`], ['Crossing from the jammer', `${fmt(M.miss_m, 0)} m`, 'ice'], ['95 % ellipse', `${fmt(M.axes_m[0] * 2, 0)} by ${fmt(M.axes_m[1] * 2, 0)} m`]]; }
     if (v === 'height') { const B = M.baselines_m; return [['Passes apart', B.map((x) => `${fmt(x, 1)} m`).reverse().join(' and ')], ['One turn of colour', `${fmt(M.fringe_m, 0)} m`, 'ice'], ['Phase noise', `${fmt(M.phase_noise_deg, 1)}\u00b0`], ['Height error', M.rms_m === null ? 'no land' : `${fmt(M.rms_m, 1)} m`, 'ice'], ['Highest ground', `${fmt(M.peak_m, 0)} m`]]; }
     const f = c.frames[this.frameAt(t)];
     return [['Echoes added', `${f.pulses} of ${c.pulses}`], ['Aperture so far', `${fmt(f.aperture_km, 2)} km`], ['Detail along the track', f.pulses > 1 ? `${fmt(f.detail_m, 0)} m` : `${fmt(f.detail_m / 1000, 1)} km`, 'ice'],
@@ -601,6 +650,49 @@ export class Sar extends Scene {
       if (picture(A.fakes, k, M.size)) {
         text(['two ships', `under ${fmt(M.noise_w / 1000, 0)} kW of noise`, 'five more ships', 'what the second antenna says'][step], m + 12, m + 30);
         if (step >= 3) for (const b of M.blobs) { const c = b.flag ? '#FFC53A' : '#BDEFFF'; ring(b.at, 24, c); text(`${fmt(Math.abs(b.phase_deg), 0)}\u00b0`, m + b.at[0] * box + 30, m + b.at[1] * box - 14, c, 22); }
+      }
+    } else if (v === 'locate') {
+      const sheet = A.locate, [w0, h0] = M.size, half = box / 2;
+      if (!sheet) { picture(null); return; }
+      if (step < 2) {
+        const { k, s } = this.locAt(t);
+        M.passes.forEach((P, i) => {
+          const f = i < k ? 1 : i === k ? s / M.length_km : 0, x = m + i * half + 4, wd = half - 8, top = m + 34, ht = box - 40;
+          g.fillStyle = 'rgba(4,16,31,.6)'; g.fillRect(x, top, wd, ht);
+          if (f > 0) {                                                  // the strip so far, from the bottom up
+            g.imageSmoothingEnabled = true;
+            g.drawImage(sheet.canvas, i * w0, h0 * (1 - f), w0, h0 * f, x, top + ht * (1 - f), wd, ht * f);
+            g.globalCompositeOperation = 'multiply'; g.fillStyle = '#BDEFFF'; g.fillRect(x, top + ht * (1 - f), wd, ht * f); g.globalCompositeOperation = 'source-over';
+          }
+          g.strokeStyle = 'rgba(234,227,210,.35)'; g.lineWidth = 1.5; g.strokeRect(x, top, wd, ht);
+          text(P.ascending ? 'flying north' : 'flying south', x + wd / 2, top - 10, '#EAE3D2', 22, 'center');
+          if (f * M.length_km >= P.centre_km) {
+            const y = top + ht * (1 - P.centre_km / M.length_km);
+            g.strokeStyle = '#FFC53A'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 12, y); g.moveTo(x + wd - 12, y); g.lineTo(x + wd + 4, y); g.stroke();
+            text(`stripe at ${fmt(P.centre_km, 1)} km`, x + wd / 2, Math.min(y + 30, top + ht - 8), '#FFC53A', 22, 'center');
+          }
+        });
+      } else {
+        const R = Math.max(250, Math.ceil(M.axes_m[0] * 1.5 / 250) * 250), cx = m + box / 2, cy = m + box / 2 + 6, sc = (box / 2 - 30) / R;
+        const X = (e) => cx + e * sc, Y = (n) => cy - n * sc;
+        g.save(); g.beginPath(); g.rect(m, m + 10, box, box - 10); g.clip();
+        g.strokeStyle = 'rgba(234,227,210,.14)'; g.lineWidth = 1;
+        for (let q = -R; q <= R; q += 250) { g.beginPath(); g.moveTo(X(q), Y(-R)); g.lineTo(X(q), Y(R)); g.moveTo(X(-R), Y(q)); g.lineTo(X(R), Y(q)); g.stroke(); }
+        M.passes.forEach((P) => {
+          const [px, py] = P.point_m, [ux, uy] = P.dir, Lm = 3 * R;
+          g.strokeStyle = '#FFC53A'; g.lineWidth = 3; g.beginPath(); g.moveTo(X(px - Lm * ux), Y(py - Lm * uy)); g.lineTo(X(px + Lm * ux), Y(py + Lm * uy)); g.stroke();
+        });
+        g.fillStyle = 'rgba(189,239,255,.14)'; g.strokeStyle = '#BDEFFF'; g.lineWidth = 2.5; g.beginPath();
+        M.ellipse_m.forEach(([e, n], i) => (i ? g.lineTo(X(e), Y(n)) : g.moveTo(X(e), Y(n)))); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+        g.fillStyle = '#FFC53A'; g.beginPath(); g.moveTo(X(0), Y(0) - 11); g.lineTo(X(0) + 11, Y(0)); g.lineTo(X(0), Y(0) + 11); g.lineTo(X(0) - 11, Y(0)); g.closePath(); g.fill();
+        const [fe, fn] = M.found_m; g.strokeStyle = '#BDEFFF'; g.lineWidth = 3; g.beginPath(); g.moveTo(X(fe) - 9, Y(fn) - 9); g.lineTo(X(fe) + 9, Y(fn) + 9); g.moveTo(X(fe) + 9, Y(fn) - 9); g.lineTo(X(fe) - 9, Y(fn) + 9); g.stroke();
+        const topE = M.ellipse_m.reduce((a, q) => (q[1] > a[1] ? q : a)), lowE = M.ellipse_m.reduce((a, q) => (q[1] < a[1] ? q : a));
+        text('jammer', X(0), Math.max(Y(lowE[1]), Y(0) + 12) + 30, '#FFC53A', 24, 'center');
+        text(`crossing, ${fmt(M.miss_m, 0)} m off`, X(fe), Math.min(Y(topE[1]), Y(fn) - 12) - 16, '#BDEFFF', 24, 'center');
+        text(`grid ${fmt(250, 0)} m; north up`, m + 12, S - m - 10, 'rgba(234,227,210,.75)', 20);
+        text('the two stripes\u2019 centre lines', m + 12, m + 30, '#FFC53A', 22);
+        text('the 95 % ellipse around their crossing', m + 12, m + 56, '#BDEFFF', 22);
       }
     } else if (v === 'height') {
       const P = M.profile; if (!P) return;

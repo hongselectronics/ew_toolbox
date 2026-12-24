@@ -17,6 +17,11 @@
   and matches `hf-link` there exactly. `p533long.long_paths` works out many paths in one batch (468 paths in
   0.4 s), so a whole-world map at 3 degrees takes about 12 seconds.
 
+- **Live demo, Radar image: Locate.** A seventh scenario in the picker: a C-band satellite passes north over the
+  1 kW jammer, then on another day south. Each pass's stripe is drawn on the chart as the satellite crosses it,
+  the panel builds both images strip by strip, and the two stripes' centre lines cross 125 m from the jammer,
+  inside a 95 % ellipse of 1,074 by 170 m (`ew_toolbox.web.radar.locate`, from `ew_toolbox.sar.rfi`).
+
 ## 0.8.0 (2026-12-24)
 
 Ready for hardware: driver and device checks, receive-only capture to SigMF and a step-by-step plan for the first
