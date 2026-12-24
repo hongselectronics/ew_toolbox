@@ -2,13 +2,13 @@
 
 ## Unreleased
 
-### Added
+## 0.8.0 (2026-12-24)
 
-- **Every command runs in the tests.** 46 of the 84 commands were never run by a test. `tests/test_cli_smoke.py`
-  runs each once with small settings, the slowest only with `EW_TOOLBOX_SLOW=1`. The calculators are checked
-  against textbook values and their input checks (`tests/test_calculators_checks.py`). Coverage was 84% of
-  statements before these tests; `coverage` is now a dev dependency, and the README says how to run it.
-- `hf-sounding-video` refuses a non-video `--out` with a clear message, rather than failing inside ffmpeg.
+Ready for hardware: driver and device checks, receive-only capture to SigMF and a step-by-step plan for the first
+session with the radios. HF paths beyond 9,000 km and the long path by ITU-R P.533's method, checked against ITU's
+reference program. Interference stripes in radar satellite images, and wide-swath SAR with several channels.
+
+### Added
 
 - **Hardware bring-up kit.**
   - `hw-check`: which radio drivers and devices are installed and plugged in, with the fix for each problem.
@@ -23,27 +23,33 @@
   - `df-file --cal-file` calibrates from a SigMF recording.
   - `UHDRadio(rx_channels=2)` and `capture_rx` for the B210.
   - `write_sigmf` takes `hw`, `datetime_utc` and extra global fields.
-
+- **Paths beyond 9,000 km and the long path** (`ew_toolbox/hf/p533long.py`, `hf-link --long-path`): ITU-R P.533's
+  long-distance (composite-mode) method, used by `hf-link` from 9,000 km and blended with the hop sum from 7,000,
+  as P.533 does. Checked against ITU-R Study Group 3's reference program's saved outputs: Sydney to Birmingham
+  `f_M` 17.60 against 17.63 MHz, `f_L` 8.33 against 8.30 and field -23.0 against -22.9 dB(uV/m). Paths that long
+  now take seconds, not minutes. `link.path_point` and `link.destination` give points along either arc.
+- `hf-link --view rel` charts the reliability by hour and frequency, with the most reliable frequency each hour
+  (`link.plot(view="rel")`, `link.best_reliable`).
 - **Interference stripes in radar satellite images** (`ew_toolbox/sar/rfi.py`, `sar-rfi`): a noise jammer or a
   scanning pulsed radar in a C-band satellite's band, followed pulse by pulse through the satellite's antenna
   pattern and the processing, giving a stripe across the swath. `blanking_erp_w` gives the ERP that matches the
   echo (72 W in the main beam here). `locate` and `run` place the emitter where the stripes from ascending and
   descending passes cross, with the error ellipse. Repeat passes average out a scanning radar's bursts.
   `examples/23_sar_interference.py`.
-
-- **Paths beyond 9,000 km and the long path** (`ew_toolbox/hf/p533long.py`, `hf-link --long-path`): ITU-R P.533's
-  long-distance (composite-mode) method, used by `hf-link` from 9,000 km and blended with the hop sum from 7,000,
-  as P.533 does. Checked against ITU-R Study Group 3's reference program's saved outputs: Sydney to Birmingham
-  `f_M` 17.60 against 17.63 MHz, `f_L` 8.33 against 8.30 and field -23.0 against -22.9 dB(uV/m). Paths that long
-  now take seconds, not minutes. `link.path_point` and `link.destination` give points along either arc.
 - **Wide swath with several channels** (`ew_toolbox/sar/hrws.py`, `sar-hrws`): high-resolution wide-swath SAR with
   `N` receive subapertures along the track. Echoes with the exact two-way path to each receiver; the Doppler-domain
   reconstruction of Krieger, Gebert and Moreira (2004); its noise cost against PRF, checked with white noise; the
   ghosts with one channel, after reconstruction, and with channel phase and gain errors. Five 2 m channels at
   1,700 Hz: ghosts from -1.5 dB to -32 dB for 0.8 dB of noise, and 76 km of swath where one channel gets 8 km.
   `examples/22_sar_wide_swath.py`.
-- `hf-link --view rel` charts the reliability by hour and frequency, with the most reliable frequency each hour
-  (`link.plot(view="rel")`, `link.best_reliable`).
+- **Every command runs in the tests.** 46 of the 84 commands were never run by a test. `tests/test_cli_smoke.py`
+  runs each once with small settings, the slowest only with `EW_TOOLBOX_SLOW=1`. The calculators are checked
+  against textbook values and their input checks (`tests/test_calculators_checks.py`). Coverage was 84% of
+  statements before these tests; `coverage` is now a dev dependency, and the README says how to run it.
+
+### Fixed
+
+- `hf-sounding-video` refuses a non-video `--out` with a clear message, rather than failing inside ffmpeg.
 
 ## 0.7.0 (2026-12-22)
 
