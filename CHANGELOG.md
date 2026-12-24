@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **Project page** (`docs/index.html`): a front page for the GitHub Pages site, which had none. It lists the
+  tests that check the models against outside references (VOACAP, ITURHFProp, IRI-2016, NEC-2, ITU-R
+  validation examples and others) with their tolerances, and a gallery of figures with the command that draws
+  each. It uses the demo's fonts and colours, and needs nothing from outside the repository.
+
 ## 0.8.0 (2026-12-24)
 
 Ready for hardware: driver and device checks, receive-only capture to SigMF and a step-by-step plan for the first
