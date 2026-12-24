@@ -4,6 +4,20 @@
 
 ### Added
 
+- **Hardware bring-up kit.**
+  - `hw-check`: which radio drivers and devices are installed and plugged in, with the fix for each problem.
+    `--probe` opens each radio found and listens for 10 ms.
+  - `iq-capture`: receive-only capture from a B205mini-i, B206mini-i, B210 (two coherent channels) or Pluto to
+    SigMF, with the level, clipping, DC, strongest lines and two-channel coherence, plus a spectrum plot.
+  - Both take `--dry-run`, which installs stand-in UHD, pyadi-iio and libiio modules (`ew_toolbox/iq/fakes.py`)
+    and runs the real code paths against them.
+  - `docs/hardware_day.md`: a step-by-step plan for the first session with the radios, with what each step
+    should show.
+  - `iq-loopback` also saves its capture as SigMF, and `iq-process` replays it.
+  - `df-file --cal-file` calibrates from a SigMF recording.
+  - `UHDRadio(rx_channels=2)` and `capture_rx` for the B210.
+  - `write_sigmf` takes `hw`, `datetime_utc` and extra global fields.
+
 - **Interference stripes in radar satellite images** (`ew_toolbox/sar/rfi.py`, `sar-rfi`): a noise jammer or a
   scanning pulsed radar in a C-band satellite's band, followed pulse by pulse through the satellite's antenna
   pattern and the processing, giving a stripe across the swath. `blanking_erp_w` gives the ERP that matches the

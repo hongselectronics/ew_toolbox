@@ -1,5 +1,8 @@
 # IQ front end and cabled SDR loopback
 
+For the first session with real radios, start with [`hardware_day.md`](hardware_day.md): driver checks,
+receive-only captures and two-channel coherence come before this loopback.
+
 The `ew_toolbox.iq` package closes the loop from waveform to PDWs:
 
 ```text
@@ -17,6 +20,8 @@ offset before scoring. Every run saves:
 
 - the raw capture (`.cf32`, interleaved float32 I/Q, the GNU Radio / SigMF `cf32_le` layout)
 - a JSON file with the scenario and radio settings
+- the same capture as SigMF (`.sigmf-data` and `.sigmf-meta`, with the scenario in `ew_toolbox:scenario`), which
+  `ew-toolbox iq-process --capture <prefix>.sigmf-meta` replays with nothing else
 - the detected PDWs (`_pdws.csv`)
 - a plot (`.png`)
 

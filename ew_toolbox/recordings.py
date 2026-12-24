@@ -137,8 +137,11 @@ def read_sigmf(path, samples: int | None = None, offset: int = 0) -> Recording:
 
 
 def write_sigmf(base, x, sample_rate: float, center_freq: float | None = None, datatype: str = "cf32_le",
-                description: str = "", annotations=None) -> tuple[Path, Path]:
-    """Write ``<base>.sigmf-data`` and ``<base>.sigmf-meta``; returns both paths."""
+                description: str = "", annotations=None, hw: str = "", datetime_utc: str = "",
+                extra: dict | None = None) -> tuple[Path, Path]:
+    """Write ``<base>.sigmf-data`` and ``<base>.sigmf-meta``; returns both paths. ``hw`` (``core:hw``) names the
+    receiver, ``datetime_utc`` (``core:datetime``, ISO 8601) the capture's start, and ``extra`` adds global
+    fields of its own namespace (such as ``"ew_toolbox:gain_db"``)."""
     base = Path(base)
     if base.suffix in (".sigmf-meta", ".sigmf-data"):
         base = base.with_suffix("")
@@ -151,7 +154,13 @@ def write_sigmf(base, x, sample_rate: float, center_freq: float | None = None, d
         glob["core:num_channels"] = int(x.shape[0])
     if description:
         glob["core:description"] = description
+    if hw:
+        glob["core:hw"] = hw
+    if extra:
+        glob.update(extra)
     cap = {"core:sample_start": 0}
+    if datetime_utc:
+        cap["core:datetime"] = datetime_utc
     if center_freq is not None:
         cap["core:frequency"] = float(center_freq)
     meta = {"global": glob, "captures": [cap], "annotations": list(annotations or [])}
