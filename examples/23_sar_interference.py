@@ -63,6 +63,23 @@ for lat in (0, 30, 45, 58, 70):
     cross = abs(((up - down + 180) % 360) - 180)
     print(f"latitude {lat:2d}: headings {up:5.1f} / {down:5.1f} deg, stripes cross at {min(cross, 180 - cross):4.1f} deg")
 
+# %% Finding stripes in products: two synthetic Sentinel-1-style products, then the same on real ones
+# sar-rfi-detect reads .SAFE folders or .zip files as they come from the Copernicus Data Space; here it makes
+# a synthetic pair from the model above (an invented site at 50 N, 100 W) and crosses their stripes.
+import tempfile
+
+from ew_toolbox.sar import products
+
+safes = products.synthetic_safe(tempfile.mkdtemp())
+prods = [products.read_product(s, decimate=2) for s in safes]
+found = [products.find_stripes(p) for p in prods]
+print("\n".join(products.lines(prods, found)))
+picks = [f[0][0] for f in found]
+located = products.cross(picks)
+print(f"located at {located[0]:.4f}, {located[1]:.4f} (the site is at 50, -100)")
+products.plot(prods, found, located, picks)
+# for real products, replace safes with your own paths, e.g. [r"C:\data\S1A_IW_GRDH_...zip", ...]
+
 # %% Try: a weaker jammer, or your own satellite and emitter
 weak = rfi.run(emitter=rfi.Emitter(kind="noise", erp_w=300.0), seed=2)
 print("\n".join(rfi.summary_lines(weak)[-3:]))

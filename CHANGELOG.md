@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Interference stripes in real products** (`ew_toolbox/sar/products.py`, `sar-rfi-detect`):
+  - reads Sentinel-1 ground-range products (`.SAFE` or `.zip`) or any image with a `.geo.json` sidecar;
+  - a TIFF reader for uncompressed strip and tile layouts that averages the image down while reading, plus a
+    writer;
+  - finds stripes block by block across the swath;
+  - crosses the stripes' ground lines from two or more products to locate the emitter, with an error ellipse;
+  - `synthetic_safe` and `--demo` make a synthetic pair from the `sar-rfi` model. Tested on synthetic products
+    only so far.
+
 - `hf-area` uses ITU-R P.533's long-distance method for receivers past 9,000 km, blended with the hops from 7,000,
   and matches `hf-link` there exactly. `p533long.long_paths` works out many paths in one batch (468 paths in
   0.4 s), so a whole-world map at 3 degrees takes about 12 seconds.

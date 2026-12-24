@@ -310,6 +310,33 @@ ew-toolbox sar-rfi                                    # 10 kW noise jammer, one 
 ew-toolbox sar-rfi --kind radar --passes-each 6       # a search radar, six passes each way
 ```
 
+### Finding stripes in real products
+
+`ew_toolbox.sar.products` (`ew-toolbox sar-rfi-detect`) runs the same idea on real data. It reads Sentinel-1
+ground-range products, as the `.SAFE` folder or the `.zip` it comes in, or any image with a `.geo.json` sidecar
+giving its corners. The measurement TIFF is read strip by strip from disk and averaged down as it goes, so an
+800 MB image needs a few megabytes of memory. The annotation file gives the grid of latitude and longitude, the
+pass direction and the heading.
+
+Stripes are found block by block across the swath, because the wide-swath mode images three sub-swaths and a
+stripe can sit in just one. A row counts when its median brightness stands out from a rolling median of the rows
+around it by more than 4 dB. Each stripe's centre row, traced across the swath on the ground, is a line the
+emitter lies on. Given products from both pass directions, the lines cross at the emitter:
+
+```bash
+ew-toolbox sar-rfi-detect --demo                        # two synthetic products, an invented site at 50 N, 100 W
+ew-toolbox sar-rfi-detect S1A_..._ASC.zip S1A_..._DSC.zip
+ew-toolbox sar-rfi-detect A.SAFE B.SAFE --pick 0 2      # cross product A's strongest stripe with B's third
+```
+
+![Two synthetic products: the stripes found and where they cross](sar_rfi/detect_demo.png)
+
+On the synthetic pair the crossing lands within 200 m of the site. Its error ellipse (6 by 2 km at 1 sigma) is set
+from the stripes' widths and is meant to be conservative: in real wide-swath products the beam is steered within
+each burst, which shifts and breaks up stripes, so expect a few kilometres. The detector has been tested on
+synthetic products only, not yet on a real one. The `.SAFE` layout and annotation fields it reads are the
+published Sentinel-1 product format.
+
 Simplified: flat earth within the scene; strip-map imaging (burst modes steer the beam and break a stripe into
 bursts); interference counted as noise of the right power after processing; invented sites; the satellite's
 pattern as a uniform aperture's `sinc^2`.
