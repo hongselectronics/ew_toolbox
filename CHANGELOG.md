@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Every command runs in the tests.** 46 of the 84 commands were never run by a test. `tests/test_cli_smoke.py`
+  runs each once with small settings, the slowest only with `EW_TOOLBOX_SLOW=1`. The calculators are checked
+  against textbook values and their input checks (`tests/test_calculators_checks.py`). Coverage was 84% of
+  statements before these tests; `coverage` is now a dev dependency, and the README says how to run it.
+- `hf-sounding-video` refuses a non-video `--out` with a clear message, rather than failing inside ffmpeg.
+
 - **Hardware bring-up kit.**
   - `hw-check`: which radio drivers and devices are installed and plugged in, with the fix for each problem.
     `--probe` opens each radio found and listens for 10 ms.

@@ -228,6 +228,17 @@ python -m pytest -q
 This installs the `ew-toolbox` command. `python -m ew_toolbox.cli` works the
 same way.
 
+The test suite takes about ten minutes. Every command is run at least once
+(`tests/test_cli_smoke.py`). The slowest commands and example scripts run only
+when asked, and a coverage report shows what no test reaches:
+
+```bash
+EW_TOOLBOX_SLOW=1 EW_TOOLBOX_SLOW_EXAMPLES=1 python -m pytest -q    # everything
+python -m coverage run --source=ew_toolbox -m pytest -q && python -m coverage report
+```
+
+(In PowerShell, set the variables first: `$env:EW_TOOLBOX_SLOW = "1"`.)
+
 For Spyder (or any editor that runs `# %%` cells), [`examples/`](examples) has
 a cell script for each part of the toolbox, [`docs/spyder.md`](docs/spyder.md)
 says how to point Spyder at the package, and [`docs/tour.md`](docs/tour.md) is a
