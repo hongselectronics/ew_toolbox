@@ -29,6 +29,12 @@
   command, `python -m ew_toolbox.cli` and `from ew_toolbox.cli import main` work as before.
 - The tests run in parallel with pytest-xdist (`python -m pytest -n auto`), now in the `dev` extra, and CI uses it.
 
+### Fixed
+
+- Two tests of the missing-driver messages (`test_hw_check_with_and_without_drivers`, `test_missing_driver_message`)
+  failed on a computer with UHD installed when run in parallel: they guessed whether UHD was installed from whether
+  an earlier test had imported it. They now hide UHD themselves, so they test the message everywhere.
+
 ## 0.8.0 (2026-12-24)
 
 Ready for hardware: driver and device checks, receive-only capture to SigMF and a step-by-step plan for the first
