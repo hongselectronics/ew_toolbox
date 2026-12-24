@@ -292,7 +292,7 @@ def _add_hf_commands(sub) -> None:
     sv.add_argument("--chirp-rate-khz-s", type=float, default=150.0,
                     help="Sets pitch: beat tone = chirp rate x group delay (150 kHz/s: 1500 km -> 750 Hz)")
     sv.add_argument("--coast-km", type=float, help="Land up to this ground range, ocean beyond")
-    sv.add_argument("--out", default="hf_sounding.mp4")
+    sv.add_argument("--out", default="hf_sounding.mp4", help="Video with sound: .mp4, .mkv or .mov")
     sv.add_argument("--wav", help="Also save the soundtrack as WAV")
     sv.add_argument("--spectrogram", help="Also save a spectrogram of the soundtrack (PNG)")
 
@@ -2086,6 +2086,9 @@ def _run_hf_command(args) -> None:
     elif args.cmd == "hf-sounding-video":
         from .hf.video import make_sounding_video
 
+        if not str(args.out).lower().endswith((".mp4", ".mkv", ".mov")):
+            raise SystemExit(f"--out {args.out}: the sounding video has a soundtrack, so it is written as .mp4, .mkv "
+                             "or .mov (use hf-sweep for a silent GIF)")
         freqs = np.arange(args.fmin, args.fmax + 1e-9, args.fstep)
         print(f"Rendering {freqs.size} frames ({freqs.size / args.fps:.0f} s of video); this takes a few minutes...")
 
