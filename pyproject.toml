@@ -14,7 +14,7 @@ authors = [{ name = "Jeremy Hong" }]
 keywords = ["electronic warfare", "ELINT", "ESM", "radar", "deinterleaving", "PRI", "signal processing"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "ruff>=0.6", "coverage>=7"]
+dev = ["pytest>=7", "pytest-xdist>=3", "ruff>=0.6", "coverage>=7"]
 video = ["imageio-ffmpeg>=0.4"]
 film = ["playwright>=1.40", "imageio-ffmpeg>=0.4"]
 crosscheck = ["ewgeo>=1.2; python_version >= '3.12'"]

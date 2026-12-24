@@ -224,13 +224,14 @@ Method details, design decisions and the current results are in
 git clone https://github.com/hongselectronics/ew_toolbox.git
 cd ew_toolbox
 python -m pip install -e ".[dev]"
-python -m pytest -q
+python -m pytest -q -n auto
 ```
 
 This installs the `ew-toolbox` command. `python -m ew_toolbox.cli` works the
 same way.
 
-The test suite takes about ten minutes. Every command is run at least once
+The test suite takes about fifteen minutes on one core; `-n auto` (pytest-xdist, in the `dev` extra) spreads it
+over every core, so four cores take about a quarter of that. Plain `python -m pytest -q` also works. Every command is run at least once
 (`tests/test_cli_smoke.py`). The slowest commands and example scripts run only
 when asked, and a coverage report shows what no test reaches:
 
@@ -1078,7 +1079,7 @@ python -m ew_toolbox.gui    # Tkinter GUI for the calculators
 
 ```text
 ew_toolbox/
-  calculators.py, cli.py, gui.py, plots.py   EW calculators, CLI, GUI
+  calculators.py, cli/, gui.py, plots.py    EW calculators, CLI, GUI
   gif.py          small animated GIFs from Matplotlib figures (one palette, changed pixels only)
   deinterleave/
     pdw.py          PDW container + CSV I/O
