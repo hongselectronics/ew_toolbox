@@ -22,6 +22,13 @@
   the panel builds both images strip by strip, and the two stripes' centre lines cross 125 m from the jammer,
   inside a 95 % ellipse of 1,074 by 170 m (`ew_toolbox.web.radar.locate`, from `ew_toolbox.sar.rfi`).
 
+### Changed
+
+- `ew_toolbox/cli.py` is now the package `ew_toolbox/cli/`: the parser and the dispatch in `__init__.py`, and each
+  area's commands in its own module (`_hf`, `_geoloc`, `_scenes`, `_iq`, `_deinterleave`). The `ew-toolbox`
+  command, `python -m ew_toolbox.cli` and `from ew_toolbox.cli import main` work as before.
+- The tests run in parallel with pytest-xdist (`python -m pytest -n auto`), now in the `dev` extra, and CI uses it.
+
 ## 0.8.0 (2026-12-24)
 
 Ready for hardware: driver and device checks, receive-only capture to SigMF and a step-by-step plan for the first
