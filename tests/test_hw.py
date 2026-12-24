@@ -65,7 +65,7 @@ def test_capture_warnings():
     assert any("overflows" in s for s in capmod.Capture(x * 0.1, 1e6, 1e8, "t", 0, overflows=3).lines())
 
 
-def test_hw_check_with_and_without_drivers():
+def test_hw_check_with_and_without_drivers(monkeypatch):
     with fakes.installed("B210"):
         checks = hw.check(probe=True)
     names = {c.name for c in checks if c.status == hw.OK}
@@ -73,10 +73,11 @@ def test_hw_check_with_and_without_drivers():
     assert not [c for c in checks if c.status == hw.FIX]
     listens = [c.detail for c in checks if c.name == "listen"]
     assert any("2 x 20000" in d for d in listens) and len(listens) == 2      # the B210 both ways, one Pluto
-    if "uhd" not in sys.modules:
+    with monkeypatch.context() as m:                    # as on a computer without UHD, even where it is installed
+        m.setitem(sys.modules, "uhd", None)
         bare = hw.check()
-        fix = [c for c in bare if c.status == hw.FIX and "UHD" in c.name]
-        assert fix and "conda install" in fix[0].fix
+    fix = [c for c in bare if c.status == hw.FIX and c.name.startswith("UHD Python API")]
+    assert fix and "conda install" in fix[0].fix
     assert "to fix" in hw.report([hw.Check(hw.FIX, "x", "y", "do this\nthen that")])
 
 

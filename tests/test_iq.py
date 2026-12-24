@@ -245,9 +245,8 @@ def test_pluto_backend_with_fake_driver(monkeypatch):
     assert a.pd > 0.9 and a.toa_err_ns_median < 100
 
 
-def test_missing_driver_message():
-    if "uhd" in sys.modules:
-        pytest.skip("real uhd installed")
+def test_missing_driver_message(monkeypatch):
+    monkeypatch.setitem(sys.modules, "uhd", None)       # as on a computer without UHD, even where it is installed
     with pytest.raises(RuntimeError, match="conda install"):
         open_radio("b205mini")
 
