@@ -232,8 +232,8 @@ def test_web_data_command(tmp_path, monkeypatch, capsys):
     cover_file = json.loads((out / "cover.json").read_text())
     assert cover_file["id"] == "cover" and [f["mhz"] for f in cover_file["freqs"]] == [14.0, 7.0] and "cover.json" in text
     sar_file = json.loads((out / "sar.json").read_text())
-    assert sorted(sar_file["more"]) == ["fakes", "ghosts", "height", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
-    for name in ("sar_spot.png", "sar_wake.png", "sar_ghosts.png", "sar_fakes.png", "sar_fringes.png", "sar_clean.png"):
+    assert sorted(sar_file["more"]) == ["fakes", "ghosts", "height", "locate", "spot", "wake"] and sar_file["more"]["height"]["profile"] is None     # open sea: no fringes
+    for name in ("sar_spot.png", "sar_wake.png", "sar_ghosts.png", "sar_fakes.png", "sar_locate.png", "sar_fringes.png", "sar_clean.png"):
         assert (out / name).stat().st_size > 500
     hunt_file = json.loads((out / "hunt.json").read_text())
     assert hunt_file["snaps"][-1]["axes_km"] == pytest.approx([0.178, 0.012], abs=0.002)
@@ -292,3 +292,23 @@ def test_film_script_cuts_the_readme_animation_from_shots_the_film_has():
         assert 0 <= start < end <= shots[(scene, cap)] and nth >= 1
     assert tool.software("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), SwiftShader driver)")
     assert not tool.software("ANGLE (NVIDIA, NVIDIA GeForce RTX 3090 Direct3D11 vs_5_0 ps_5_0, D3D11)")
+
+
+def test_radar_locate_scenario_crosses_two_stripes_at_the_jammer():
+    from ew_toolbox.web import radar
+
+    d = radar.locate()
+    sheet = d.pop("images")["sar_locate.png"]
+    assert sheet.dtype == np.uint8 and sheet.shape == (d["size"][1], 2 * d["size"][0])
+    a, b = d["passes"]
+    assert a["ascending"] and not b["ascending"] and 10 < d["cross_deg"] < 30
+    for p in (a, b):                                    # each stripe's line passes the jammer within a few sigma
+        q, u = np.array(p["point_m"]), np.array(p["dir"])
+        assert abs(q[0] * u[1] - q[1] * u[0]) < 4 * d["sigma_m"]
+        s0, s1 = np.array(p["stripe"])
+        assert np.hypot(*(s1 - s0)) == pytest.approx(d["swath_km"], rel=1e-3)
+    assert d["miss_m"] == pytest.approx(np.hypot(*d["found_m"]), abs=0.2)
+    e = np.array(d["ellipse_m"]) - d["found_m"]
+    ang = np.arctan2(-d["found_m"][1], -d["found_m"][0])           # the jammer seen from the crossing
+    rim = e[np.argmin(np.abs(np.angle(np.exp(1j * (np.arctan2(e[:, 1], e[:, 0]) - ang)))))]
+    assert np.hypot(*rim) > d["miss_m"]                              # inside its own 95 % ellipse
