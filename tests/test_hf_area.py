@@ -69,3 +69,21 @@ def test_snr_points_fixed_excess_matches_default_shape():
     b = snr_points((39.78, -84.08), when, 14.0, 70.0, lat, lon, excess_db=9.0)
     assert a[0].shape == b[0].shape == (3,) and np.isnan(a[0][2]) == np.isnan(b[0][2])
     assert np.allclose(np.nan_to_num(a[2]), np.nan_to_num(b[2]))
+
+
+def test_far_receivers_use_p533_long_method_like_hf_link():
+    from datetime import datetime
+
+    import numpy as np
+
+    from ew_toolbox.hf import link
+    from ew_toolbox.hf.area import snr_points
+
+    when = datetime(2026, 12, 21, 15)
+    lat, lon = np.array([-30.0, -33.0, 52.0]), np.array([114.0, 150.0, 0.0])
+    snr, mode, dist = snr_points((39.78, -84.08), when, 14.0, 70.0, lat, lon)
+    assert list(mode[:2]) == ["long", "long"] and dist[0] > 9000 and dist[2] < 7000
+    for k in range(2):
+        p = link.predict((39.78, -84.08), (lat[k], lon[k]), datetime(2026, 12, 21), 70.0, freqs=np.array([14.0]),
+                         hours=np.array([15.0]))
+        assert snr[k] == pytest.approx(p.snr_db[0, 0], abs=0.01)

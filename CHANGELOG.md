@@ -4,10 +4,9 @@
 
 ### Added
 
-- **Project page** (`docs/index.html`): a front page for the GitHub Pages site, which had none. It lists the
-  tests that check the models against outside references (VOACAP, ITURHFProp, IRI-2016, NEC-2, ITU-R
-  validation examples and others) with their tolerances, and a gallery of figures with the command that draws
-  each. It uses the demo's fonts and colours, and needs nothing from outside the repository.
+- `hf-area` uses ITU-R P.533's long-distance method for receivers past 9,000 km, blended with the hops from 7,000,
+  and matches `hf-link` there exactly. `p533long.long_paths` works out many paths in one batch (468 paths in
+  0.4 s), so a whole-world map at 3 degrees takes about 12 seconds.
 
 ## 0.8.0 (2026-12-24)
 
