@@ -621,6 +621,8 @@ def _add_scene_commands(sub) -> None:
     dfi.add_argument("--counterclockwise", action="store_true", help="Channels run counterclockwise round the circle")
     dfi.add_argument("--method", choices=["music", "capon", "bartlett", "watson-watt"], default="music")
     dfi.add_argument("--sources", type=int, default=1)
+    dfi.add_argument("--cal-file", help="Recording (SigMF, or raw with --channels) of a source at a known bearing, "
+                                        "for channel calibration")
     dfi.add_argument("--cal-npy", default=None, help="Recording of a source at a known bearing, for channel calibration")
     dfi.add_argument("--cal-az-deg", type=float, default=None)
     dfi.add_argument("--out", default="df_file.png")
@@ -916,10 +918,12 @@ def _df_file(args):
     if len(x) != arr.size:
         raise SystemExit(f"the recording has {len(x)} channels; the {arr.name} has {arr.size}")
     lines = [f"{arr.name} at {args.freq_mhz:g} MHz, {x.shape[1]} samples per channel"]
-    if args.cal_npy:
+    if args.cal_npy or getattr(args, "cal_file", None):
         if args.cal_az_deg is None:
-            raise SystemExit("--cal-npy needs --cal-az-deg, the calibration source's bearing")
-        g = estimate.calibrate(files.load_npy(args.cal_npy, arr.size), arr, f, np.radians(args.cal_az_deg))
+            raise SystemExit("calibration needs --cal-az-deg, the calibration source's bearing")
+        cal = (files.load_npy(args.cal_npy, arr.size) if args.cal_npy else
+               recordings.read(args.cal_file, channels=args.channels or args.elements, fmt=args.fmt).x)
+        g = estimate.calibrate(cal, arr, f, np.radians(args.cal_az_deg))
         x = estimate.apply_calibration(x, g)
         lines.append("  calibrated: channel phases " + ", ".join(f"{np.degrees(np.angle(v)):+.1f}" for v in g) + " deg")
     figs = {}
@@ -1026,6 +1030,28 @@ def _add_iq_commands(sub) -> None:
     sim.add_argument("--channels", type=int, default=0, help=_CHANNELS_HELP)
     sim.add_argument("--out-prefix", help="Save capture (.cf32), metadata (.json), PDWs (.csv) and a plot (.png)")
 
+    hc = sub.add_parser("hw-check", help="What radio drivers and devices are installed and plugged in, and what to fix")
+    hc.add_argument("--probe", action="store_true",
+                    help="Open each radio found and listen for 10 ms (receive only)")
+    hc.add_argument("--fc", type=float, default=915e6, help="Frequency to listen at with --probe, Hz")
+    hc.add_argument("--dry-run", action="store_true",
+                    help="Use stand-in drivers (a B210 and a Pluto) to rehearse with no radio attached")
+
+    cap = sub.add_parser("iq-capture", help="Receive-only capture from a USRP (B205mini-i, B206mini-i, B210) or Pluto "
+                                            "to SigMF, with its level, spectrum and (two channels) coherence")
+    cap.add_argument("--device", choices=DEVICE_KINDS, required=True)
+    cap.add_argument("--uhd-args", help='UHD device args, e.g. "serial=3456ABC"')
+    cap.add_argument("--pluto-uri", default="ip:192.168.2.1")
+    cap.add_argument("--fc", type=float, default=915e6, help="Centre frequency, Hz (default 915 MHz)")
+    cap.add_argument("--fs", type=float, default=2e6, help="Sample rate, Hz (default 2 MHz)")
+    cap.add_argument("--gain", type=float, help="Receive gain, dB (default 30)")
+    cap.add_argument("--seconds", type=float, default=0.5)
+    cap.add_argument("--channels", type=int, choices=[1, 2], default=1, help="2 on a B210: both receivers, coherent")
+    cap.add_argument("--antenna", default="RX2", help="UHD receive port (default RX2)")
+    cap.add_argument("--datatype", default="ci16_le", choices=["ci16_le", "cf32_le"])
+    cap.add_argument("--out", default="capture", help="Base name: writes <out>.sigmf-data, .sigmf-meta and .png")
+    cap.add_argument("--dry-run", action="store_true", help="Use a stand-in driver: rehearse with no radio attached")
+
     lb = sub.add_parser("iq-loopback", help="Cabled SDR loopback: play a generic scenario and capture it (30+ dB attenuator!)")
     _add_iq_scenario_args(lb)
     lb.add_argument("--tx-device", choices=DEVICE_KINDS, required=True)
@@ -1045,9 +1071,10 @@ def _add_iq_commands(sub) -> None:
     lb.add_argument("--i-have-an-attenuator", action="store_true",
                     help="Confirm TX is cabled to RX through >= 30 dB of attenuation with no antenna attached")
 
-    pr = sub.add_parser("iq-process", help="Re-run detection/deinterleaving on a saved capture (.cf32 + .json)")
+    pr = sub.add_parser("iq-process", help="Re-run detection/deinterleaving on a saved capture (.sigmf-meta, or "
+                                           ".cf32 with its .json)")
     pr.add_argument("--capture", required=True)
-    pr.add_argument("--meta", required=True)
+    pr.add_argument("--meta", help="The .json beside a .cf32 capture (a SigMF capture carries its own)")
     pr.add_argument("--method", choices=METHODS, default="sdif")
     pr.add_argument("--threshold-db", type=float, default=10.0)
     pr.add_argument("--channels", type=int, default=0, help=_CHANNELS_HELP)
@@ -1228,7 +1255,7 @@ def main() -> None:
     elif args.cmd in ("pdw-sim", "deinterleave", "stream-deinterleave", "elint-report", "benchmark", "plot-pdw"):
         _run_deinterleave_command(args)
 
-    elif args.cmd in ("iq-sim", "iq-loopback", "iq-process", "iq-waveform"):
+    elif args.cmd in ("iq-sim", "iq-loopback", "iq-process", "iq-waveform", "hw-check", "iq-capture"):
         _run_iq_command(args)
     elif args.cmd == "iq-channelize-demo":
         import numpy as np
@@ -2321,13 +2348,17 @@ def _save_run(prefix: str, wave, rx, meta: dict, result=None) -> None:
     import json
 
     from .iq import save_cf32
+    from .recordings import write_sigmf
 
     save_cf32(f"{prefix}.cf32", rx)
     meta = {**meta, "fs": wave.fs, "period_s": wave.period_s, "n_samples": int(rx.size),
             "format": "cf32_le (interleaved float32 I/Q)", "scenario": wave.scenario.to_dict()}
     with open(f"{prefix}.json", "w") as fh:
         json.dump(meta, fh, indent=2)
-    saved = [f"{prefix}.cf32", f"{prefix}.json"]
+    write_sigmf(prefix, rx, wave.fs, meta.get("fc_hz"), "cf32_le", description=str(meta.get("source", "")),
+                hw=str(meta.get("source", "")), extra={"ew_toolbox:scenario": wave.scenario.to_dict(),
+                                                       "ew_toolbox:period_s": wave.period_s})
+    saved = [f"{prefix}.cf32", f"{prefix}.json", f"{prefix}.sigmf-data", f"{prefix}.sigmf-meta"]
     if result is not None:
         from .deinterleave import PDWs
         from .deinterleave.plots import plot_pdws
@@ -2351,6 +2382,7 @@ def _print_scenario(wave) -> None:
 
 def _run_iq_command(args) -> None:
     import json
+    from pathlib import Path
 
     from .iq import format_report, load_cf32, run_pipeline, synthesize
     from .iq.detect import DetectorConfig
@@ -2377,6 +2409,32 @@ def _run_iq_command(args) -> None:
         wave.scenario.to_json(f"{args.out_prefix}_scenario.json")
         print(f"Saved {args.out_prefix}.cf32, {args.out_prefix}_truth.csv, {args.out_prefix}_scenario.json "
               f"(peak 0.7 full scale; truth freq = IF offset in Hz)")
+
+    elif args.cmd == "hw-check":
+        import contextlib
+
+        from . import hw
+        from .iq import fakes
+
+        with fakes.installed("B210") if args.dry_run else contextlib.nullcontext():
+            print(hw.report(hw.check(probe=args.probe or args.dry_run, fc=args.fc)))
+        if args.dry_run:
+            print("(dry run: stand-in drivers, no radio was used)")
+
+    elif args.cmd == "iq-capture":
+        import contextlib
+
+        from .iq import capture as capmod
+        from .iq import fakes
+
+        product = "B210" if args.channels == 2 or args.device == "b210" else "B205mini"
+        with fakes.installed(product) if args.dry_run else contextlib.nullcontext():
+            res = capmod.capture(args.device, fc=args.fc, fs=args.fs, gain_db=args.gain, seconds=args.seconds,
+                                 channels=args.channels, uhd_args=args.uhd_args, pluto_uri=args.pluto_uri,
+                                 antenna=args.antenna, datatype=args.datatype, out=args.out)
+        print("\n".join(res.lines()))
+        if args.dry_run:
+            print("(dry run: a stand-in driver, no radio was used)")
 
     elif args.cmd == "iq-loopback":
         from .iq.sdr import RadioSettings, loopback, open_radio
@@ -2412,10 +2470,22 @@ def _run_iq_command(args) -> None:
     elif args.cmd == "iq-process":
         from .deinterleave import Scenario
 
-        with open(args.meta) as fh:
-            meta = json.load(fh)
+        if str(args.capture).endswith((".sigmf-meta", ".sigmf-data")):
+            from .recordings import read_sigmf
+
+            rec = read_sigmf(args.capture)
+            glob = json.loads(Path(str(args.capture)).with_suffix(".sigmf-meta").read_text())["global"]
+            if "ew_toolbox:scenario" not in glob:
+                raise SystemExit(f"{args.capture} has no ew_toolbox:scenario: it was not made by iq-loopback")
+            meta = {"scenario": glob["ew_toolbox:scenario"], "fs": rec.sample_rate}
+            rx = rec.x[0]
+        else:
+            if not args.meta:
+                raise SystemExit("a .cf32 capture needs --meta (its .json)")
+            with open(args.meta) as fh:
+                meta = json.load(fh)
+            rx = load_cf32(args.capture)
         wave = synthesize(Scenario.from_dict(meta["scenario"]), meta["fs"])
-        rx = load_cf32(args.capture)
         r = run_pipeline(wave, rx, wave.fs, args.method, detector=DetectorConfig(threshold_db=args.threshold_db),
                          channels=args.channels)
         print(format_report(r))

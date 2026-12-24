@@ -73,6 +73,13 @@ Limits: one signal in the band, a single-carrier linear modulation (not OFDM, FS
 already cut out of the recording (`--start`, `--samples`), and enough excess bandwidth (a roll-off of about
 0.2 or more) for the symbol-rate line to show.
 
+## Recording from a radio
+
+`ew-toolbox iq-capture` records straight to SigMF from a USRP or Pluto, without transmitting. It writes the
+receiver (`core:hw`), the start time (`core:datetime`), the frequency, and the gain (`ew_toolbox:gain_db`). A
+B210 recording with `--channels 2` interleaves both channels and can go straight to `df-file`, which also takes a
+SigMF calibration recording with `--cal-file`. See [`hardware_day.md`](hardware_day.md).
+
 ## Trying it before the hardware
 
 `iq-make` writes SigMF test recordings the toolbox can read back, and that other tools (SDR++, GNU Radio,

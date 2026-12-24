@@ -5,7 +5,13 @@ Supported radios
 * **USRP B205mini-i / B206mini-i** (and other B2xx) through UHD's Python API
   (``import uhd``). Both are 1x1 full duplex: TX on the ``TX/RX`` port,
   RX on ``RX2``. The B206mini-i needs UHD 4.9 or newer.
+* **USRP B210** through UHD as well, with ``rx_channels=2``: both receivers share one AD9361 and one local
+  oscillator, so their samples are coherent (direction finding), with a phase offset that changes at each tune
+  and has to be calibrated (:func:`ew_toolbox.df.estimate.calibrate`).
 * **ADALM-Pluto** through pyadi-iio (``import adi``). 1x1 full duplex.
+
+:meth:`UHDRadio.capture_rx` and :meth:`PlutoRadio.capture` also receive on their own, with no transmitter:
+``ew-toolbox iq-capture``. A receive-only capture may use an antenna, but keep any input under -15 dBm.
 
 The TX side plays the waveform **cyclically**. The RX side captures a block
 of samples once the transmitter has settled. TX and RX may be the same radio
@@ -29,7 +35,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-UHD_KINDS = ("b205mini", "b206mini", "uhd")
+UHD_KINDS = ("b205mini", "b206mini", "b210", "uhd")
 DEVICE_KINDS = (*UHD_KINDS, "pluto", "sim")
 
 
@@ -59,12 +65,18 @@ class UHDRadio:
     DEFAULT_TX_GAIN = 50.0
     DEFAULT_RX_GAIN = 30.0
 
-    def __init__(self, args: str = "type=b200", tx_antenna: str = "TX/RX", rx_antenna: str = "RX2"):
+    def __init__(self, args: str = "type=b200", tx_antenna: str = "TX/RX", rx_antenna: str = "RX2",
+                 rx_channels: int = 1):
         uhd = _need("uhd", 'Install UHD with: conda install -c conda-forge "uhd>=4.9"  (then run uhd_images_downloader)')
         self.uhd = uhd
         self.usrp = uhd.usrp.MultiUSRP(args)
         self.args = args
         self.tx_antenna, self.rx_antenna = tx_antenna, rx_antenna
+        self.rx_channels = int(rx_channels)
+        if self.rx_channels == 2:              # B210: both receivers of side A
+            self.usrp.set_rx_subdev_spec(uhd.usrp.SubdevSpec("A:A A:B"), 0)
+        elif self.rx_channels != 1:
+            raise ValueError("rx_channels is 1, or 2 on a B210")
         self._tx_thread: threading.Thread | None = None
         self._tx_stop = threading.Event()
         self.tx_underflows = 0
@@ -72,9 +84,14 @@ class UHDRadio:
 
     def describe(self) -> str:
         try:
-            return f"UHD {self.usrp.get_mboard_name()} ({self.args})"
+            name = self.usrp.get_mboard_name()
         except Exception:  # pragma: no cover
-            return f"UHD ({self.args})"
+            name = ""
+        try:
+            serial = dict(self.usrp.get_usrp_rx_info(0)).get("mboard_serial", "")
+        except Exception:  # pragma: no cover
+            serial = ""
+        return f"UHD {name}{' serial ' + serial if serial else ''} ({self.args})".replace("UHD  ", "UHD ")
 
     def configure_tx(self, s: RadioSettings) -> None:
         u, ch = self.usrp, 0
@@ -85,12 +102,13 @@ class UHDRadio:
         u.set_tx_antenna(self.tx_antenna, ch)
 
     def configure_rx(self, s: RadioSettings) -> None:
-        u, ch = self.usrp, 0
-        u.set_rx_rate(s.fs, ch)
-        u.set_rx_freq(self.uhd.types.TuneRequest(s.fc), ch)
-        u.set_rx_gain(self.DEFAULT_RX_GAIN if s.rx_gain_db is None else s.rx_gain_db, ch)
-        u.set_rx_bandwidth(s.bandwidth or s.fs, ch)
-        u.set_rx_antenna(self.rx_antenna, ch)
+        u = self.usrp
+        for ch in range(self.rx_channels):
+            u.set_rx_rate(s.fs, ch)
+            u.set_rx_freq(self.uhd.types.TuneRequest(s.fc), ch)
+            u.set_rx_gain(self.DEFAULT_RX_GAIN if s.rx_gain_db is None else s.rx_gain_db, ch)
+            u.set_rx_bandwidth(s.bandwidth or s.fs, ch)
+            u.set_rx_antenna(self.rx_antenna, ch)
 
     def start_tx(self, iq: np.ndarray) -> None:
         uhd = self.uhd
@@ -121,17 +139,25 @@ class UHDRadio:
             self._tx_thread = None
 
     def capture(self, n: int) -> np.ndarray:
+        """``n`` samples from the first receive channel."""
+        return self.capture_rx(n)[0]
+
+    def capture_rx(self, n: int) -> np.ndarray:
+        """``n`` samples from every receive channel at once: (channels, n)."""
         uhd = self.uhd
+        nch = self.rx_channels
         st_args = uhd.usrp.StreamArgs("fc32", "sc16")
-        st_args.channels = [0]
+        st_args.channels = list(range(nch))
         streamer = self.usrp.get_rx_stream(st_args)
         spp = streamer.get_max_num_samps()
-        out = np.zeros(n, dtype=np.complex64)
-        buf = np.zeros((1, spp), dtype=np.complex64)
+        out = np.zeros((nch, n), dtype=np.complex64)
+        buf = np.zeros((nch, spp), dtype=np.complex64)
         md = uhd.types.RXMetadata()
         cmd = uhd.types.StreamCMD(uhd.types.StreamMode.num_done)
         cmd.num_samps = n
-        cmd.stream_now = True
+        cmd.stream_now = nch == 1
+        if nch > 1:                            # start both channels together, a little in the future
+            cmd.time_spec = uhd.types.TimeSpec(self.usrp.get_time_now().get_real_secs() + 0.05)
         streamer.issue_stream_cmd(cmd)
         got = 0
         while got < n:
@@ -144,7 +170,7 @@ class UHDRadio:
             if md.error_code != uhd.types.RXMetadataErrorCode.none:
                 raise RuntimeError(f"UHD receive error: {md.strerror()}")
             k = min(k, n - got)
-            out[got:got + k] = buf[0, :k]
+            out[:, got:got + k] = buf[:, :k]
             got += k
         if got < n:
             raise RuntimeError(f"UHD capture ended early ({got}/{n} samples)")
@@ -208,6 +234,12 @@ class PlutoRadio:
         self.sdr.rx()  # discard: first buffer can hold stale samples
         return (np.asarray(self.sdr.rx()) / self.RX_SCALE).astype(np.complex64)
 
+    def capture_rx(self, n: int) -> np.ndarray:
+        return self.capture(n)[None, :]
+
+    def hw_name(self) -> str:
+        return "ADALM-Pluto"
+
     def close(self) -> None:
         self.stop_tx()
 
@@ -215,16 +247,20 @@ class PlutoRadio:
 # ---------------------------------------------------------------------------
 
 def open_radio(kind: str, uhd_args: str | None = None, pluto_uri: str = "ip:192.168.2.1",
-               tx_antenna: str = "TX/RX", rx_antenna: str = "RX2"):
+               tx_antenna: str = "TX/RX", rx_antenna: str = "RX2", rx_channels: int = 1):
     kind = kind.lower()
     if kind == "sim":
-        return SimulatedRadio()
+        return SimulatedRadio(rx_channels=rx_channels)
     if kind == "pluto":
+        if rx_channels != 1:
+            raise ValueError("the Pluto has one receive channel here")
         return PlutoRadio(pluto_uri)
     if kind in UHD_KINDS:
-        # B205mini-i and B206mini-i both enumerate under UHD's b200 driver. With
+        # B205mini-i, B206mini-i and B210 all enumerate under UHD's b200 driver. With
         # more than one B2xx attached, pass uhd_args="serial=..." (see uhd_find_devices).
-        return UHDRadio(uhd_args or "type=b200", tx_antenna, rx_antenna)
+        if rx_channels == 2 and kind != "b210" and kind != "uhd":
+            raise ValueError(f"{kind} has one receive channel; two need a B210")
+        return UHDRadio(uhd_args or "type=b200", tx_antenna, rx_antenna, rx_channels)
     raise ValueError(f"device must be one of {DEVICE_KINDS}")
 
 
@@ -251,10 +287,12 @@ class SimulatedRadio:
     """Stand-in radio for tests and dry runs: cyclic playback through
     :func:`ew_toolbox.iq.waveform.simulate_channel`."""
 
-    def __init__(self, snr_db: float = 45.0, delay_s: float = 0.0137, cfo_hz: float = 2.5e3, gain_db: float = -6.0, seed: int = 0):
+    def __init__(self, snr_db: float = 45.0, delay_s: float = 0.0137, cfo_hz: float = 2.5e3, gain_db: float = -6.0,
+                 seed: int = 0, rx_channels: int = 1):
         self.kw = dict(snr_db=snr_db, delay_s=delay_s, cfo_hz=cfo_hz, gain_db=gain_db, seed=seed)
         self._iq = None
         self.fs = None
+        self.rx_channels = int(rx_channels)
         self.tx_underflows = self.rx_overflows = 0
 
     def describe(self) -> str:
@@ -277,6 +315,21 @@ class SimulatedRadio:
         if self._iq is None:
             raise RuntimeError("nothing is transmitting")
         return simulate_channel(self._iq, self.fs, n, **self.kw)
+
+    def capture_rx(self, n: int) -> np.ndarray:
+        """With nothing transmitting: two tones in noise (one at a quarter of the rate, one weaker at -0.15 of it),
+        arriving at the channels with a fixed phase step, as a two-element array would see them."""
+        if self._iq is not None:
+            return np.vstack([self.capture(n)] * self.rx_channels)
+        rng = np.random.default_rng(self.kw["seed"])
+        t = np.arange(n) / self.fs
+        out = []
+        for ch in range(self.rx_channels):
+            s = (0.1 * np.exp(2j * np.pi * (0.25 * self.fs * t + 0.6 * ch))
+                 + 0.02 * np.exp(2j * np.pi * (-0.15 * self.fs * t - 1.1 * ch)))
+            s = s + 0.002 * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+            out.append(s.astype(np.complex64))
+        return np.vstack(out)
 
     def close(self):
         pass

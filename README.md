@@ -287,6 +287,21 @@ result = deinterleave(pdws, "sdif", DeinterleaveConfig(presort=True))
 print(score(sc, pdws.label, result))
 ```
 
+## Bringing up the radios
+
+`ew-toolbox hw-check` lists the radio drivers and devices that are installed and plugged in, with the fix for
+anything missing. With `--probe` it also opens each radio found and listens for a moment. `ew-toolbox iq-capture`
+records from a B205mini-i, B206mini-i, B210 (both channels, coherent) or Pluto to SigMF, without transmitting, and
+reports the level, clipping, the strongest lines and, for two channels, their coherence. Both take `--dry-run`,
+which swaps in stand-in drivers so every code path can be rehearsed with no radio attached.
+[`docs/hardware_day.md`](docs/hardware_day.md) is the step-by-step plan for the first session with the hardware.
+
+```bash
+ew-toolbox hw-check --dry-run                                # rehearse
+ew-toolbox hw-check --probe                                  # what is there, and does it stream
+ew-toolbox iq-capture --device b205mini --fc 98.0e6 --out fm # receive a known signal to SigMF
+```
+
 ## SDR loopback (IQ front end)
 
 The same scenarios can be played through real radios, **cabled TX → ≥30 dB
