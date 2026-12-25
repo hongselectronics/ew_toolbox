@@ -25,8 +25,8 @@ def write_data(out_dir: str = os.path.join(DOCS, "specan", "data"), log=None, **
     return path
 
 
-def single_file(out: str, scene: dict | None = None, page_dir: str = os.path.join(DOCS, "specan"), log=None) -> str:
-    """The view, its styles, fonts, scripts and scene in one HTML file."""
+def single_file(out: str, scene: dict | None = None, page_dir: str = os.path.join(DOCS, "specan"), log=None, inline_data: bool = True) -> str:
+    """The view, its styles, fonts, scripts and scene in one HTML file (or with the scene left in data/specan.json beside it)."""
     scene = scene or mission_scene(log=log)
     read = lambda *p: open(os.path.join(page_dir, *p), encoding="utf-8").read()            # noqa: E731
     html, css = read("index.html"), read("specan.css")
@@ -44,7 +44,8 @@ def single_file(out: str, scene: dict | None = None, page_dir: str = os.path.joi
     html = html.replace('<a href="../specan.md">how the analyzer is modelled</a>',
                         '<a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/specan.md">how the analyzer is modelled</a>')
     html = html.replace('<script type="module" src="js/app.js"></script>',
-                        f'<script type="application/json" id="scene-data">{data}</script>\n<script type="module">\n{core}\n{app}\n</script>')
+                        (f'<script type="application/json" id="scene-data">{data}</script>\n' if inline_data else "")
+                        + f'<script type="module">\n{core}\n{app}\n</script>')
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
     if log:
