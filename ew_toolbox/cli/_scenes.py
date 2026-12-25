@@ -262,6 +262,30 @@ def _add_scene_commands(sub) -> None:
                                                                        "the range of how it ends (20 takes about two minutes)")
     om.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of one run: the one --run names, or the protected one")
 
+    sa = sub.add_parser("specan-data", help="Rebuild the mock spectrum analyzer's scene (docs/specan/data/specan.json) from the mission on "
+                                            "the invented coast, or write the whole analyzer as one HTML file")
+    sa.add_argument("--out", default=None, help="Folder for specan.json (default: docs/specan/data in this checkout)")
+    sa.add_argument("--html", default=None, metavar="FILE", help="Also write the analyzer, its data and fonts as one HTML file that opens anywhere")
+    sa.add_argument("--seed", type=int, default=5)
+
+    ci = sub.add_parser("cmo-install", help="Copy the live bridge's Lua scripts into Command: Modern Operations' Lua folder")
+    ci.add_argument("--cmo", default=None, help="CMO's folder (default: the Steam install under Program Files (x86))")
+
+    cl = sub.add_parser("cmo-live", help="Serve the spectrum analyzer on this computer, fed live from CMO through the bridge "
+                                         "(open http://127.0.0.1:8781/specan/?live)")
+    cl.add_argument("--cmo", default=None, help="CMO's folder (default: the Steam install under Program Files (x86))")
+    cl.add_argument("--inst", default=None, help="The bridge file to watch (default: <cmo>/ImportExport/ewtb_live.inst)")
+    cl.add_argument("--rx", nargs="+", default=None, metavar="NAME", help="Receivers: player-side units whose names contain these "
+                                                                         "(default: up to 8, aircraft first)")
+    cl.add_argument("--port", type=int, default=8781)
+    cl.add_argument("--record", default=None, metavar="FILE", help="Also append every snapshot to this file, to replay later")
+    cl.add_argument("--replay", default=None, metavar="FILE", help="Play a recorded file instead of watching CMO")
+    cl.add_argument("--demo", action="store_true", help="Play a synthetic recording (no CMO needed)")
+    cl.add_argument("--speed", type=float, default=10.0, help="Replay speed, times scenario time (default 10)")
+    cl.add_argument("--db", default=None, metavar="FILE", help="CMO database to take signal parameters from (default: the one in "
+                                                              "<cmo>/DB whose sensor names match the scenario)")
+    cl.add_argument("--no-db", action="store_true", help="Use generic emitters only, not CMO's database")
+
     wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the scenes, "
                                          "and the chart's relief when given an elevation file")
     wd.add_argument("--out", default="docs/demo/data")
@@ -310,6 +334,48 @@ def _run_scene_command(args) -> None:
             from ..tacview.scenes import record_mission
 
             _save_acmi(record_mission(*play(run=args.run or "protected", seed=args.seed)), args.acmi)
+        return
+    if args.cmd == "cmo-install":
+        import os
+
+        from ..cmo.bridge import DEFAULT_CMO, install
+
+        lua = os.path.join(args.cmo or DEFAULT_CMO, "Lua")
+        if not os.path.isdir(lua):
+            raise SystemExit(f"No Lua folder at {lua}. Give CMO's folder with --cmo.")
+        for path in install(lua):
+            print(f"Copied {path}")
+        print("In CMO, open the scenario in the editor and run in the Lua console:  ScenEdit_RunScript('ewtb_install.lua')")
+        return
+    if args.cmd == "cmo-live":
+        import os
+        import tempfile
+
+        from ..cmo.bridge import DEFAULT_CMO, inst_path
+        from ..cmo.server import serve
+
+        replay_file = args.replay
+        if args.demo:
+            from ..cmo.demo import write
+
+            replay_file = write(os.path.join(tempfile.gettempdir(), "ewtb_demo.txt"))
+        from ..cmo.db import find
+
+        inst = args.inst or inst_path(args.cmo or DEFAULT_CMO)
+        db_paths = [] if args.no_db or args.demo else [args.db] if args.db else find(args.cmo or DEFAULT_CMO)
+        serve(inst=inst, replay_file=replay_file, port=args.port, receivers=args.rx, record_file=args.record, speed=args.speed,
+              db_paths=db_paths)
+        return
+    if args.cmd == "specan-data":
+        import json
+
+        from ..specan.page import DOCS, single_file, write_data
+
+        print("Building the analyzer's scene: six runs of the mission, and the loss over the relief on every path...", flush=True)
+        path = write_data(args.out or f"{DOCS}/specan/data", log=print, seed=args.seed)
+        if args.html:
+            with open(path, encoding="utf-8") as f:
+                single_file(args.html, json.load(f), log=print)
         return
     if args.cmd == "web-data":
         from ..web import STRAIT, fetch_terrain, write_scenes

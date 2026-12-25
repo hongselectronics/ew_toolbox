@@ -671,6 +671,30 @@ echoes it cannot separate (`apparent`), a homing missile flown at two aircraft
 
 **Details:** [`docs/engagement.md`](docs/engagement.md).
 
+## Spectrum analyzer
+
+A mock spectrum analyzer in the browser (`docs/specan/`) for every receiver in the mission on the invented coast:
+swept and real-time (density) views, max hold, spectrogram, markers, presets per band, and a table of what is
+really on the air. It shows a fire-control radar's beam settling on the escort it has locked, PRF lines at narrow
+RBW, agile pulses scattering across X band, the jammer's noise blocks and a hopping radio link. The browser
+computes the traces itself from the scenario, so span, RBW and detector change while the mission plays; the same
+model in Python (`ew_toolbox.specan`) is tested against it.
+
+```bash
+ew-toolbox specan-data --html specan.html     # the whole analyzer in one file
+```
+
+It can also follow a scenario in **Command: Modern Operations** (Steam edition) live: a Lua script inside CMO
+writes a snapshot every two seconds, and `ew-toolbox cmo-live` turns each active radar into a generic emitter and
+serves the analyzer on your computer.
+
+```bash
+ew-toolbox cmo-install     # then, in CMO's Lua console: ScenEdit_RunScript('ewtb_install.lua')
+ew-toolbox cmo-live        # open http://127.0.0.1:8781/specan/?live
+```
+
+**Details:** [`docs/specan.md`](docs/specan.md), [`docs/cmo.md`](docs/cmo.md).
+
 ## Tacview
 
 ```bash

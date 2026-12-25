@@ -26,7 +26,7 @@ ew-toolbox = "ew_toolbox.cli:main"
 include = ["ew_toolbox*"]
 
 [tool.setuptools.package-data]
-ew_toolbox = ["data/*.npz", "data/*.shc"]
+ew_toolbox = ["data/*.npz", "data/*.shc", "cmo/lua/*.lua"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

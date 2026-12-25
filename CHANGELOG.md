@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Spectrum analyzer** (`docs/specan/`, `ew_toolbox/specan/`, `specan-data`): what an analyzer on any receiver in
+  the mission would show, swept or real-time.
+  - Emitters with notional signal parameters for the mission's radars, decoys, radio link, satellite terminal and
+    jammers, with timelines from each run (radiating, locks and the shorter pulse when locked, losses), and the
+    knife-edge loss over the relief on every path.
+  - Swept model: per-bucket look time, pulse lines, desensitization `20 log10(1.5 tau RBW)`, line spectra at RBW
+    under PRF / 3, frequency agility and hopping, peak, sample and RMS detectors, kTB + NF floor.
+  - Real-time model: FFT spectra drawn as a density display with persistence.
+  - The browser view computes everything itself; the Python model is the reference and a test compares the two.
+  - `ew-toolbox specan-data --html FILE` writes the analyzer, its data and fonts as one HTML file.
+- **Live from Command: Modern Operations** (`ew_toolbox/cmo/`, `cmo-install`, `cmo-live`): a Lua bridge for the
+  Steam edition writes a snapshot of the scenario into an `ImportExport` unit file's comment every 2 s; Python
+  watches it, turns active radars into generic emitters by role and range, and serves the analyzer locally with the
+  scenario, marking the emitters the player's side has heard. `--record`, `--replay` and `--demo` (synthetic).
+  With the game's own SQLite database (picked by matching sensor names), each sensor gets its listed band,
+  peak power, pulse width, PRF, beamwidths and scan; jammers with a frequency range come in as noise. Read
+  locally only; nothing from it is stored.
+
 ### Added
 
 - **Interference stripes in real products** (`ew_toolbox/sar/products.py`, `sar-rfi-detect`):

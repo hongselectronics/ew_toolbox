@@ -524,7 +524,7 @@ def main() -> None:
         plt.close(fig)
         print(f"Saved {args.out}")
 
-    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission"):
+    elif args.cmd in ("terrain-los", "satcom-link", "satcom-locate", "engage-demo", "tacview-stream", "web-data", "ops-mission", "specan-data", "cmo-install", "cmo-live"):
         _run_scene_command(args)
 
     elif args.cmd == "search-demo":
