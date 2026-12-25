@@ -192,13 +192,17 @@ def psd(y: np.ndarray, fs: float, nfft: int = 1024) -> tuple:
     return np.fft.fftshift(np.fft.fftfreq(nfft, 1 / fs)), acc / max(1, len(range(0, n, max(1, n // 4000))))
 
 
-def widths(f: np.ndarray, p: np.ndarray) -> dict:
+def widths(f: np.ndarray, p: np.ndarray, floor: float | None = None) -> dict:
     """Centre and widths from a spectrum: the floor, the occupied part (well above the floor, so a weak flat sweep
     still counts), and the widths 3/20/40 dB below the level across the occupied part."""
     ps = np.convolve(p, np.ones(5) / 5, mode="same")
     low = np.sort(ps)[: max(8, len(p) // 4)]
-    floor = float(np.median(low))
-    spread = float(np.std(low)) / floor                   # how much an averaged noise-only bin wanders
+    spread = float(np.std(low)) / float(np.median(low))   # how much an averaged noise-only bin wanders
+    if floor is None:
+        floor = float(np.median(low))
+    else:                                                 # a floor from the gaps between pulses: the quiet bins
+        floor = min(float(floor), float(np.median(low)))  # may all hold signal, so their spread says nothing
+        spread = 0.05
     thr = floor * (1 + max(6 * spread, 0.1))
     k = int(np.argmax(ps))
     occ = ps > thr
@@ -227,6 +231,21 @@ def widths(f: np.ndarray, p: np.ndarray) -> dict:
     sig = float(p[lo:hi + 1].sum() - floor * (hi - lo + 1))
     out["snr_db"] = 10 * math.log10(max(sig, 1e-30) / (floor * (hi - lo + 1)))
     return out
+
+
+def _time_floor(y: np.ndarray, fs: float, p: np.ndarray) -> float | None:
+    """The noise floor from the quiet moments between pulses, for a signal that fills the whole channel (as a radar
+    wider than a 12 kHz KiwiSDR passband does): each frequency's 10th percentile over time, which for noise alone is
+    a tenth of its mean. None when the spectrum's own quietest bins already give a floor at least as low."""
+    nper = 64
+    S0 = spectrogram(y[: int(min(len(y), 4 * fs))], fs, nper, nper)
+    if S0.shape[0] < 50:
+        return None
+    noise = float(np.median(np.percentile(S0, 10, axis=0))) / 0.1054
+    scale = float(p.mean()) / float(S0.mean())
+    quiet = float(np.median(np.sort(p)[: max(8, len(p) // 4)]))
+    # the signal fills the channel when even the quietest quarter of the spectrum sits well over the gaps' noise
+    return noise * scale if noise * scale < 0.9 * quiet else None
 
 
 def spectrogram(y: np.ndarray, fs: float, nperseg: int, hop: int) -> np.ndarray:
@@ -579,7 +598,7 @@ def measure(y: np.ndarray, fs: float, tuned_hz: float = 0.0, max_paths: int = 12
     y = np.asarray(y, np.complex64)
     dur = len(y) / fs
     f, p = psd(y, fs)
-    wd = widths(f, p)
+    wd = widths(f, p, _time_floor(y, fs, p))
     width = max(wd["width"], 4 * (f[1] - f[0]))
     lo_f, hi_f = wd["centre"] - 0.6 * width, wd["centre"] + 0.6 * width
 

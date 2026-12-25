@@ -13,6 +13,14 @@
   - Names each signal from a radar list of 17 entries built from open sources (IARU Monitoring System, Signal
     Identification Wiki and others, each entry citing its own); a list of your own can add to it.
   - Merges stretches of listening, and flags one radar on several frequencies.
+  - Where is it: locates a radar from GNSS-timed recordings at several receivers (one matched filter for all,
+    arrival phases, a skywave delay model, grid search with a 95 % area, the list's sites checked), with a world map.
+- **Sources** (`ew_toolbox/sources/`): internet receivers into captures, KiwiSDR first. Reads and writes KiwiSDR's
+  GNSS-stamped IQ WAV files (true sample rate and sample times from the stamps), parses the public receiver list,
+  chooses free receivers with GNSS time, and records through KiwiSDR's own `kiwirecorder.py`, run as a separate
+  program. The list's page format and several recorder flags are untested against real receivers.
+- The radar measurement now works when a swept signal is wider than the channel (a 12 kHz KiwiSDR passband), taking
+  the noise floor from the gaps between pulses.
   - Tested on synthetic signals only so far.
 - **Spectrum analyzer** (`docs/specan/`, `ew_toolbox/specan/`, `specan-data`): what an analyzer on any receiver in
   the mission would show, swept or real-time.
