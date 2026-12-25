@@ -232,3 +232,14 @@ def test_live_scene_uses_the_database_and_falls_back(tmp_path):
     em = {e["id"]: e for e in live.scene()["emitters"]}
     assert em["red-site-1-7001"]["source"] == "db" and em["red-site-1-7001"]["pw_s"] == pytest.approx(1.5e-6)
     assert "source" not in em["red-site-1-7002"]                                                     # not in this database: generic
+
+
+def test_default_receivers_put_airborne_aircraft_first():
+    line = ("EWTB2;100;Blue;U,p1,Blue,Parked 1,Aircraft,10.0,-160.0,0.0,0.0,0.0;U,p2,Blue,Parked 2,Aircraft,10.0,-160.0,0.0,0.0,0.0;"
+            "U,s1,Blue,Ship,Ship,10.0,-160.1,0.0,0.0,15.0;U,f1,Blue,Bulldog #1,Aircraft,10.2,-160.0,9000.0,90.0,480.0")
+    live = LiveScene(max_receivers=2)
+    live.add(parse(line))
+    assert [r["name"] for r in live.scene()["receivers"]] == ["Bulldog #1", "Parked 1"]
+    live = LiveScene(receivers=["bulldog"])
+    live.add(parse(line))
+    assert [r["name"] for r in live.scene()["receivers"]] == ["Bulldog #1"]

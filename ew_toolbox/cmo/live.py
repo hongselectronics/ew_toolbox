@@ -129,8 +129,13 @@ class LiveScene:
         if self.want:
             chosen = [u for u in mine if any(w in u.name.lower() for w in self.want)]
         else:
-            air = [u for u in mine if "aircraft" in u.type.lower()]
-            chosen = (air + [u for u in mine if u not in air])[: self.max_receivers]
+            # airborne aircraft first (moving and off the ground), then the rest of the aircraft, then everything else
+            def rank(u):
+                air = "aircraft" in u.type.lower()
+                flying = air and (u.speed_kt > 30 or u.alt_m > 100)
+                return (0 if flying else 1 if air else 2, -u.speed_kt)
+
+            chosen = sorted(mine, key=rank)[: self.max_receivers]
         return chosen
 
     def scene(self) -> dict | None:
