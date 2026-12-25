@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · Spectrum analyzer</title>
+<meta name="description" content="A mock spectrum analyzer for every receiver in a simulated air-defence mission: swept and real-time views, computed from the scenario.">
+<link rel="stylesheet" href="specan.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><b>EW TOOLBOX</b><span>Spectrum analyzer</span></div>
+  <label class="pick">Run <select id="variant"></select></label>
+  <label class="pick">Receiver <select id="receiver"></select></label>
+  <div class="clock">
+    <button id="play" class="icon" aria-label="Play or pause" title="Play / pause (space)">❚❚</button>
+    <div class="speeds" id="speeds"></div>
+    <input id="scrub" type="range" min="0" max="2640" step="1" value="1040" aria-label="Mission time">
+    <output id="time">T+00:00:00</output>
+  </div>
+</header>
+
+<main>
+  <section class="instrument">
+    <div class="screen-wrap">
+      <canvas id="screen" aria-label="Spectrum analyzer display"></canvas>
+      <div id="lost" class="lost" hidden></div>
+    </div>
+    <div class="fall-wrap">
+      <canvas id="fall" aria-label="Spectrogram, newest at top"></canvas>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="keys">
+      <h2>Preset</h2>
+      <div id="presets" class="grid"></div>
+      <h2>Settings</h2>
+      <div class="row">
+        <div class="seg" id="mode"><button data-v="swept" aria-pressed="true">Swept</button><button data-v="rt">Real-time</button></div>
+        <div class="seg" id="det"><button data-v="peak" aria-pressed="true">Peak</button><button data-v="sample">Sample</button><button data-v="rms">RMS</button></div>
+      </div>
+      <div class="row">
+        <label class="small">RBW <select id="rbw"></select></label>
+        <label class="small">Ref <select id="ref"></select></label>
+        <label class="small">Persist <select id="persist"><option value="0.25">0.25 s</option><option value="1" selected>1 s</option><option value="4">4 s</option><option value="1e9">∞</option></select></label>
+      </div>
+      <div class="row">
+        <div class="seg" id="traces"><button data-v="hold" aria-pressed="true">Max hold</button><button data-v="avg">Average</button><button data-v="clear">Clear</button></div>
+      </div>
+      <div class="row">
+        <div class="seg" id="markers"><button data-v="peak">Peak</button><button data-v="next">Next peak</button><button data-v="zoom">Mkr → zoom</button><button data-v="off">Off</button></div>
+      </div>
+      <p class="hint">Drag on the screen to zoom, scroll to zoom about the cursor, click to put the marker on the nearest peak, double-click to go back to the preset.</p>
+    </section>
+
+    <section class="truth">
+      <h2>What is on the air <small>scenario truth, not what the receiver knows</small></h2>
+      <table id="truth"><thead><tr><th>Emitter</th><th>Freq</th><th>State</th><th class="num">At RX</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <section class="mapbox">
+      <canvas id="map" aria-label="Map of the invented coast with the receiver and what it hears"></canvas>
+      <ol id="events" class="events"></ol>
+    </section>
+  </aside>
+</main>
+
+<footer class="foot">Every emitter, site and parameter is invented. Levels come from the radar and propagation models in
+  <a href="https://github.com/hongselectronics/ew_toolbox">ew_toolbox</a>; see <a href="../specan.md">how the analyzer is modelled</a>.</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

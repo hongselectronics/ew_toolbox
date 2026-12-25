@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Spectrum analyzer** (`docs/specan/`, `ew_toolbox/specan/`, `specan-data`): what an analyzer on any receiver in
+  the mission would show, swept or real-time.
+  - Emitters with notional signal parameters for the mission's radars, decoys, radio link, satellite terminal and
+    jammers, with timelines from each run (radiating, locks and the shorter pulse when locked, losses), and the
+    knife-edge loss over the relief on every path.
+  - Swept model: per-bucket look time, pulse lines, desensitization `20 log10(1.5 tau RBW)`, line spectra at RBW
+    under PRF / 3, frequency agility and hopping, peak, sample and RMS detectors, kTB + NF floor.
+  - Real-time model: FFT spectra drawn as a density display with persistence.
+  - The browser view computes everything itself; the Python model is the reference and a test compares the two.
+  - `ew-toolbox specan-data --html FILE` writes the analyzer, its data and fonts as one HTML file.
+
 ### Added
 
 - **Interference stripes in real products** (`ew_toolbox/sar/products.py`, `sar-rfi-detect`):

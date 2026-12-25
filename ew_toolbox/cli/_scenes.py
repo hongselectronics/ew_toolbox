@@ -262,6 +262,12 @@ def _add_scene_commands(sub) -> None:
                                                                        "the range of how it ends (20 takes about two minutes)")
     om.add_argument("--acmi", default=None, help="Also write a Tacview recording (.acmi) of one run: the one --run names, or the protected one")
 
+    sa = sub.add_parser("specan-data", help="Rebuild the mock spectrum analyzer's scene (docs/specan/data/specan.json) from the mission on "
+                                            "the invented coast, or write the whole analyzer as one HTML file")
+    sa.add_argument("--out", default=None, help="Folder for specan.json (default: docs/specan/data in this checkout)")
+    sa.add_argument("--html", default=None, metavar="FILE", help="Also write the analyzer, its data and fonts as one HTML file that opens anywhere")
+    sa.add_argument("--seed", type=int, default=5)
+
     wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the scenes, "
                                          "and the chart's relief when given an elevation file")
     wd.add_argument("--out", default="docs/demo/data")
@@ -310,6 +316,17 @@ def _run_scene_command(args) -> None:
             from ..tacview.scenes import record_mission
 
             _save_acmi(record_mission(*play(run=args.run or "protected", seed=args.seed)), args.acmi)
+        return
+    if args.cmd == "specan-data":
+        import json
+
+        from ..specan.page import DOCS, single_file, write_data
+
+        print("Building the analyzer's scene: six runs of the mission, and the loss over the relief on every path...", flush=True)
+        path = write_data(args.out or f"{DOCS}/specan/data", log=print, seed=args.seed)
+        if args.html:
+            with open(path, encoding="utf-8") as f:
+                single_file(args.html, json.load(f), log=print)
         return
     if args.cmd == "web-data":
         from ..web import STRAIT, fetch_terrain, write_scenes
