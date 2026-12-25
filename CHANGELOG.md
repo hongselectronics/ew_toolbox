@@ -16,6 +16,9 @@
   Steam edition writes a snapshot of the scenario into an `ImportExport` unit file's comment every 2 s; Python
   watches it, turns active radars into generic emitters by role and range, and serves the analyzer locally with the
   scenario, marking the emitters the player's side has heard. `--record`, `--replay` and `--demo` (synthetic).
+  With the game's own SQLite database (picked by matching sensor names), each sensor gets its listed band,
+  peak power, pulse width, PRF, beamwidths and scan; jammers with a frequency range come in as noise. Read
+  locally only; nothing from it is stored.
 
 ### Added
 

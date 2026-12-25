@@ -83,8 +83,8 @@ def replay(path: str, speed: float = 10.0, sleep=None):
 
 
 def serve(inst: str | None = None, replay_file: str | None = None, port: int = 8781, receivers=None, record_file: str | None = None,
-          speed: float = 10.0, page_dir: str = DOCS, log=print) -> None:
-    state, live = _State(), LiveScene(receivers=receivers)
+          speed: float = 10.0, page_dir: str = DOCS, log=print, db_paths=None) -> None:
+    state, live = _State(), LiveScene(receivers=receivers, db_paths=db_paths, log=log)
     rec_f = open(record_file, "a", encoding="utf-8") if record_file else None
 
     def keep(snap):

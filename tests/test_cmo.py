@@ -160,3 +160,75 @@ function ScenEdit_ExportInst(s,u,f) EXPORTED=f.comment; FILE=f.filename; ANCHOR=
     L.execute("T = T + 1")
     L.execute(open(os.path.join(LUA_DIR, "ewtb_snap.lua"), encoding="utf-8").read())
     assert L.eval("EWTB_COUNT") == 1                                      # rate-limited to one snapshot every 2 s
+
+
+def _fake_db(path, rows, bands=()):
+    import sqlite3
+
+    from ew_toolbox.cmo.db import COLUMNS
+
+    cols = [c.strip() for c in COLUMNS.split(",")]
+    con = sqlite3.connect(path)
+    con.execute(f"CREATE TABLE DataSensor ({', '.join(cols)})")
+    con.execute("CREATE TABLE DataSensorFrequencySearchAndTrack (ID, Frequency)")
+    con.execute("CREATE TABLE DataSensorFrequencyIlluminate (ID, Frequency)")
+    for r in rows:
+        con.execute(f"INSERT INTO DataSensor ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [r.get(c, 0) for c in cols])
+    for table, dbid, code in bands:
+        con.execute(f"INSERT INTO {table} VALUES (?, ?)", (dbid, code))
+    con.commit()
+    con.close()
+    return str(path)
+
+
+# made-up sensors with the database's columns and units (W, microseconds, Hz, degrees, kHz)
+FAKE = [dict(ID=7001, Name="Search radar R", Type=2001, Role=2002, ScanInterval=6, FrequencyLower=2.9e9, FrequencyUpper=3.1e9,
+             RadarHorizontalBeamwidth=2.0, RadarVerticalBeamwidth=2.0, RadarPeakPower=400e3, RadarPulseWidth=1.5, RadarPRF=400),
+        dict(ID=7002, Name="Surface radar R", Type=2001, Role=2028, ScanInterval=3, RadarHorizontalBeamwidth=1.0, RadarVerticalBeamwidth=20.0,
+             RadarPeakPower=25e3, RadarPulseWidth=0.5, RadarPRF=1000),                                 # no frequency: only a band
+        dict(ID=7003, Name="Fire control R", Type=2001, Role=2201, ScanInterval=1, RadarHorizontalBeamwidthIlluminate=1.0,
+             RadarVerticalBeamwidthIlluminate=1.0, RadarPeakPowerIlluminate=5e3, RadarPulseWidthIlluminate=1000, RadarPRFIlluminate=10000),
+        dict(ID=7004, Name="Jammer R", Type=3002, Role=4001, FrequencyLower=8e9, FrequencyUpper=10e9, ECMGain=15.0, ECMPeakPower=1000.0,
+             ECMBandwidth=500000.0)]
+
+
+def test_database_gives_each_sensor_its_numbers(tmp_path):
+    from ew_toolbox.cmo.db import SensorDB
+
+    db = SensorDB(_fake_db(tmp_path / "DB3K_999.db3", FAKE, [("DataSensorFrequencySearchAndTrack", 7002, 1009),
+                                                             ("DataSensorFrequencyIlluminate", 7003, 1009)]))
+    p = db.params(7001, "Search radar R")
+    assert 2.9e9 <= p["f_hz"] <= 3.1e9 and p["pw_s"] == pytest.approx(1.5e-6) and p["pri_s"] == pytest.approx(1 / 400)
+    assert p["erp_dbw"] == pytest.approx(10 * np.log10(400e3) + 10 * np.log10(26000 / 4.0), abs=0.05)
+    assert p["ant"]["period_s"] == 6 and p["ant"]["beam_deg"] == 2.0
+    assert 8e9 <= db.params(7002, "Surface radar R")["f_hz"] <= 10e9                              # placed inside its I band
+    fire = db.params(7003, "Fire control R")                                                        # an illuminator's own fields
+    assert fire["cls"] == "fire" and fire["pw_s"] == pytest.approx(0.95e-4) and 8e9 <= fire["f_hz"] <= 10e9
+    jam = db.params(7004, "Jammer R")
+    assert jam["kind"] == "noise" and jam["f_hz"] == 9e9 and jam["bw_hz"] == 500e6 and jam["erp_dbw"] == 45.0
+    assert db.params(7001, "Some other radar") is None and db.params(1, "x") is None            # another database's id: not used
+
+
+def test_choose_keeps_the_database_the_scenario_uses(tmp_path):
+    from ew_toolbox.cmo.db import choose, find
+
+    (tmp_path / "DB").mkdir()
+    other = [dict(r, Name=r["Name"] + " (other)") for r in FAKE]
+    _fake_db(tmp_path / "DB" / "DB3K_998.db3", other)
+    _fake_db(tmp_path / "DB" / "CWDB_500.db3", FAKE)
+    paths = find(str(tmp_path))
+    assert [os.path.basename(p) for p in paths] == ["DB3K_998.db3", "CWDB_500.db3"]                 # newest first
+    db = choose(paths, [(7001, "Search radar R"), (7003, "Fire control R")])
+    assert os.path.basename(db.path) == "CWDB_500.db3"
+    assert choose(paths, [(1, "Nothing")]) is None
+
+
+def test_live_scene_uses_the_database_and_falls_back(tmp_path):
+    (tmp_path / "DB").mkdir()
+    path = _fake_db(tmp_path / "DB" / "DB3K_999.db3", FAKE[:1])
+    live = LiveScene(db_paths=[path])
+    for ln in snapshot_lines(duration_s=320.0):
+        live.add(parse(ln))
+    em = {e["id"]: e for e in live.scene()["emitters"]}
+    assert em["red-site-1-7001"]["source"] == "db" and em["red-site-1-7001"]["pw_s"] == pytest.approx(1.5e-6)
+    assert "source" not in em["red-site-1-7002"]                                                     # not in this database: generic

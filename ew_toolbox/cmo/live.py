@@ -84,7 +84,8 @@ def _mast_m(unit_type: str) -> float:
 class LiveScene:
     """Collects snapshots and writes the analyzer's scene from the last ``window_s`` of them."""
 
-    def __init__(self, receivers=None, max_receivers: int = 8, step_s: float = STEP_S, window_s: float = WINDOW_S, nf_db: float = 8.0):
+    def __init__(self, receivers=None, max_receivers: int = 8, step_s: float = STEP_S, window_s: float = WINDOW_S, nf_db: float = 8.0,
+                 db_paths=None, log=None):
         self.want = [r.lower() for r in receivers] if receivers else None
         self.max_receivers, self.step_s, self.window_s, self.nf_db = max_receivers, step_s, window_s, nf_db
         self.snaps: OrderedDict = OrderedDict()                     # scenario time -> Snapshot
@@ -95,6 +96,7 @@ class LiveScene:
         self.sides: dict = {}
         self.player = ""
         self.skipped_types: dict = {}
+        self.db_paths, self.db, self.log = list(db_paths or []), None, log
 
     def add(self, snap: Snapshot) -> None:
         if self.t0 is None:
@@ -105,6 +107,13 @@ class LiveScene:
             else:
                 self.ref = (0.0, 0.0)
         self.player = snap.player
+        if self.db is None and self.db_paths:
+            sensors = [(d, nm) for u in snap.units.values() for d, _, _, _, nm in u.sensors]
+            if sensors:
+                from .db import choose
+
+                self.db = choose(self.db_paths, sensors, log=self.log)
+                self.db_paths = []                                  # choose once
         self.snaps[snap.time] = snap
         for u in snap.units.values():
             self.names[u.guid], self.types[u.guid], self.sides[u.guid] = u.name, u.type, u.side
@@ -157,12 +166,13 @@ class LiveScene:
         for s, t in zip(snaps, times):
             for u in s.units.values():
                 for dbid, role, stype, rng, name in u.sensors:
-                    if stype not in RADAR_TYPES:
-                        self.skipped_types[stype] = name
-                        continue
                     eid = f"{u.guid}-{dbid}"
                     if eid not in emitters:
-                        p = emitter_params(dbid, role, rng)
+                        p = self.db.params(dbid, name) if self.db is not None else None
+                        if p is None and stype not in RADAR_TYPES:
+                            self.skipped_types[stype] = name
+                            continue
+                        p = p or emitter_params(dbid, role, rng)
                         p["ant"]["phase"] = round(_u(u.guid + str(dbid), "phase"), 4)
                         emitters[eid] = dict(id=eid, unit=u.guid, name=f"{u.name}: {name}", sensor=name, dbid=dbid, role=role, **p)
                     on.setdefault(eid, []).append(t)

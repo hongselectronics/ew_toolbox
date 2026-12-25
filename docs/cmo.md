@@ -47,8 +47,18 @@ top of `ew_toolbox/cmo/lua/ewtb_snap.lua`. The script only reads the scenario.
 
 ## What the analyzer makes of it
 
-CMO's Lua gives no frequencies or pulse parameters, so each active radar becomes a generic emitter of one of
-four classes, chosen from its role code and range: search (1.2 to 1.4 or 2.7 to 3.1 GHz, long pulses, turning
+**From CMO's own database.** CMO ships its databases as SQLite files in its `DB` folder, and their sensor table
+has, for most radars, the band, peak power, pulse width, PRF, beamwidths and scan interval, and for jammers the
+power, gain and bandwidth. `cmo-live` opens them read-only, keeps the one whose sensor names match what the
+scenario reports (each scenario uses one database, and ids differ between them), and gives each active sensor
+its own numbers: the frequency (inside its listed band where the database gives only a band), the pulse, and
+an ERP from the peak power and a gain worked out from the two beamwidths. An illuminator uses its illumination
+fields. A jammer with a listed frequency range becomes noise over its bandwidth (the column reads as kHz).
+Nothing from the database leaves your computer or goes into the repository; `--db FILE` picks a file and
+`--no-db` leaves the database out.
+
+**Generic, where the database says nothing.** CMO's Lua gives no frequencies or pulse parameters, so a sensor
+the database does not describe becomes a generic emitter of one of four classes, chosen from its role code and range: search (1.2 to 1.4 or 2.7 to 3.1 GHz, long pulses, turning
 every 6 to 12 s), surface and navigation (9.3 to 9.5 GHz), acquisition (5.4 to 5.9 GHz) and fire control
 (8.5 to 9.9 GHz, short pulses at a high rate). The exact frequency, pulse and scan come from a hash of the
 database id, so every radar of one type is on the same frequency and different types spread across the band.
@@ -59,8 +69,8 @@ None of it describes the real equipment; only the names come from the game, and 
 * The loss on a path is free space plus diffraction over a smooth 4/3 Earth (ITU-R P.526) beyond the radio
   horizon; CMO's relief is not available to Lua.
 * Positions are on a flat grid around your side's units, good to a fraction of a percent over a few hundred km.
-* Radars only so far (CMO's sensor type 2001 and its neighbours). Jammers and other emitters are counted and
-  left out until their type codes are known.
+* Radars, plus the jammers the database gives a frequency range for (sensor type 3002). Other sensor types are
+  left out.
 * The truth table marks an emitter **HEARD** when your side has an emission from it in the snapshot; the rest is
   what is on the air whether or not your side knows.
 

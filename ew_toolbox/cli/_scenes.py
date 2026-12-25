@@ -282,6 +282,9 @@ def _add_scene_commands(sub) -> None:
     cl.add_argument("--replay", default=None, metavar="FILE", help="Play a recorded file instead of watching CMO")
     cl.add_argument("--demo", action="store_true", help="Play a synthetic recording (no CMO needed)")
     cl.add_argument("--speed", type=float, default=10.0, help="Replay speed, times scenario time (default 10)")
+    cl.add_argument("--db", default=None, metavar="FILE", help="CMO database to take signal parameters from (default: the one in "
+                                                              "<cmo>/DB whose sensor names match the scenario)")
+    cl.add_argument("--no-db", action="store_true", help="Use generic emitters only, not CMO's database")
 
     wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the scenes, "
                                          "and the chart's relief when given an elevation file")
@@ -356,8 +359,12 @@ def _run_scene_command(args) -> None:
             from ..cmo.demo import write
 
             replay_file = write(os.path.join(tempfile.gettempdir(), "ewtb_demo.txt"))
+        from ..cmo.db import find
+
         inst = args.inst or inst_path(args.cmo or DEFAULT_CMO)
-        serve(inst=inst, replay_file=replay_file, port=args.port, receivers=args.rx, record_file=args.record, speed=args.speed)
+        db_paths = [] if args.no_db or args.demo else [args.db] if args.db else find(args.cmo or DEFAULT_CMO)
+        serve(inst=inst, replay_file=replay_file, port=args.port, receivers=args.rx, record_file=args.record, speed=args.speed,
+              db_paths=db_paths)
         return
     if args.cmd == "specan-data":
         import json
