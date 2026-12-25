@@ -201,7 +201,7 @@ function drawScreen() {
   g.font = '500 13px "Barlow Condensed", sans-serif'; g.textBaseline = 'middle';
   const text = (s, x, y, align = 'left', color = 'rgba(234,227,210,.66)') => { g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
   for (let i = 0; i <= 10; i += 1) text((S.ref - 10 * i).toFixed(0), B.x - 8, B.y + B.h * i / 10, 'right', i % 2 ? 'rgba(234,227,210,.38)' : 'rgba(234,227,210,.66)');
-  
+
   const af = axisFmt(f0, f1);
   for (let i = 0; i <= 10; i += 2) text(af(f0 + (f1 - f0) * i / 10), B.x + B.w * i / 10, B.y + B.h + 14, i === 0 ? 'left' : i === 10 ? 'right' : 'center');
   // annotation
