@@ -489,6 +489,26 @@ fill in at low angles as the ground improves; the horizontal ones stay put.
 **Details:** [`docs/hf.md`](docs/hf.md) and
 [`docs/hf_detection.md`](docs/hf_detection.md).
 
+## HF radar analyser
+
+![One radar signal: one period folded, its paths in delay and Doppler, and its pulse timing](docs/hfradar/signal.png)
+
+A tool of its own (`hf-radar-analyser`, `ew_toolbox/hfradar/`), inspired by
+[uhf_satcom's HF Radar Analyser](https://x.com/uhf_satcom). It finds every radar signal in an HF recording and
+measures each one: rate to a few parts in a million, pulse, sweep and waveform, widths, its pulse timing against an
+even clock, and its paths through the ionosphere in delay and Doppler. From those it works out the radar's range
+cell, unambiguous range, speed limit, compression and a rough distance from the hop delays, and names the signal
+from a list of 17 radars built from open sources, each entry citing its own (IARU Monitoring System, Signal
+Identification Wiki and others).
+
+```bash
+hf-radar-analyser --demo                         # a synthetic band with four radars
+hf-radar-analyser capture.sigmf-meta --overview list.png
+hf-radar-analyser --list                         # the radar list with its sites and sources
+```
+
+So far it has been tested on synthetic signals only. See [docs/hfradar.md](docs/hfradar.md).
+
 ## Streaming deinterleaving and emitter analysis
 
 ```bash
@@ -1148,6 +1168,12 @@ ew_toolbox/
   lpi/
     core.py         FMCW, Frank and P4 waveforms; pseudo-Wigner-Ville; cyclic profile; FMCW and code estimates; intercept budget
     demos.py        interception and budget scenes
+  hfradar/          HF radar analyser (its own command, hf-radar-analyser)
+    synth.py        HF radar signals through several ionospheric paths, for testing
+    measure.py      rate, pulse, sweep, waveform, widths, pulse timing and paths of one signal
+    band.py         finding the signals in a band, cutting out channels, merging stretches
+    library.py      the radar list (data/radars.json, open sources) and the matcher
+    plots.py, app.py  figures and the command
   drfm/
     core.py         chirp, matched filter, phase and amplitude DRFMs and their spurs, ISRJ, false targets, blanking
     demos.py        spur and ISRJ scenes
@@ -1236,6 +1262,7 @@ docs/
   monobit.md          monobit receiver model
   hf.md, hf/          HF propagation guide and figures
   hf_detection.md     skywave radar detection range by antenna and site
+  hfradar.md, hfradar/  HF radar analyser guide and figures
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
@@ -1304,6 +1331,7 @@ taken from them; each part is written from the open literature listed above.
 - [SignalRange](https://github.com/thkruz/SignalRange): a satellite link's equipment chain, uplink interference through a transponder, and finding the interferer.
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
+- [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 
 ## License
 

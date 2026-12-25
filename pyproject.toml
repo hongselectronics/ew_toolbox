@@ -21,12 +21,13 @@ crosscheck = ["ewgeo>=1.2; python_version >= '3.12'"]
 
 [project.scripts]
 ew-toolbox = "ew_toolbox.cli:main"
+hf-radar-analyser = "ew_toolbox.hfradar.app:main"
 
 [tool.setuptools.packages.find]
 include = ["ew_toolbox*"]
 
 [tool.setuptools.package-data]
-ew_toolbox = ["data/*.npz", "data/*.shc", "cmo/lua/*.lua"]
+ew_toolbox = ["data/*.npz", "data/*.shc", "cmo/lua/*.lua", "hfradar/data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
