@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **HF radar analyser** (`ew_toolbox/hfradar/`, its own command `hf-radar-analyser`, and
+  `examples/24_hf_radar_analyser.py`). Inspired by uhf_satcom's HF Radar Analyser (https://x.com/uhf_satcom).
+  - Finds the radar signals in a wideband recording and cuts each into a channel of its own.
+  - Measures each one: rate to a few parts in a million, pulse, sweep, waveform (swept pulses, continuous sweep,
+    switched sweep, plain or coded pulses), widths, SNR, pulse timing against an even clock, and paths in delay and
+    Doppler.
+  - Works out what the numbers mean for the radar: range cell, unambiguous range, speed, compression, and a rough
+    distance from the hop delays.
+  - Names each signal from a radar list of 17 entries built from open sources (IARU Monitoring System, Signal
+    Identification Wiki and others, each entry citing its own); a list of your own can add to it.
+  - Merges stretches of listening, and flags one radar on several frequencies.
+  - Tested on synthetic signals only so far.
 - **Spectrum analyzer** (`docs/specan/`, `ew_toolbox/specan/`, `specan-data`): what an analyzer on any receiver in
   the mission would show, swept or real-time.
   - Emitters with notional signal parameters for the mission's radars, decoys, radio link, satellite terminal and

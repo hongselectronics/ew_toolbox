@@ -1,0 +1,787 @@
+{
+  "about": "HF radars as open sources describe them. Inspired by uhf_satcom's HF Radar Analyser (https://x.com/uhf_satcom). Every entry lists where its numbers come from: the IARU Region 1 Monitoring System's radar notes, the Signal Identification Wiki, Wikipedia and the other pages named. Rates are pulses or sweeps a second; widths in kHz. Sites are given where a source gives coordinates, or, marked 'approx', where a source describes the place well enough to put it within a few kilometres.",
+  "version": 1,
+  "radars": [
+    {
+      "name": "29B6 Contayner",
+      "aliases": [
+        "29B6 Kontayner",
+        "Container",
+        "Konteyner"
+      ],
+      "country": "RUS",
+      "kind": "OTH",
+      "mhz": [
+        6.1,
+        32.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmop",
+          "rates": [
+            40.0
+          ],
+          "bandwidth_khz": [
+            12.0,
+            14.0
+          ],
+          "sweep": "up",
+          "note": "usual since about 2019"
+        },
+        {
+          "waveform": "fmop",
+          "rates": [
+            50.0,
+            25.0,
+            100.0
+          ],
+          "bandwidth_khz": [
+            12.0,
+            14.0
+          ],
+          "sweep": "up",
+          "note": "earlier or rarer rates"
+        }
+      ],
+      "sites": [
+        {
+          "name": "Kovylkino (receiver; transmitter now nearby)",
+          "lat": 53.9841,
+          "lon": 43.8427,
+          "role": "receiver"
+        },
+        {
+          "name": "Gorodets (old transmitter, dismantled 2018-19)",
+          "lat": 56.69328,
+          "lon": 43.48625,
+          "role": "transmitter, old"
+        },
+        {
+          "name": "Zeya (second station, built from about 2021)",
+          "lat": 53.720556,
+          "lon": 127.074167,
+          "role": "station"
+        }
+      ],
+      "notes": "Several beams at once on several frequencies; up to 5 transmissions in one band.",
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        },
+        {
+          "title": "Signal Identification Wiki: 29B6 'Kontayner' OTH Radar",
+          "url": "https://www.sigidwiki.com/wiki/29B6_'Kontayner'_OTH_Radar"
+        },
+        {
+          "title": "Wikipedia: Container radar",
+          "url": "https://en.wikipedia.org/wiki/Container_radar"
+        }
+      ]
+    },
+    {
+      "name": "29B6 Contayner sounder",
+      "aliases": [
+        "29B6 sounder"
+      ],
+      "country": "RUS",
+      "kind": "sounder",
+      "mhz": [
+        6.1,
+        32.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmop",
+          "rates": [
+            10.0
+          ],
+          "bandwidth_khz": [
+            10.0,
+            14.0
+          ],
+          "sweep": "down"
+        }
+      ],
+      "sites": [],
+      "notes": "Hops upward through the band, pauses near the top and starts again.",
+      "sources": [
+        {
+          "title": "Signal Identification Wiki: 29B6 'Kontayner' OTH Radar",
+          "url": "https://www.sigidwiki.com/wiki/29B6_'Kontayner'_OTH_Radar"
+        }
+      ]
+    },
+    {
+      "name": "PLUTO / PLUTO II",
+      "aliases": [
+        "PLUTO",
+        "PLUTO II"
+      ],
+      "country": "G",
+      "kind": "OTH",
+      "mhz": [
+        8.0,
+        38.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            50.0,
+            25.0
+          ],
+          "bandwidth_khz": [
+            20.0
+          ],
+          "sweep": "up"
+        },
+        {
+          "waveform": "fmcw",
+          "rates": [
+            12.5
+          ],
+          "bandwidth_khz": [
+            40.0,
+            20.0
+          ],
+          "sweep": "up"
+        },
+        {
+          "waveform": "fmcw",
+          "rates": [
+            50.0,
+            25.0,
+            12.5
+          ],
+          "bandwidth_khz": [
+            40.0,
+            80.0
+          ],
+          "sweep": "up",
+          "note": "rare widths"
+        }
+      ],
+      "sites": [
+        {
+          "name": "Akrotiri, Cyprus (transmitter, near the salt lake)",
+          "lat": 34.62,
+          "lon": 32.96,
+          "role": "transmitter",
+          "approx": true,
+          "note": "placed by the description: the transmitter antennas are near the Akrotiri salt lake"
+        },
+        {
+          "name": "Ayios Nikolaos, Cyprus (receiver, reported likely)",
+          "lat": 35.09306,
+          "lon": 33.88667,
+          "role": "receiver",
+          "approx": true
+        }
+      ],
+      "notes": "Up to 3 transmissions in one band.",
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        },
+        {
+          "title": "Signal Identification Wiki: PLUTO II OTH Radar",
+          "url": "https://sigidwiki.com/wiki/PLUTO_II_OTH_Radar"
+        },
+        {
+          "title": "I-56578 blog: PLUTO, UK RAF FMCW OTH radar",
+          "url": "https://i56578-swl.blogspot.com/2015/02/uk-oth-radar-pluto.html"
+        },
+        {
+          "title": "Wikipedia: Ayios Nikolaos Station",
+          "url": "https://en.wikipedia.org/wiki/Ayios_Nikolaos_Station"
+        }
+      ]
+    },
+    {
+      "name": "JORN",
+      "aliases": [
+        "Jindalee Operational Radar Network",
+        "Jindalee"
+      ],
+      "country": "AUS",
+      "kind": "OTH",
+      "mhz": [
+        5.7,
+        33.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            7.0,
+            5.0,
+            4.0
+          ],
+          "bandwidth_khz": [
+            10.0,
+            12.0,
+            15.0,
+            30.0
+          ],
+          "sweep": "up",
+          "bursts": true,
+          "note": "sounder: bursts of 64 or 128 sweeps with a short intro tone, hopping in 1 MHz steps"
+        },
+        {
+          "waveform": "fmcw",
+          "rates": [
+            67.0
+          ],
+          "bandwidth_khz": [
+            8.0,
+            10.0
+          ],
+          "sweep": "up",
+          "bursts": true,
+          "note": "repeating faster sweeps"
+        },
+        {
+          "waveform": "fmcw",
+          "rates": [],
+          "bandwidth_khz": [
+            10.0,
+            3.0,
+            12.0,
+            15.0,
+            30.0,
+            35.0,
+            40.0,
+            50.0,
+            60.0
+          ],
+          "sweep": "up",
+          "bursts": true,
+          "note": "main radar: sweep rate varies widely, 10 kHz most common"
+        }
+      ],
+      "sites": [
+        {
+          "name": "Alice Springs (1RSU)",
+          "lat": -22.9687326,
+          "lon": 134.4480177,
+          "role": "radar"
+        },
+        {
+          "name": "Laverton",
+          "lat": -28.3266877,
+          "lon": 122.0071657,
+          "role": "radar"
+        },
+        {
+          "name": "Longreach",
+          "lat": -23.6587489,
+          "lon": 144.1464585,
+          "role": "radar"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Signal Identification Wiki: Jindalee Operational Radar Network (JORN)",
+          "url": "https://www.sigidwiki.com/wiki/Jindalee_Operational_Radar_Network_(JORN)"
+        },
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "ROTHR",
+      "aliases": [
+        "Relocatable Over-the-Horizon Radar",
+        "AN/TPS-71"
+      ],
+      "country": "USA",
+      "kind": "OTH",
+      "mhz": [
+        5.0,
+        28.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            25.0,
+            32.0,
+            42.0
+          ],
+          "bandwidth_khz": [
+            8.0,
+            4.0,
+            16.0,
+            50.0,
+            100.0
+          ],
+          "sweep": "up",
+          "bursts": true,
+          "note": "bursts, often in pairs with the rate changing between them"
+        }
+      ],
+      "sites": [],
+      "notes": "Installations in Virginia, Texas and Puerto Rico (no coordinates in the source).",
+      "sources": [
+        {
+          "title": "Signal Identification Wiki: Relocatable Over-the-Horizon Radar (ROTHR)",
+          "url": "https://www.sigidwiki.com/wiki/Relocatable_Over-the-Horizon_Radar_(ROTHR)"
+        }
+      ]
+    },
+    {
+      "name": "CHN Foghorn",
+      "aliases": [
+        "Chinese 'Foghorn' OTH radar"
+      ],
+      "country": "CHN",
+      "kind": "OTH",
+      "mhz": [
+        7.0,
+        25.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            66.66,
+            50.0,
+            42.0,
+            83.3
+          ],
+          "bandwidth_khz": [
+            10.0
+          ],
+          "sweep": "up",
+          "bursts": true,
+          "note": "short bursts"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "CHN OTHR, 10 kHz, 50 sps",
+      "aliases": [],
+      "country": "CHN",
+      "kind": "OTH",
+      "mhz": [
+        14.0,
+        21.5
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            50.0
+          ],
+          "bandwidth_khz": [
+            10.0
+          ],
+          "sweep": "up"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "CHN OTHR, 10 kHz, 66.66 sps",
+      "aliases": [],
+      "country": "CHN",
+      "kind": "OTH",
+      "mhz": [
+        14.0,
+        14.4
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            66.66
+          ],
+          "bandwidth_khz": [
+            10.0
+          ],
+          "sweep": "up",
+          "note": "continuous, unlike Foghorn's bursts"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "CHN OTHR, 40 kHz",
+      "aliases": [],
+      "country": "CHN",
+      "kind": "OTH",
+      "mhz": [
+        14.0,
+        21.5
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            10.0,
+            20.0
+          ],
+          "bandwidth_khz": [
+            40.0
+          ],
+          "sweep": "up"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "CHN wideband OTHR",
+      "aliases": [
+        "Chinese 160 kHz-wide OTH radar"
+      ],
+      "country": "CHN",
+      "kind": "OTH",
+      "mhz": [
+        7.0,
+        25.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            10.0
+          ],
+          "bandwidth_khz": [
+            160.0
+          ],
+          "sweep": "up",
+          "bursts": true,
+          "note": "continuous, or bursts of about 50 s every 90 s"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "Iranian OTHR",
+      "aliases": [
+        "IRN OTHR"
+      ],
+      "country": "IRN",
+      "kind": "OTH",
+      "mhz": [
+        28.0,
+        29.7
+      ],
+      "modes": [
+        {
+          "waveform": "amop",
+          "rates": [
+            150.0,
+            313.0,
+            226.0,
+            333.0,
+            307.0,
+            870.0
+          ],
+          "bandwidth_khz": [
+            45.0
+          ],
+          "bursts": true,
+          "note": "bursts usually alternating two rates; often heard on 28860 kHz"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "CODAR SeaSonde",
+      "aliases": [
+        "CODAR"
+      ],
+      "country": "",
+      "kind": "ocean",
+      "mhz": [
+        4.4,
+        50.0
+      ],
+      "bands_mhz": [
+        [
+          4.438,
+          4.488
+        ],
+        [
+          5.25,
+          5.275
+        ],
+        [
+          9.305,
+          9.355
+        ],
+        [
+          13.45,
+          13.55
+        ],
+        [
+          16.1,
+          16.2
+        ],
+        [
+          24.45,
+          24.65
+        ],
+        [
+          26.2,
+          26.42
+        ],
+        [
+          39.0,
+          40.0
+        ],
+        [
+          42.0,
+          42.5
+        ]
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            1.0,
+            2.0
+          ],
+          "bandwidth_khz": [
+            25.0,
+            50.0,
+            100.0,
+            150.0,
+            200.0
+          ],
+          "sweep": "either",
+          "switched": true,
+          "note": "interrupted sweep, switched on half the time; GPS-timed so stations can share a frequency"
+        }
+      ],
+      "sites": [],
+      "notes": "Hundreds of coastal stations worldwide; the bands are those the ITU set aside for ocean radars.",
+      "sources": [
+        {
+          "title": "Signal Identification Wiki: CODAR",
+          "url": "https://sigidwiki.com/wiki/CODAR"
+        },
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        },
+        {
+          "title": "Hydro International: proliferation of SeaSonde coastal current-mapping radars",
+          "url": "https://www.hydro-international.com/content/article/proliferation-seasonde-coastal-current-mapping-radars"
+        }
+      ]
+    },
+    {
+      "name": "WERA",
+      "aliases": [
+        "WavE RAdar",
+        "Helzel WERA"
+      ],
+      "country": "",
+      "kind": "ocean",
+      "mhz": [
+        4.0,
+        48.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            2.0,
+            3.33,
+            4.0,
+            5.0,
+            10.0
+          ],
+          "bandwidth_khz": [
+            50.0,
+            100.0,
+            150.0,
+            250.0,
+            500.0
+          ],
+          "sweep": "up",
+          "note": "continuous sweep of typically 0.3 s, usually 100 kHz wide"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "Radartutorial: OTH oceanography radar WERA",
+          "url": "https://www.radartutorial.eu/19.kartei/10.weather/karte012.en.html"
+        },
+        {
+          "title": "Helzel: FMcw radar WERA (FCC filing)",
+          "url": "https://fcc.report/ELS/South-Florida-University-of-College-of-Marine-Science/0061-EX-ML-2007/85546.pdf"
+        }
+      ]
+    },
+    {
+      "name": "SuperDARN",
+      "aliases": [
+        "Super Dual Auroral Radar Network"
+      ],
+      "country": "",
+      "kind": "research",
+      "mhz": [
+        8.0,
+        20.0
+      ],
+      "modes": [
+        {
+          "waveform": "pulse",
+          "rates": [],
+          "bandwidth_khz": [
+            5.0
+          ],
+          "bursts": true,
+          "note": "bursts of various lengths"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "Unidentified, 10 kHz at 100 a second",
+      "aliases": [
+        "XXX radar 10K0E 100 sps"
+      ],
+      "country": "",
+      "kind": "unknown",
+      "mhz": [
+        3.0,
+        30.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            100.0
+          ],
+          "bandwidth_khz": [
+            10.0
+          ],
+          "sweep": "up"
+        }
+      ],
+      "sites": [],
+      "notes": "Very rare; possibly from the UK base in Cyprus.",
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "Unidentified, 60 kHz at 86 a second",
+      "aliases": [
+        "XXX radar 60 kHz 86 sps"
+      ],
+      "country": "",
+      "kind": "unknown",
+      "mhz": [
+        3.0,
+        30.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            86.0
+          ],
+          "bandwidth_khz": [
+            60.0
+          ],
+          "sweep": "up"
+        }
+      ],
+      "sites": [],
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    },
+    {
+      "name": "Unidentified, 4 kHz at 25 a second",
+      "aliases": [
+        "XXX radar 4 kHz 25 sps"
+      ],
+      "country": "",
+      "kind": "unknown",
+      "mhz": [
+        3.0,
+        30.0
+      ],
+      "modes": [
+        {
+          "waveform": "fmcw",
+          "rates": [
+            25.0
+          ],
+          "bandwidth_khz": [
+            4.0
+          ],
+          "sweep": "up"
+        }
+      ],
+      "sites": [],
+      "notes": "Very rare; possibly from the UK base in Cyprus.",
+      "sources": [
+        {
+          "title": "IARU R1 Monitoring System: radars",
+          "url": "https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/"
+        }
+      ]
+    }
+  ]
+}
