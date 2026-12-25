@@ -173,3 +173,50 @@ def test_command(tmp_path, monkeypatch, capsys):
     assert app.main(["--list"]) == 0
     listing = capsys.readouterr().out
     assert "Kovylkino" in listing and "sigidwiki" in listing and "uhf_satcom" in listing
+
+
+def test_where_is_it_from_simulated_arrivals():
+    from ew_toolbox.hfradar import locate as L
+    rx = [("Isere", 45.2, 5.7), ("Assen", 53.0, 6.6), ("Sweden", 59.3, 18.0), ("N Uist", 57.6, -7.4),
+          ("Augusta", -34.3, 115.2), ("Strathbogie", -36.8, 145.7), ("Montana", 47.5, -111.3), ("Chiba", 35.6, 140.1)]
+    sites = L.known_sites(library.load(user=False))
+    arr = L.simulate(53.98, 43.84, rx, 0.025, layer_km=280, seed=1)       # the locator assumes 300 km
+    fix = L.locate(arr, 0.025, sites=sites)
+    assert L.great_circle_km(fix.lat, fix.lon, 53.98, 43.84) < 150 and len(fix.agree) == len(rx)
+    assert fix.fits[0][1] == "29B6 Contayner" and fix.fits[0][3]                # the site in the list fits
+    few = L.locate(L.simulate(53.98, 43.84, rx[:4], 0.025, seed=1), 0.025)   # Europe only: a much bigger area
+    assert few.area_deg2 > 20 * fix.area_deg2
+
+
+def test_where_is_it_from_kiwisdr_files(tmp_path):
+    """Six KiwiSDR files, each from its own clock and start, with the radar's delay to each receiver: written in the
+    KiwiSDR layout, read back, timed with one matched filter and located."""
+    from ew_toolbox.hfradar import locate as L
+    from ew_toolbox.sources import kiwi
+    from ew_toolbox.sources.base import Receiver
+    rx = [("Isere", 45.2, 5.7), ("Assen", 53.0, 6.6), ("Sweden", 59.3, 18.0), ("NUist", 57.6, -7.4),
+          ("Montana", 47.5, -111.3), ("Chiba", 35.6, 140.1)]
+    caps = []
+    for i, (name, la, lo) in enumerate(rx):
+        tau = float(L.skywave_delay_s(L.great_circle_km(53.98, 43.84, la, lo), 285.0))
+        fs4 = 48000 * (1 + (i - 2.5) * 2e-6)
+        sc = synth.Scene(synth.preset("fmop40"), [synth.Path(tau), synth.Path(tau + 0.5e-3, -3, 0.2)], snr_db=6,
+                         start_s=1000.0 + 0.137 * i)
+        y, fsc = band.channel(synth.received(sc, fs4, 12.0, seed=i), fs4, 0.0, 3000.0, oversample=4.0, min_fs=1)
+        p = kiwi.write_kiwi_wav(tmp_path / f"k_{name}_6337000_iq.wav", y, 12000, t0_s=1000.0 + 0.137 * i,
+                                fs_true=fsc, jitter_s=1e-6, seed=i)
+        caps.append(kiwi.read_kiwi_wav(p, receiver=Receiver(name, lat=la, lon=lo, gps=True)))
+    arr, ref = L.arrivals(caps)
+    assert ref.rate_hz == pytest.approx(40.0, rel=1e-4)
+    fix = L.locate(arr, ref.period_s, sites=L.known_sites(library.load(user=False)))
+    assert L.great_circle_km(fix.lat, fix.lon, 53.98, 43.84) < 100 and len(fix.agree) == 6
+    assert fix.fits[0][1] == "29B6 Contayner" and fix.fits[0][3]
+
+
+def test_where_demo_command(tmp_path, monkeypatch, capsys):
+    import matplotlib
+    matplotlib.use("Agg")
+    monkeypatch.chdir(tmp_path)
+    assert app.main(["--where-demo", "--where-out", "w.png"]) == 0
+    out = capsys.readouterr().out
+    assert "9 of 9 receivers agree" in out and "29B6 Contayner, Kovylkino" in out and (tmp_path / "w.png").exists()

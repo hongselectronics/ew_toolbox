@@ -509,6 +509,12 @@ hf-radar-analyser --list                         # the radar list with its sites
 
 So far it has been tested on synthetic signals only. See [docs/hfradar.md](docs/hfradar.md).
 
+**Where is it.** Recordings of the same radar from several receivers that keep GNSS time (KiwiSDRs) locate it from
+the differences in arrival time through a skywave delay model, and check the sites in the radar list against the
+fix (`--where`, `--where-demo`; [docs/hfradar.md](docs/hfradar.md#where-is-it)). Internet receivers come in through
+`ew_toolbox/sources/` ([docs/sources.md](docs/sources.md)): the public KiwiSDR list, recording through KiwiSDR's own
+client, and its GNSS-stamped IQ files. Tried on synthetic signals only so far.
+
 ## Streaming deinterleaving and emitter analysis
 
 ```bash
@@ -1173,7 +1179,9 @@ ew_toolbox/
     measure.py      rate, pulse, sweep, waveform, widths, pulse timing and paths of one signal
     band.py         finding the signals in a band, cutting out channels, merging stretches
     library.py      the radar list (data/radars.json, open sources) and the matcher
+    locate.py       where is it: arrival phases at several receivers, skywave delays, the fix and its map
     plots.py, app.py  figures and the command
+  sources/          internet receivers into captures (KiwiSDR: public list, recorder, GNSS-stamped IQ files)
   drfm/
     core.py         chirp, matched filter, phase and amplitude DRFMs and their spurs, ISRJ, false targets, blanking
     demos.py        spur and ISRJ scenes
@@ -1263,6 +1271,7 @@ docs/
   hf.md, hf/          HF propagation guide and figures
   hf_detection.md     skywave radar detection range by antenna and site
   hfradar.md, hfradar/  HF radar analyser guide and figures
+  sources.md        internet receivers (KiwiSDR)
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars

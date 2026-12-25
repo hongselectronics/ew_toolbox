@@ -81,7 +81,43 @@ one radar.
 - Bursts (JORN, ROTHR, Foghorn) are measured within the stretch they fill; alternating rates within one stretch
   aren't separated yet.
 
+## Where is it
+
+![Where is it: the fix from nine receivers, and the close-up with the 95 % area and the sites in the list](hfradar/where.png)
+
+A radar heard at several receivers that all keep GNSS time can be located from the differences in when its pulses
+arrive, the way uhf_satcom's "Where is it?" map does with KiwiSDRs.
+
+1. Each recording is read with its time stamps (a KiwiSDR IQ file carries a GNSS stamp on every block, which also
+   gives that receiver's true sample rate).
+2. The strongest recording is measured once, and its matched filter is run over every recording, so every receiver
+   times the same feature of the same waveform. Each receiver's arrival is a phase within one period, on GNSS time.
+3. A grid search over the Earth compares those phases with a skywave delay model: the fewest hops of at most
+   3800 km off a layer 300 km up (ground wave under 60 km). The unknown emission time is taken out by a weighted
+   circular mean, so only differences matter. The best cell is refined, and the area where the fit is within the 95 %
+   bound is shaded.
+4. Every site in the radar list is checked: its distance from the fix and whether it fits.
+
+```bash
+hf-radar-analyser --where-demo                       # simulated arrivals at nine receivers, saves hf_radar_where.png
+hf-radar-analyser --where k_*.wav --receiver Isere=45.2,5.7 --receiver Assen=53.0,6.6 ...
+hf-radar-analyser --kiwi-list --freq-khz 6337 --near 52,10        # free public KiwiSDRs with GNSS time
+hf-radar-analyser --kiwi host1:8073 --kiwi host2:8073,53.0,6.6,Assen --freq-khz 6337 --rec-seconds 30 --where
+```
+
+Receiver positions come from `--receiver NAME=LAT,LON` (matched against the file name), from the `gnss_pos/NAME.txt`
+files KiwiSDR's recorder writes, or from `--kiwi HOST:PORT,LAT,LON,NAME`. `--dry-run` with `--kiwi` prints the
+recorder command instead of running it. Recording needs KiwiSDR's own Python client; see [sources](sources.md).
+
+**How good is it?** With receivers on several continents the fix lands within about 20 to 110 km in simulation,
+even with the real layer 20 km off what the model assumes. Receivers in one region give a long band rather than a
+spot (Europe alone: a strip about 2000 square degrees). The skywave model is simple: real paths with tilted layers,
+E-layer hops or a long path will put the fix off, and a receiver that took a different mode shows up as one that
+doesn't agree. A synthetic run through the whole KiwiSDR file path (six files with their own clocks and starts,
+written and read back in KiwiSDR's format) lands 14 km off with the right site inside the area; **real KiwiSDR
+recordings haven't been tried yet.**
+
 ## Coming next
 
-Internet receivers as sources: KiwiSDR first (GNSS-timestamped IQ from receivers worldwide, which also lets
-"where is it" locate a radar by time difference of arrival), then SpyServer and rtl_tcp for wider band searches.
+SpyServer and rtl_tcp sources for wider band searches, and receivers chosen and recorded from the analyser in one
+step.
