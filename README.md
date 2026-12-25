@@ -690,7 +690,7 @@ serves the analyzer on your computer.
 
 ```bash
 ew-toolbox cmo-install     # then, in CMO's Lua console: ScenEdit_RunScript('ewtb_install.lua')
-ew-toolbox cmo-live        # open http://127.0.0.1:8765/specan/?live
+ew-toolbox cmo-live        # open http://127.0.0.1:8781/specan/?live
 ```
 
 **Details:** [`docs/specan.md`](docs/specan.md), [`docs/cmo.md`](docs/cmo.md).

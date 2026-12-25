@@ -33,7 +33,7 @@ event; `ewtb_uninstall.lua` takes it out again. Then:
 ew-toolbox cmo-live
 ```
 
-and open `http://127.0.0.1:8765/specan/?live`. Start or resume the scenario; the page follows the newest
+and open `http://127.0.0.1:8781/specan/?live`. Start or resume the scenario; the page follows the newest
 snapshot. `--rx` picks the receivers by name (`--rx Hawkeye Growler`); otherwise the first eight units of
 your side are offered, aircraft first. `--record FILE` keeps every snapshot, and `--replay FILE` plays them
 back later without CMO. `--demo` plays a synthetic recording, to try the page without the game.

@@ -125,10 +125,10 @@ scene's site, look direction, sector, hour, aircraft and radar are arguments of 
 The page loads its data with `fetch`, so open it through a web server rather than as a file:
 
 ```
-python -m http.server 8765 --directory docs/demo
+python -m http.server 8781 --directory docs/demo
 ```
 
-then browse to `http://localhost:8765`. `#hunt`, `#scan`, `#sar`, `#stand`, `#form`, `#ops`, `#oth` and `#film`
+then browse to `http://localhost:8781`. `#hunt`, `#scan`, `#sar`, `#stand`, `#form`, `#ops`, `#oth` and `#film`
 at the end of the address open a scene or the film directly.
 
 ## Rendering the film

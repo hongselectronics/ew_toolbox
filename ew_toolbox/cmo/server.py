@@ -2,7 +2,7 @@
 
 ``ew-toolbox cmo-live`` watches ``ImportExport/ewtb_live.inst``, builds the analyzer's scene from the
 snapshots (:class:`.live.LiveScene`) and serves ``docs/`` with the scene at ``/specan/live.json``. Open
-``http://127.0.0.1:8765/specan/?live`` and the page polls it. It listens on 127.0.0.1 only.
+``http://127.0.0.1:8781/specan/?live`` and the page polls it. It listens on 127.0.0.1 only.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def replay(path: str, speed: float = 10.0, sleep=None):
         yield snap
 
 
-def serve(inst: str | None = None, replay_file: str | None = None, port: int = 8765, receivers=None, record_file: str | None = None,
+def serve(inst: str | None = None, replay_file: str | None = None, port: int = 8781, receivers=None, record_file: str | None = None,
           speed: float = 10.0, page_dir: str = DOCS, log=print) -> None:
     state, live = _State(), LiveScene(receivers=receivers)
     rec_f = open(record_file, "a", encoding="utf-8") if record_file else None
@@ -92,10 +92,13 @@ def serve(inst: str | None = None, replay_file: str | None = None, port: int = 8
             rec_f.write(snap.raw + "\n")
             rec_f.flush()
 
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler(state, page_dir))
+    except OSError as e:
+        raise SystemExit(f"Port {port} is already in use ({e.strerror}). Pick another with --port, for example --port {port + 1}.")
     snaps = replay(replay_file, speed) if replay_file else watch(inst)
     t = threading.Thread(target=feed, args=(snaps, live, state, keep if rec_f else None, log), daemon=True)
     t.start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler(state, page_dir))
     src = replay_file or inst
     log(f"Watching {src}")
     log(f"Open http://127.0.0.1:{port}/specan/?live  (Ctrl+C stops)")

@@ -272,12 +272,12 @@ def _add_scene_commands(sub) -> None:
     ci.add_argument("--cmo", default=None, help="CMO's folder (default: the Steam install under Program Files (x86))")
 
     cl = sub.add_parser("cmo-live", help="Serve the spectrum analyzer on this computer, fed live from CMO through the bridge "
-                                         "(open http://127.0.0.1:8765/specan/?live)")
+                                         "(open http://127.0.0.1:8781/specan/?live)")
     cl.add_argument("--cmo", default=None, help="CMO's folder (default: the Steam install under Program Files (x86))")
     cl.add_argument("--inst", default=None, help="The bridge file to watch (default: <cmo>/ImportExport/ewtb_live.inst)")
     cl.add_argument("--rx", nargs="+", default=None, metavar="NAME", help="Receivers: player-side units whose names contain these "
                                                                          "(default: up to 8, aircraft first)")
-    cl.add_argument("--port", type=int, default=8765)
+    cl.add_argument("--port", type=int, default=8781)
     cl.add_argument("--record", default=None, metavar="FILE", help="Also append every snapshot to this file, to replay later")
     cl.add_argument("--replay", default=None, metavar="FILE", help="Play a recorded file instead of watching CMO")
     cl.add_argument("--demo", action="store_true", help="Play a synthetic recording (no CMO needed)")
