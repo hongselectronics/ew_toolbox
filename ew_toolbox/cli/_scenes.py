@@ -268,6 +268,21 @@ def _add_scene_commands(sub) -> None:
     sa.add_argument("--html", default=None, metavar="FILE", help="Also write the analyzer, its data and fonts as one HTML file that opens anywhere")
     sa.add_argument("--seed", type=int, default=5)
 
+    ci = sub.add_parser("cmo-install", help="Copy the live bridge's Lua scripts into Command: Modern Operations' Lua folder")
+    ci.add_argument("--cmo", default=None, help="CMO's folder (default: the Steam install under Program Files (x86))")
+
+    cl = sub.add_parser("cmo-live", help="Serve the spectrum analyzer on this computer, fed live from CMO through the bridge "
+                                         "(open http://127.0.0.1:8765/specan/?live)")
+    cl.add_argument("--cmo", default=None, help="CMO's folder (default: the Steam install under Program Files (x86))")
+    cl.add_argument("--inst", default=None, help="The bridge file to watch (default: <cmo>/ImportExport/ewtb_live.inst)")
+    cl.add_argument("--rx", nargs="+", default=None, metavar="NAME", help="Receivers: player-side units whose names contain these "
+                                                                         "(default: up to 8, aircraft first)")
+    cl.add_argument("--port", type=int, default=8765)
+    cl.add_argument("--record", default=None, metavar="FILE", help="Also append every snapshot to this file, to replay later")
+    cl.add_argument("--replay", default=None, metavar="FILE", help="Play a recorded file instead of watching CMO")
+    cl.add_argument("--demo", action="store_true", help="Play a synthetic recording (no CMO needed)")
+    cl.add_argument("--speed", type=float, default=10.0, help="Replay speed, times scenario time (default 10)")
+
     wd = sub.add_parser("web-data", help="Rebuild the data files the live 3D demo loads (docs/demo/data): the scenes, "
                                          "and the chart's relief when given an elevation file")
     wd.add_argument("--out", default="docs/demo/data")
@@ -316,6 +331,33 @@ def _run_scene_command(args) -> None:
             from ..tacview.scenes import record_mission
 
             _save_acmi(record_mission(*play(run=args.run or "protected", seed=args.seed)), args.acmi)
+        return
+    if args.cmd == "cmo-install":
+        import os
+
+        from ..cmo.bridge import DEFAULT_CMO, install
+
+        lua = os.path.join(args.cmo or DEFAULT_CMO, "Lua")
+        if not os.path.isdir(lua):
+            raise SystemExit(f"No Lua folder at {lua}. Give CMO's folder with --cmo.")
+        for path in install(lua):
+            print(f"Copied {path}")
+        print("In CMO, open the scenario in the editor and run in the Lua console:  ScenEdit_RunScript('ewtb_install.lua')")
+        return
+    if args.cmd == "cmo-live":
+        import os
+        import tempfile
+
+        from ..cmo.bridge import DEFAULT_CMO, inst_path
+        from ..cmo.server import serve
+
+        replay_file = args.replay
+        if args.demo:
+            from ..cmo.demo import write
+
+            replay_file = write(os.path.join(tempfile.gettempdir(), "ewtb_demo.txt"))
+        inst = args.inst or inst_path(args.cmo or DEFAULT_CMO)
+        serve(inst=inst, replay_file=replay_file, port=args.port, receivers=args.rx, record_file=args.record, speed=args.speed)
         return
     if args.cmd == "specan-data":
         import json

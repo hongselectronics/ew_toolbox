@@ -12,6 +12,10 @@
   - Real-time model: FFT spectra drawn as a density display with persistence.
   - The browser view computes everything itself; the Python model is the reference and a test compares the two.
   - `ew-toolbox specan-data --html FILE` writes the analyzer, its data and fonts as one HTML file.
+- **Live from Command: Modern Operations** (`ew_toolbox/cmo/`, `cmo-install`, `cmo-live`): a Lua bridge for the
+  Steam edition writes a snapshot of the scenario into an `ImportExport` unit file's comment every 2 s; Python
+  watches it, turns active radars into generic emitters by role and range, and serves the analyzer locally with the
+  scenario, marking the emitters the player's side has heard. `--record`, `--replay` and `--demo` (synthetic).
 
 ### Added
 

@@ -60,6 +60,7 @@ const DENS = lut([[3, 10, 26], [20, 52, 120], [30, 130, 190], [80, 220, 200], [2
 // ---------- state ----------
 let scene, view, vkey, rxId;
 let t = 1040, playing = true, speed = 1, lastReal = null, tPrev = 1040;
+let liveMode = false, liveRate = 1, liveSeen = null, liveReal = 0;
 const S = { mode: 'swept', f0: 0.1e9, f1: 10e9, fc: 9.11e9, span: 40e6, rbw: 3e6, det: 'peak', ref: -20, persist: 1, preset: 0 };
 let hold = null, avg = null, avgN = 0, last = null, live = null, cur = null, marker = null, holdOn = true, avgOn = false;
 let fallImg, fallCtx, fallTimes = [], dens = null, densWeight = 0, drag = null;
@@ -318,6 +319,7 @@ function state(em) {
   const locks = view.locksAt(em.id, t);
   if (locks.length) return ['lock', 'LOCK ' + locks.map((u) => u).join(' ')];
   if (em.kind === 'noise') return ['jam', 'JAMMING'];
+  if (v.heard && em.id in v.heard) return ['lock', 'HEARD'];
   return ['on', 'ON AIR'];
 }
 
@@ -368,7 +370,8 @@ function drawMap() {
     const radiating = view.emitters.some((em) => em.unit === u.id && view.on(em.id, t)) || scene.emitters.some((em) => em.unit === u.id && view.v.on[em.id]?.some(([a, b]) => t >= a && t < b));
     g.fillStyle = dead ? 'rgba(234,227,210,.25)' : u.side === 'blue' ? '#BDEFFF' : radiating ? '#FF3D9E' : 'rgba(234,227,210,.6)';
     if (u.flies) { g.beginPath(); g.arc(x, y, 2.6, 0, 2 * Math.PI); g.fill(); } else g.fillRect(x - 2.5, y - 2.5, 5, 5);
-    if (!dead && (u.role !== 'striker' || u.id === 'S1')) { g.fillStyle = 'rgba(234,227,210,.5)'; g.fillText(u.id, x + 5, y); }
+    const named = scene.live ? (u.id === rxId || view.emitters.some((em) => em.unit === u.id)) : (u.role !== 'striker' || u.id === 'S1');
+    if (!dead && named) { g.fillStyle = 'rgba(234,227,210,.5)'; g.fillText(u.label ?? u.id, x + 5, y); }
   }
   g.strokeStyle = '#BDEFFF'; g.lineWidth = 1.5; g.beginPath(); g.arc(rx, ry, 7, 0, 2 * Math.PI); g.stroke();
   g.fillStyle = 'rgba(234,227,210,.5)'; g.textAlign = 'right'; g.fillText('lines: what the receiver hears above its noise', MW - 6, MH - 9);
@@ -422,9 +425,43 @@ function syncControls() {
   $('persist').disabled = S.mode !== 'rt';
 }
 
-function setView() {
+function setView(keep = false) {
   view = new View(scene, vkey, rxId);
-  resetTraces();
+  if (!keep) resetTraces();
+}
+
+function fillPickers() {
+  const vs = $('variant'), rs = $('receiver');
+  vs.innerHTML = scene.order.map((k) => `<option value="${k}">${scene.variants[k].label}</option>`).join('');
+  vs.value = vkey;
+  rs.innerHTML = scene.receivers.map((r) => `<option value="${r.id}">${r.name}</option>`).join('');
+  rs.value = rxId;
+}
+
+// Live from CMO: the server rebuilds the scene from each snapshot; the page follows the newest moment, moving
+// between snapshots at the rate CMO's clock has been running.
+function takeLive(s) {
+  if (!s) return;
+  if (liveSeen !== null && s.scenario_time === liveSeen.scenario_time) return;
+  const nowReal = performance.now() / 1000;
+  if (liveSeen !== null && nowReal > liveReal) liveRate = Math.max(0, Math.min(1000, (s.scenario_time - liveSeen.scenario_time) / (nowReal - liveReal)));
+  liveSeen = s; liveReal = nowReal;
+  const first = !scene;
+  scene = s; vkey = 'live';
+  if (!scene.receivers.some((r) => r.id === rxId)) rxId = scene.receivers[0]?.id;
+  if (!rxId) return;
+  setView(!first);
+  fillPickers();
+  $('scrub').max = scene.duration;
+  if (first || t < scene.first || t > scene.duration || scene.duration - t > 6 * scene.step_s) setTime(Math.max(scene.first, scene.duration - scene.step_s));
+}
+
+async function pollLive() {
+  try {
+    const r = await fetch('live.json', { cache: 'no-store' });
+    takeLive(await r.json());
+  } catch (e) { /* the server is not up yet */ }
+  setTimeout(pollLive, 1000);
 }
 
 function setTime(nt) { t = Math.max(0, Math.min(scene.duration, nt)); tPrev = t; cur = null; }
@@ -447,14 +484,11 @@ function markerPeak(next = false) {
 function freqAtX(x) { const B = plotBox(), [f0, f1] = spanF(); return f0 + (f1 - f0) * Math.min(1, Math.max(0, (x - B.x) / B.w)); }
 
 function wire() {
-  const vs = $('variant');
-  vs.innerHTML = scene.order.map((k) => `<option value="${k}">${scene.variants[k].label}</option>`).join('');
-  vs.value = vkey;
+  const vs = $('variant'), rs = $('receiver');
+  fillPickers();
   vs.addEventListener('change', () => { vkey = vs.value; setView(); });
-  const rs = $('receiver');
-  rs.innerHTML = scene.receivers.map((r) => `<option value="${r.id}">${r.name}</option>`).join('');
-  rs.value = rxId;
   rs.addEventListener('change', () => { rxId = rs.value; setView(); });
+  if (liveMode) $('speeds').hidden = true;
   $('presets').innerHTML = PRESETS.map((p) => `<button>${p.name}<small>${p.sub}</small></button>`).join('');
   [...$('presets').children].forEach((b, i) => b.addEventListener('click', () => setPreset(i)));
   $('speeds').innerHTML = SPEEDS.map((s) => `<button aria-pressed="${s === speed}">${s}×</button>`).join('');
@@ -535,11 +569,12 @@ function frame(now) {
   const dtReal = lastReal === null ? 1 / 60 : Math.min(0.1, (now - lastReal) / 1000);
   lastReal = now;
   tPrev = t;
-  if (playing) { t += dtReal * speed; if (t >= scene.duration) { t = scene.duration; playing = false; $('play').textContent = '▶'; } }
+  if (playing && liveMode) t = Math.min(scene.duration, t + dtReal * liveRate);
+  else if (playing) { t += dtReal * speed; if (t >= scene.duration) { t = scene.duration; playing = false; $('play').textContent = '▶'; } }
   if (S.mode === 'rt') acquireRt(dtReal); else acquireSwept(dtReal);
   drawScreen(); drawFall();
   if (Math.floor(now / 250) !== truthAt) { truthAt = Math.floor(now / 250); drawTruth(); drawMap(); drawEvents(); }
-  $('time').textContent = clock(t);
+  $('time').textContent = liveMode ? 'LIVE ' + new Date((scene.scenario_time - scene.duration + t) * 1000).toISOString().slice(11, 19) + 'Z' : clock(t);
   if (document.activeElement !== $('scrub')) $('scrub').value = String(Math.round(t));
   const lost = !view.alive(rxId, t), box = $('lost');
   box.hidden = !lost;
@@ -550,18 +585,29 @@ function frame(now) {
 async function load() {
   const inline = document.getElementById('scene-data');
   if (inline) return JSON.parse(inline.textContent);
+  if (liveMode) {                               // wait for the first snapshot from CMO
+    $('lost').hidden = false;
+    $('lost').textContent = 'WAITING FOR CMO · run ew-toolbox cmo-live and start the scenario';
+    for (;;) {
+      try { const s = await (await fetch('live.json', { cache: 'no-store' })).json(); if (s && s.receivers.length) return s; } catch (e) { /* not up yet */ }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
   return (await fetch('data/specan.json')).json();
 }
 
+liveMode = new URLSearchParams(location.search).has('live');
 load().then((s) => {
-  scene = s; vkey = s.default; rxId = 'E1';
+  scene = null; vkey = s.default; rxId = liveMode ? null : 'E1';
+  if (liveMode) { takeLive(s); setTimeout(pollLive, 1000); } else scene = s;
   fallImg = document.createElement('canvas'); fallImg.width = POINTS; fallImg.height = FALL_ROWS; fallCtx = fallImg.getContext('2d');
   const q = new URLSearchParams(location.search);
   if (q.has('run') && s.variants[q.get('run')]) vkey = q.get('run');
   if (q.has('rx') && s.receivers.some((r) => r.id === q.get('rx'))) rxId = q.get('rx');
   if (q.has('t')) t = tPrev = +q.get('t');
   if (q.has('speed')) speed = +q.get('speed');
-  setView(); wire();
+  if (!liveMode) setView();
+  wire();
   setPreset(q.has('preset') ? +q.get('preset') : 0);
   if (q.has('paused')) { playing = false; $('play').textContent = '▶'; }
   requestAnimationFrame(frame);

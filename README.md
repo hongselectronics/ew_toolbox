@@ -684,7 +684,16 @@ model in Python (`ew_toolbox.specan`) is tested against it.
 ew-toolbox specan-data --html specan.html     # the whole analyzer in one file
 ```
 
-**Details:** [`docs/specan.md`](docs/specan.md).
+It can also follow a scenario in **Command: Modern Operations** (Steam edition) live: a Lua script inside CMO
+writes a snapshot every two seconds, and `ew-toolbox cmo-live` turns each active radar into a generic emitter and
+serves the analyzer on your computer.
+
+```bash
+ew-toolbox cmo-install     # then, in CMO's Lua console: ScenEdit_RunScript('ewtb_install.lua')
+ew-toolbox cmo-live        # open http://127.0.0.1:8765/specan/?live
+```
+
+**Details:** [`docs/specan.md`](docs/specan.md), [`docs/cmo.md`](docs/cmo.md).
 
 ## Tacview
 
