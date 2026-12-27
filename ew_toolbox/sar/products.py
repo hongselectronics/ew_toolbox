@@ -11,8 +11,8 @@ and column into latitude and longitude. Read here:
   column, last row last column).
 
 The TIFF is read strip by strip from disk and averaged down as it goes, so an 800 MB image costs a few
-megabytes of memory. Only uncompressed TIFFs are read (Sentinel-1's are); for others, ``gdal_translate -co
-COMPRESS=NONE`` makes one.
+megabytes of memory. Compressed or cloud-optimised TIFFs go through :mod:`ew_toolbox.sar.cog`, which reads the
+nearest overview instead.
 
 **Finding stripes.** The image is cut into blocks across the swath (Sentinel-1's wide-swath mode images three
 sub-swaths, and a stripe can sit in one of them). In each block, each row's median brightness is compared with
@@ -89,16 +89,22 @@ def read_tiff(path, decimate: int = 1) -> np.ndarray:
     """A single-band uncompressed TIFF (strips or tiles) as float32, block-averaged by ``decimate`` in both
     directions while it is read."""
     path = Path(path)
-    with open(path, "rb") as fh:
-        tags, end = _tiff_tags(fh)
+    try:
+        with open(path, "rb") as fh:
+            tags, end = _tiff_tags(fh)
+    except ValueError as e:                       # BigTIFF: the general reader
+        if "BigTIFF" not in str(e):
+            raise
+        from .cog import open_tiff
+        return open_tiff(path).read_decimated(decimate)[0]
     w, h = tags[256][0], tags[257][0]
     bits = tags.get(258, (8,))[0]
     comp = tags.get(259, (1,))[0]
     spp = tags.get(277, (1,))[0]
     fmt = tags.get(339, (1,))[0]                  # 1 unsigned, 2 signed, 3 float
-    if comp != 1:
-        raise ValueError(f"{path.name}: compressed TIFF (method {comp}); make an uncompressed copy with "
-                         "gdal_translate -co COMPRESS=NONE")
+    if comp != 1:                                 # compressed, or with overviews: the general reader
+        from .cog import open_tiff
+        return open_tiff(path).read_decimated(decimate)[0]
     if spp != 1:
         raise ValueError(f"{path.name}: {spp} samples per pixel; only single-band images are read here")
     kind = {1: "u", 2: "i", 3: "f"}[fmt]

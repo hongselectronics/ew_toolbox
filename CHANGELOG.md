@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Sentinel-1 interference scan** (`ew-toolbox sar-rfi-scan`, `ew_toolbox/sar/scan.py`,
+  `ew_toolbox/sources/sentinel1.py`, `examples/25_sar_rfi_scan.py`).
+  - Searches Microsoft's Planetary Computer (no account) for Sentinel-1 images of an area and dates and reads each
+    image's reduced copy straight from the cloud file by byte range, with its ground control points; reads are cached.
+  - Finds the stripes in every image and the points where lines from several passes meet, keeps those with both
+    pass directions and a low chance of being a coincidence, and maps them. Slices of one pass count once.
+  - Also runs on local products. Tested on synthetic images and archive-format files; not yet run against the live
+    archive.
+- **TIFF reader for cloud reads** (`ew_toolbox/sar/cog.py`): classic and BigTIFF, tiles or strips, Deflate, LZW,
+  PackBits and Zstandard, both predictors, overviews, ground control points, and reads over HTTP by byte range.
+  Checked against files written by GDAL and Pillow. `sar-rfi-detect` now reads compressed TIFFs through it.
+
 - **HF radar analyser** (`ew_toolbox/hfradar/`, its own command `hf-radar-analyser`, and
   `examples/24_hf_radar_analyser.py`). Inspired by uhf_satcom's HF Radar Analyser (https://x.com/uhf_satcom).
   - Finds the radar signals in a wideband recording and cuts each into a channel of its own.
