@@ -337,6 +337,38 @@ each burst, which shifts and breaks up stripes, so expect a few kilometres. The 
 synthetic products only, not yet on a real one. The `.SAFE` layout and annotation fields it reads are the
 published Sentinel-1 product format.
 
+### Many images, straight from the cloud
+
+`ew-toolbox sar-rfi-scan` (`ew_toolbox.sar.scan`, with `ew_toolbox.sources.sentinel1`) does it over weeks of images
+without downloading products. It searches Microsoft's Planetary Computer, which keeps every Sentinel-1 ground-range
+image as a cloud-optimised GeoTIFF and needs no account, for images over an area and dates. For each image it reads
+only the reduced copy stored inside the file (the 1/16 copy of a 26 000 x 17 000 image is a megabyte or two),
+fetched by byte range, with the image's ground control points for geolocation. Reads are cached in
+`~/.ew_toolbox/sentinel1`.
+
+Every stripe gives a line. Any ascending line crosses any descending one somewhere, so a single crossing means
+little; an emitter shows as lines from many passes meeting at one point. The scan looks for the point where lines
+from the most passes meet within 6 km, refines it by least squares, and keeps it if lines from at least three
+passes go through it, both directions among them, and if the lines beyond the first two (any two cross somewhere)
+would come that close by chance with a probability under 1 %. Slices of one pass count once.
+
+```bash
+ew-toolbox sar-rfi-scan --demo                                  # synthetic: two invented emitters
+ew-toolbox sar-rfi-scan --at 54.7,20.5 --radius-km 150 --list   # what's in the archive for the last 24 days
+ew-toolbox sar-rfi-scan --at 54.7,20.5 --radius-km 150 --start 2026-12-01 --end 2026-12-25 --max-images 16
+ew-toolbox sar-rfi-scan A.SAFE B.zip C.tif ...                  # or your own products
+```
+
+![The scan on synthetic images: two emitters found from lines of six and four passes](sar_rfi/scan_demo.png)
+
+On the synthetic set (two invented emitters, imaged three and two times each way) both are found within 0.5 km.
+With two stray stripes added to every image at random rows, both are still found and none of the strays' chance
+meetings passes. The reader behind it (`ew_toolbox.sar.cog`: tiled or striped, Deflate, LZW, PackBits or
+Zstandard, BigTIFF, overviews, ground control points) is checked against files written by GDAL and Pillow. **It
+has not yet been run against the live archive**: the search follows the archive's published records, and real
+wide-swath images will need the stripe threshold and the 6 km tuning. Several emitters within a few kilometres, or
+one heard from only one direction, aren't separated.
+
 Simplified: flat earth within the scene; strip-map imaging (burst modes steer the beam and break a stripe into
 bursts); interference counted as noise of the right power after processing; invented sites; the satellite's
 pattern as a uniform aperture's `sinc^2`.

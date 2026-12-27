@@ -53,17 +53,20 @@ def test_tiled_tiff(tmp_path):
     assert P.read_tiff(tmp_path / "tiled.tif", 2)[3, 5] == pytest.approx(img[6:8, 10:12].mean())
 
 
-def test_tiff_refusals(tmp_path):
+def test_tiff_compressed_and_refused(tmp_path):
+    img = (np.arange(64 * 48) % 4000).reshape(64, 48).astype(np.uint16)
+    from ew_toolbox.sar import cog
+    cog.write_tiled_tiff(tmp_path / "c.tif", img, tile=16, compression="deflate", predictor=2)
+    assert np.array_equal(P.read_tiff(tmp_path / "c.tif"), img.astype(np.float32))      # compressed: read
+    cog.write_tiled_tiff(tmp_path / "b.tif", img, tile=16, bigtiff=True)
+    assert np.array_equal(P.read_tiff(tmp_path / "b.tif"), img.astype(np.float32))      # BigTIFF: read
     P.write_tiff(tmp_path / "t.tif", np.zeros((4, 4), np.uint16))
     raw = bytearray((tmp_path / "t.tif").read_bytes())
     i = raw.find(struct.pack("<HHI", 259, 3, 1))
-    raw[i + 8:i + 10] = struct.pack("<H", 5)                       # LZW
-    (tmp_path / "c.tif").write_bytes(bytes(raw))
-    with pytest.raises(ValueError, match="gdal_translate"):
-        P.read_tiff(tmp_path / "c.tif")
-    (tmp_path / "big.tif").write_bytes(b"II" + struct.pack("<H", 43) + b"\0" * 12)
-    with pytest.raises(ValueError, match="BigTIFF"):
-        P.read_tiff(tmp_path / "big.tif")
+    raw[i + 8:i + 10] = struct.pack("<H", 7)                       # JPEG: refused, named
+    (tmp_path / "j.tif").write_bytes(bytes(raw))
+    with pytest.raises(ValueError, match="JPEG"):
+        P.read_tiff(tmp_path / "j.tif")
 
 
 def test_read_safe_and_geolocation(safes):

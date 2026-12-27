@@ -409,6 +409,11 @@ def main() -> None:
                 located, picks).savefig(args.out, dpi=120, bbox_inches="tight")
         print(f"Saved {args.out}")
 
+    elif args.cmd == "sar-rfi-scan":
+        from ..sar import scan
+
+        scan.command(args)
+
     elif args.cmd == "sar-rfi":
         from ..sar import rfi
 

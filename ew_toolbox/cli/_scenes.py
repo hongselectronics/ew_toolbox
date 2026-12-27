@@ -98,6 +98,37 @@ def _add_scene_commands(sub) -> None:
                                                         "(an invented site at 50 N, 100 W) and run on those")
     rd.add_argument("--out", default="sar_rfi_detect.png")
 
+    sc = sub.add_parser("sar-rfi-scan", help="Search a free Sentinel-1 archive (Planetary Computer, no account) for "
+                                             "images of an area, find interference stripes in each, and map where "
+                                             "lines from several passes cross: emitter candidates")
+    sc.add_argument("products", nargs="*", help="Local products instead of searching (.SAFE, .zip, COG or image with "
+                                                ".geo.json)")
+    sc.add_argument("--at", help="Search around LAT,LON")
+    sc.add_argument("--radius-km", type=float, default=150.0, help="Search radius around --at (default 150 km)")
+    sc.add_argument("--bbox", help="Search a box W,S,E,N instead")
+    sc.add_argument("--start", help="First day, YYYY-MM-DD (default: --days before --end)")
+    sc.add_argument("--end", help="Last day, YYYY-MM-DD (default today, UTC)")
+    sc.add_argument("--days", type=int, default=24, help="Period when --start isn't given (default 24 days)")
+    sc.add_argument("--mode", default="IW", help="Sentinel-1 mode (default IW, the usual over land)")
+    sc.add_argument("--max-images", type=int, default=16, help="Read at most this many, newest first, both "
+                                                               "directions in turn (default 16)")
+    sc.add_argument("--list", action="store_true", help="List the images found and stop")
+    sc.add_argument("--pol", default="vv", help="Polarisation (default vv)")
+    sc.add_argument("--decimate", type=float, default=16, help="Read the image reduced by about this much (default "
+                                                               "16: 160 m pixels, a megabyte or two per image)")
+    sc.add_argument("--cache", help="Cache folder (default ~/.ew_toolbox/sentinel1)")
+    sc.add_argument("--threshold-db", type=float, default=4.0, help="How far a row must stand out (default 4 dB)")
+    sc.add_argument("--stripes-per-image", type=int, default=8, help="Strongest stripes used from each image")
+    sc.add_argument("--cluster-km", type=float, default=6.0, help="How close lines must pass to count as crossing "
+                                                                  "at one point (default 6 km)")
+    sc.add_argument("--min-passes", type=int, default=3, help="Passes whose lines must meet for a candidate "
+                                                              "(default 3)")
+    sc.add_argument("--max-p", type=float, default=0.01, help="Drop candidates whose lines could meet by chance with "
+                                                              "more than this probability (default 0.01)")
+    sc.add_argument("--demo", action="store_true", help="Synthetic images of two invented emitters instead")
+    sc.add_argument("--json", help="Also write every stripe and candidate to this JSON file")
+    sc.add_argument("--out", default="sar_rfi_scan.png")
+
     ri = sub.add_parser("sar-rfi", help="Interference stripes in a radar satellite's images: a noise jammer or a "
                                         "scanning radar, the power it takes, and the emitter located from passes "
                                         "both ways")

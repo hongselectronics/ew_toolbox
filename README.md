@@ -799,6 +799,15 @@ ascending and a descending pass cross at it.
 ew-toolbox sar-rfi --kind radar --passes-each 6
 ```
 
+Real images, free and with no account: `ew-toolbox sar-rfi-scan` searches Microsoft's Planetary Computer for the
+Sentinel-1 images of an area, reads only the small reduced copy inside each cloud file (a megabyte or two), finds
+the stripes and maps the points where lines from several passes meet, with the chance of that happening by
+coincidence. Tested on synthetic images and archive-format files; not yet run against the live archive.
+
+```bash
+ew-toolbox sar-rfi-scan --at 54.7,20.5 --radius-km 150 --start 2026-12-01 --end 2026-12-25
+```
+
 Wide swath with several channels (`ew_toolbox.sar.hrws`, `ew-toolbox sar-hrws`):
 five receive channels along the track let the PRF drop to a fifth, for five
 times the swath. One channel alone at 1,700 Hz shows ghosts at -1.5 dB; the five
@@ -1181,7 +1190,8 @@ ew_toolbox/
     library.py      the radar list (data/radars.json, open sources) and the matcher
     locate.py       where is it: arrival phases at several receivers, skywave delays, the fix and its map
     plots.py, app.py  figures and the command
-  sources/          internet receivers into captures (KiwiSDR: public list, recorder, GNSS-stamped IQ files)
+  sources/          internet receivers and archives (KiwiSDR: public list, recorder, GNSS-stamped IQ files;
+                    Sentinel-1: Planetary Computer search and cloud reads)
   drfm/
     core.py         chirp, matched filter, phase and amplitude DRFMs and their spurs, ISRJ, false targets, blanking
     demos.py        spur and ISRJ scenes
@@ -1242,6 +1252,9 @@ ew_toolbox/
     model.py        echoes (with the antenna pattern), backprojection, relief image with layover and shadow, jamming budget
     maritime.py     ships at sea: along-track interferometry, SIMP, azimuth ghosts, minimum-entropy refocusing
     waves.py        ocean waves: a linear sea, velocity bunching, caustics, wave visibility, look cross spectra
+    products.py     interference stripes in real products (Sentinel-1 .SAFE/.zip) and where two cross
+    scan.py         emitters from stripes across many passes: crossings, candidates, chance, map
+    cog.py          TIFF reader for cloud reads: tiles, compression, overviews, ground control points, byte ranges
     demos.py        the sar-sea and sar-waves scenes
   ops/
     coast.py        an invented coast: relief from a seed, line of sight over it
@@ -1271,7 +1284,7 @@ docs/
   hf.md, hf/          HF propagation guide and figures
   hf_detection.md     skywave radar detection range by antenna and site
   hfradar.md, hfradar/  HF radar analyser guide and figures
-  sources.md        internet receivers (KiwiSDR)
+  sources.md        internet receivers and archives (KiwiSDR, Sentinel-1)
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
