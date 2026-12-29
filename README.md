@@ -515,6 +515,24 @@ fix (`--where`, `--where-demo`; [docs/hfradar.md](docs/hfradar.md#where-is-it)).
 `ew_toolbox/sources/` ([docs/sources.md](docs/sources.md)): the public KiwiSDR list, recording through KiwiSDR's own
 client, and its GNSS-stamped IQ files. Tried on synthetic signals only so far.
 
+## Airborne pulse-Doppler radar
+
+![Blind zones, detection over the ground, folded clutter and one dwell](docs/pdradar/overview.png)
+
+`ew-toolbox pd-radar` looks at a fighter-type pulse-Doppler radar from its own side. For a set of PRFs it shows
+where targets are blind (eclipsing and the main-lobe clutter notch, under an m-of-n rule) and folds the ground into
+each PRF's range gates and Doppler filters: main-lobe clutter, the altitude return and sidelobe clutter, from
+constant-gamma ground on a 4/3 Earth. From that it charts the probability of detecting a target at each range and
+closing speed. It then runs one dwell: detection against a clutter map in each PRF, range and speed resolved across
+the PRFs, and ghosts listed. Last, its pulse train goes through the toolbox's PRI classifier the way an ESM receiver
+would hear it. Low, medium and high PRF presets, and `--design` searches for a PRF set with the fewest blind zones.
+Guide: [docs/pdradar.md](docs/pdradar.md); Spyder: `examples/26_pd_radar.py`.
+
+```bash
+ew-toolbox pd-radar
+ew-toolbox pd-radar --preset high --look-az 30
+```
+
 ## Streaming deinterleaving and emitter analysis
 
 ```bash
@@ -1189,6 +1207,10 @@ ew_toolbox/
     band.py         finding the signals in a band, cutting out channels, merging stretches
     library.py      the radar list (data/radars.json, open sources) and the matcher
     locate.py       where is it: arrival phases at several receivers, skywave delays, the fix and its map
+  pdradar/
+    core.py         an airborne pulse-Doppler radar: PRF classes, blind zones, PRF design, clutter, detection
+    resolve.py      range and speed ambiguities: Chinese remainder, coincidence, 2-D unfolding
+    sim.py, app.py  one dwell end to end, the pulse train as pulse words, the pd-radar command
     plots.py, app.py  figures and the command
   sources/          internet receivers and archives (KiwiSDR: public list, recorder, GNSS-stamped IQ files;
                     Sentinel-1: Planetary Computer search and cloud reads)
@@ -1285,6 +1307,7 @@ docs/
   hf_detection.md     skywave radar detection range by antenna and site
   hfradar.md, hfradar/  HF radar analyser guide and figures
   sources.md        internet receivers and archives (KiwiSDR, Sentinel-1)
+  pdradar.md, pdradar/  airborne pulse-Doppler radar guide and figure
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
@@ -1343,6 +1366,12 @@ tests/
 - J. Feng et al., "A modified three-ray model for maritime wireless communication with evaporation ducts," *IEEE Wireless Commun. Lett.*, vol. 15, 2026.
 - G. Dahman et al., "Improved 2-ray model for overwater propagation channels," *IEEE Wireless Commun. Lett.*, 8(3), 2019.
 - M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
+- G. W. Stimson, H. D. Griffiths, C. J. Baker and D. Adamy, *Stimson's Introduction to Airborne Radar*, 3rd ed., SciTech/IET, 2014.
+- G. V. Morris and L. Harkness (eds.), *Airborne Pulsed Doppler Radar*, 2nd ed., Artech House, 1996.
+- C. Alabaster, *Pulse Doppler Radar: Principles, Technology, Applications*, SciTech/IET, 2012.
+- F. E. Nathanson, *Radar Design Principles*, 2nd ed., McGraw-Hill, 1991.
+- M. A. Richards, *Fundamentals of Radar Signal Processing*, 2nd ed., McGraw-Hill, 2014.
+- G. Trunk and S. Brockett, "Range and velocity ambiguity resolution," *Record of the 1993 IEEE National Radar Conference*, 1993.
 
 ## Acknowledgements
 
@@ -1353,6 +1382,7 @@ taken from them; each part is written from the open literature listed above.
 - [SignalRange](https://github.com/thkruz/SignalRange): a satellite link's equipment chain, uplink interference through a transponder, and finding the interferer.
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
+- [DecRADAR](https://github.com/CasualArclamp/DecRADAR): a radar simulator seen from the radar's own side (PRF modes, clutter, ambiguity resolution); the idea for `pd-radar`.
 - [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 
 ## License
