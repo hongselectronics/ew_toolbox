@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Airborne pulse-Doppler radar** (`ew-toolbox pd-radar`, `ew_toolbox/pdradar/`, `examples/26_pd_radar.py`,
+  `docs/pdradar.md`).
+  - PRF classes, eclipsing and main-lobe-notch blind zones under an m-of-n rule, and a search for the PRF set with
+    the fewest blind zones.
+  - Ground clutter from constant-gamma ground on a 4/3 Earth with an altitude return, folded into each PRF's range
+    gates and Doppler filters, and the probability of detection over range and closing speed.
+  - Range and speed ambiguity resolution (Chinese remainder, coincidence, 2-D unfolding), one simulated dwell with
+    a clutter-map detector, and the pulse train as pulse words, classified as dwell-and-switch by the PRI
+    classifier. Idea from DecRADAR; no code taken.
 - **Sentinel-1 interference scan** (`ew-toolbox sar-rfi-scan`, `ew_toolbox/sar/scan.py`,
   `ew_toolbox/sources/sentinel1.py`, `examples/25_sar_rfi_scan.py`).
   - Searches Microsoft's Planetary Computer (no account) for Sentinel-1 images of an area and dates and reads each

@@ -98,6 +98,29 @@ def _add_scene_commands(sub) -> None:
                                                         "(an invented site at 50 N, 100 W) and run on those")
     rd.add_argument("--out", default="sar_rfi_detect.png")
 
+    pr = sub.add_parser("pd-radar", help="An airborne pulse-Doppler radar from its own side: a PRF set's blind zones, "
+                                         "detection over the ground, the folded clutter map, one simulated dwell with "
+                                         "ambiguity resolution, and its pulse train as ESM hears it")
+    pr.add_argument("--preset", choices=["low", "medium", "high"], default="medium", help="PRF set (default medium)")
+    pr.add_argument("--prfs", help="Your own PRFs in kHz, comma-separated")
+    pr.add_argument("--m", type=int, help="Detections needed out of the PRFs (default from the preset)")
+    pr.add_argument("--design", action="store_true", help="Design a PRF set for the fewest blind zones first")
+    pr.add_argument("--n-prfs", type=int, default=8, help="PRFs to design (default 8)")
+    pr.add_argument("--band", default="8,20", help="PRF band to design in, kHz (default 8,20)")
+    pr.add_argument("--freq-ghz", type=float, help="Carrier (default 10 GHz)")
+    pr.add_argument("--speed", type=float, help="Platform speed, m/s (default 250)")
+    pr.add_argument("--alt", type=float, help="Platform altitude, m (default 6000)")
+    pr.add_argument("--look-az", type=float, help="Beam azimuth from the velocity vector, degrees (default 0)")
+    pr.add_argument("--look-el", type=float, help="Beam elevation, degrees, negative down (default -4)")
+    pr.add_argument("--gamma-db", type=float, help="Ground backscatter gamma, dB (default -15, farmland)")
+    pr.add_argument("--max-range-km", type=float, help="Farthest range (default 150 km)")
+    pr.add_argument("--rcs", type=float, default=5.0, help="Target RCS for the detection chart, m2 (default 5)")
+    pr.add_argument("--targets", help="Targets for the dwell: 'R_km,closing_ms[,rcs_m2];...' (default three)")
+    pr.add_argument("--seed", type=int, default=0)
+    pr.add_argument("--pdw-out", help="Also write the pulse train as a pulse-word CSV (for the deinterleaver)")
+    pr.add_argument("--json", help="Also write the results to this JSON file")
+    pr.add_argument("--out", default="pd_radar.png")
+
     sc = sub.add_parser("sar-rfi-scan", help="Search a free Sentinel-1 archive (Planetary Computer, no account) for "
                                              "images of an area, find interference stripes in each, and map where "
                                              "lines from several passes cross: emitter candidates")
