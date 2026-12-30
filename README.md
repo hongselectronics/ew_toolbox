@@ -857,6 +857,13 @@ the cost of the blanked share of the echo.
 
 ![Interrupted-sampling repeater jamming and blanking its slices](docs/drfm/isrj.png)
 
+Shaping each slice with a window changes the comb: `ew-toolbox isrj-windows` compares rectangular, Hann, Blackman
+and flat-top slices. A flat-top slice makes about four times as many false targets within 3 dB of its strongest,
+stepping half a decibel apart instead of two, but each is 13 dB weaker at the same peak power (after Liao et al.
+2026).
+
+![False-target combs from shaped slices](docs/drfm/isrj_windows.png)
+
 **Details:** [`docs/drfm.md`](docs/drfm.md).
 
 ## LPI radar interception
@@ -1376,6 +1383,7 @@ tests/
 - M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
 - H. M. Ozaktas, O. Arikan, M. A. Kutay and G. Bozdagi, "Digital computation of the fractional Fourier transform," *IEEE Trans. Signal Process.*, 44(9), 1996.
 - C. Barth, O. Saotome, A. de Oliveira and R. Machado, "Enhanced LFM detection in digital ESM receivers via oversampled fractional Fourier transform," *IEEE Signal Process. Lett.*, 33, 2026.
+- X. Liao et al., "Flat-top window-based innovative interrupted sampling radar jamming: method and microwave photonic implementation," *IEEE Trans. Microwave Theory Tech.*, 74(12), 2026.
 - G. W. Stimson, H. D. Griffiths, C. J. Baker and D. Adamy, *Stimson's Introduction to Airborne Radar*, 3rd ed., SciTech/IET, 2014.
 - G. V. Morris and L. Harkness (eds.), *Airborne Pulsed Doppler Radar*, 2nd ed., Artech House, 1996.
 - C. Alabaster, *Pulse Doppler Radar: Principles, Technology, Applications*, SciTech/IET, 2012.
