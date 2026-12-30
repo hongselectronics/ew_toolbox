@@ -533,6 +533,17 @@ ew-toolbox pd-radar
 ew-toolbox pd-radar --preset high --look-az 30
 ```
 
+## Staggered emitters on one frequency
+
+![Sparse frame fit, each emitter folded on its frame, recovery against misses](docs/deinterleave_stagger/overview.png)
+
+When emitters share frequency and pulse width and use staggered PRIs, `ew-toolbox stagger-dsr` separates them by
+their frames: the pulse train's autocovariance is fitted as a sparse sum of frame combs (FISTA), each pulse goes to
+the frame it fits, and each emitter's cycle comes from its pulses folded on its frame (after Feng et al. 2026). On
+three staggered emitters with 10 % false pulses it recovers 97 % of emitters with up to 10 % of pulses missed and
+83 % at 30 %, frames to a few nanoseconds; SDIF and the PRI transform recover none in the same scenes. Details:
+[`docs/stagger_dsr.md`](docs/stagger_dsr.md); Spyder: `examples/29_stagger_dsr.py`.
+
 ## Streaming deinterleaving and emitter analysis
 
 ```bash
@@ -1366,6 +1377,7 @@ tests/
 - J. Feng et al., "A modified three-ray model for maritime wireless communication with evaporation ducts," *IEEE Wireless Commun. Lett.*, vol. 15, 2026.
 - G. Dahman et al., "Improved 2-ray model for overwater propagation channels," *IEEE Wireless Commun. Lett.*, 8(3), 2019.
 - M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
+- K. Feng et al., "TOA-based fine deinterleaving of periodic staggered PRI sequences via dictionary sparse representation," *IEEE Trans. Aerosp. Electron. Syst.*, 62, 2026.
 - G. W. Stimson, H. D. Griffiths, C. J. Baker and D. Adamy, *Stimson's Introduction to Airborne Radar*, 3rd ed., SciTech/IET, 2014.
 - G. V. Morris and L. Harkness (eds.), *Airborne Pulsed Doppler Radar*, 2nd ed., Artech House, 1996.
 - C. Alabaster, *Pulse Doppler Radar: Principles, Technology, Applications*, SciTech/IET, 2012.

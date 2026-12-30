@@ -181,6 +181,19 @@ def _add_scene_commands(sub) -> None:
 
     dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
     dr.add_argument("--out", default="drfm_spurs.png")
+    sd = sub.add_parser("stagger-dsr", help="Separate staggered emitters that share frequency and pulse width by "
+                                           "their frames: sparse representation of the pulse train's autocovariance")
+    sd.add_argument("--input", help="A pulse-word CSV (toa_s, ...) to deinterleave instead of the demo")
+    sd.add_argument("--frame-us", default="100,1000", help="Range of frames to look for, us (default 100,1000)")
+    sd.add_argument("--emitters", type=int, default=3)
+    sd.add_argument("--miss", type=float, default=0.1, help="Share of pulses missed (demo)")
+    sd.add_argument("--spurious", type=float, default=0.1, help="False pulses as a share of real ones (demo)")
+    sd.add_argument("--jitter-us", type=float, default=0.1)
+    sd.add_argument("--seed", type=int, default=1)
+    sd.add_argument("--sweep", action="store_true", help="Also compare with SDIF and the PRI transform over miss rate")
+    sd.add_argument("--trials", type=int, default=8, help="Scenes per point in the sweep")
+    sd.add_argument("--out", default="stagger_dsr.png")
+
     ij = sub.add_parser("isrj", help="Interrupted-sampling repeater jamming of a linear-FM radar: the false-target "
                                      "comb, and blanking the slices")
     ij.add_argument("--period-us", type=float, default=5.0, help="Sampling period of the repeater")

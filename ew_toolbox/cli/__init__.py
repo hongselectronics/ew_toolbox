@@ -519,6 +519,11 @@ def main() -> None:
         plt.close(figs["lpi"])
         print(f"Saved {args.out}")
 
+    elif args.cmd == "stagger-dsr":
+        from ..deinterleave import sparse as dsr
+
+        dsr.command(args)
+
     elif args.cmd in ("drfm-spurs", "isrj"):
         import matplotlib.pyplot as plt
 

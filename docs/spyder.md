@@ -35,6 +35,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `24_hf_radar_analyser.py` | find, measure and name the HF radars in a band, and see one radar's paths through the ionosphere | about 15 s |
 | `25_sar_rfi_scan.py` | find interference emitters where stripe lines from several passes meet; a cell for the live Sentinel-1 archive | about 10 s |
 | `26_pd_radar.py` | an airborne pulse-Doppler radar: blind zones, folded clutter, detection, one dwell, its pulse train to ESM | about 5 s |
+| `29_stagger_dsr.py` | staggered emitters on one frequency separated by their frames from arrival times alone | about 15 s |
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
 
 ## Setting it up
