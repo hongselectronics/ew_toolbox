@@ -27,6 +27,10 @@
   PackBits and Zstandard, both predictors, overviews, ground control points, and reads over HTTP by byte range.
   Checked against files written by GDAL and Pillow. `sar-rfi-detect` now reads compressed TIFFs through it.
 
+- **Radar usage inference** (`ew-toolbox radar-usage`, `ew_toolbox/esm/usage.py`, `examples/30_radar_usage.py`,
+  `docs/radar_usage.md`): features of a deinterleaved emitter (RF, PRF, pulse width, their modulations, scan),
+  fuzzy membership in a generic, editable usage library, grey relational grades and Dempster-Shafer fusion; how
+  unlike the library an emitter is; tested against a plain lookup (after Guo et al. 2026).
 - **HF radar analyser** (`ew_toolbox/hfradar/`, its own command `hf-radar-analyser`, and
   `examples/24_hf_radar_analyser.py`). Inspired by uhf_satcom's HF Radar Analyser (https://x.com/uhf_satcom).
   - Finds the radar signals in a wideband recording and cuts each into a channel of its own.

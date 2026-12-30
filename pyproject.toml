@@ -27,7 +27,7 @@ hf-radar-analyser = "ew_toolbox.hfradar.app:main"
 include = ["ew_toolbox*"]
 
 [tool.setuptools.package-data]
-ew_toolbox = ["data/*.npz", "data/*.shc", "cmo/lua/*.lua", "hfradar/data/*.json"]
+ew_toolbox = ["data/*.npz", "data/*.shc", "cmo/lua/*.lua", "hfradar/data/*.json", "esm/data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

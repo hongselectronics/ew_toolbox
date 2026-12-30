@@ -192,6 +192,16 @@ def _add_scene_commands(sub) -> None:
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
     lp.add_argument("--out", default="lpi.png")
 
+    ru = sub.add_parser("radar-usage", help="What is a radar for? Infer its usage from its pulses: fuzzy membership, "
+                                           "grey relational grades and evidence fusion against a library")
+    ru.add_argument("--input", help="Pulse-word CSV of one emitter (or several with --split) instead of the demo")
+    ru.add_argument("--split", action="store_true", help="Deinterleave the CSV into emitters first")
+    ru.add_argument("--library", help="Your own usage library (JSON, as ew_toolbox/esm/data/radar_usages.json)")
+    ru.add_argument("--top", type=int, default=3, help="Usages to list for each emitter")
+    ru.add_argument("--accuracy", type=int, default=0, help="Also test on this many emitters drawn from the library")
+    ru.add_argument("--seed", type=int, default=0)
+    ru.add_argument("--out", default="radar_usage.png")
+
     dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
     dr.add_argument("--out", default="drfm_spurs.png")
     ij = sub.add_parser("isrj", help="Interrupted-sampling repeater jamming of a linear-FM radar: the false-target "

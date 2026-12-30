@@ -1048,6 +1048,18 @@ parameters.
 
 **Details:** [`docs/ops.md`](docs/ops.md).
 
+## What is a radar for?
+
+![Belief in each usage for six emitters](docs/usage/overview.png)
+
+`ew-toolbox radar-usage` names a deinterleaved emitter's likely usage (navigation, ATC, weather, airborne fire
+control, missile seeker, SAR mapping and others) with a belief in each, from fuzzy membership of its RF, PRF, pulse
+width, modulations and scan in a library, grey relational grades and Dempster-Shafer evidence fusion (after Guo et
+al. 2026). It names all six demo emitters right, including the toolbox's own `pd-radar` pulse train, and on
+library-drawn emitters whose values stray 15 % beyond the ranges it is right 91 % of the time against 69 % for a
+plain lookup. The library is generic and editable. Details: [`docs/radar_usage.md`](docs/radar_usage.md); Spyder:
+`examples/30_radar_usage.py`.
+
 ## ESM chain: from interleaved pulses to positions
 
 ```bash
@@ -1220,6 +1232,7 @@ ew_toolbox/
     resolve.py      range and speed ambiguities: Chinese remainder, coincidence, 2-D unfolding
     sim.py, app.py  one dwell end to end, the pulse train as pulse words, the pd-radar command
     plots.py, app.py  figures and the command
+  esm/usage.py      what a radar is for: features, fuzzy membership, grey grades, evidence fusion (library in esm/data)
   sources/          internet receivers and archives (KiwiSDR: public list, recorder, GNSS-stamped IQ files;
                     Sentinel-1: Planetary Computer search and cloud reads)
   drfm/
@@ -1374,6 +1387,7 @@ tests/
 - J. Feng et al., "A modified three-ray model for maritime wireless communication with evaporation ducts," *IEEE Wireless Commun. Lett.*, vol. 15, 2026.
 - G. Dahman et al., "Improved 2-ray model for overwater propagation channels," *IEEE Wireless Commun. Lett.*, 8(3), 2019.
 - M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
+- K. Guo et al., "Radar usage inference algorithm based on the fuzzy grey correlation and fusion of evidence theory," *IEEE Trans. Aerosp. Electron. Syst.*, 62, 2026.
 - H. M. Ozaktas, O. Arikan, M. A. Kutay and G. Bozdagi, "Digital computation of the fractional Fourier transform," *IEEE Trans. Signal Process.*, 44(9), 1996.
 - C. Barth, O. Saotome, A. de Oliveira and R. Machado, "Enhanced LFM detection in digital ESM receivers via oversampled fractional Fourier transform," *IEEE Signal Process. Lett.*, 33, 2026.
 - G. W. Stimson, H. D. Griffiths, C. J. Baker and D. Adamy, *Stimson's Introduction to Airborne Radar*, 3rd ed., SciTech/IET, 2014.
