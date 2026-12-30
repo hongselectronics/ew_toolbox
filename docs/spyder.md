@@ -33,6 +33,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `21_ionosphere_maps.py` | foF2, hmF2 and MUF anywhere from IRI's maps; a world map; the Dayton-London circuit through a day and its rays at dawn; a coverage map; delay and Faraday rotation to a satellite | about 45 s |
 | `23_sar_interference.py` | why a ground emitter whites out a stripe in a radar satellite's image, the power it takes, and locating it from passes both ways | about 45 s |
 | `24_hf_radar_analyser.py` | find, measure and name the HF radars in a band, and see one radar's paths through the ionosphere | about 15 s |
+| `27_frft_detect.py` | a chirp caught by the fractional Fourier transform; the peak loss between samples and the oversampled fix | about 15 s |
 | `25_sar_rfi_scan.py` | find interference emitters where stripe lines from several passes meet; a cell for the live Sentinel-1 archive | about 10 s |
 | `26_pd_radar.py` | an airborne pulse-Doppler radar: blind zones, folded clutter, detection, one dwell, its pulse train to ESM | about 5 s |
 | `29_stagger_dsr.py` | staggered emitters on one frequency separated by their frames from arrival times alone | about 15 s |
