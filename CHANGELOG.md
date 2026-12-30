@@ -15,6 +15,9 @@
   - Range and speed ambiguity resolution (Chinese remainder, coincidence, 2-D unfolding), one simulated dwell with
     a clutter-map detector, and the pulse train as pulse words, classified as dwell-and-switch by the PRI
     classifier. Idea from DecRADAR; no code taken.
+- **Shaped ISRJ slices** (`ew-toolbox isrj-windows`, `isrj --window`): rectangular, Hann, Hamming, Blackman and
+  flat-top slices; false-target strengths from the window's spectrum, compared with a simulated matched filter;
+  how many lie within 3 and 6 dB of the strongest and how evenly (after Liao et al. 2026).
 - **Sentinel-1 interference scan** (`ew-toolbox sar-rfi-scan`, `ew_toolbox/sar/scan.py`,
   `ew_toolbox/sources/sentinel1.py`, `examples/25_sar_rfi_scan.py`).
   - Searches Microsoft's Planetary Computer (no account) for Sentinel-1 images of an area and dates and reads each

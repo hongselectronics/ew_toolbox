@@ -529,6 +529,18 @@ def main() -> None:
 
         dsr.command(args)
 
+    elif args.cmd == "isrj-windows":
+        import matplotlib.pyplot as plt
+
+        from ..drfm import demos as drfm_demos
+
+        lines, figs, _ = drfm_demos.run_isrj_windows(args.period_us, args.width_us, args.js_db,
+                                                     kinds=tuple(args.windows.split(",")))
+        print("\n".join(lines))
+        figs["isrj_windows"].savefig(args.out, dpi=120, bbox_inches="tight")
+        plt.close(figs["isrj_windows"])
+        print(f"Saved {args.out}")
+
     elif args.cmd in ("drfm-spurs", "isrj"):
         import matplotlib.pyplot as plt
 
@@ -537,7 +549,8 @@ def main() -> None:
         if args.cmd == "drfm-spurs":
             lines, figs, _ = drfm_demos.run_spurs()
         else:
-            lines, figs, _ = drfm_demos.run_isrj(args.period_us, args.width_us, args.repeats, js_db=args.js_db)
+            lines, figs, _ = drfm_demos.run_isrj(args.period_us, args.width_us, args.repeats, js_db=args.js_db,
+                                                 window=args.window)
         print("\n".join(lines))
         fig = next(iter(figs.values()))
         fig.savefig(args.out, dpi=130, bbox_inches="tight")

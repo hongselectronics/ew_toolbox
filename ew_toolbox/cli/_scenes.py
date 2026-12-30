@@ -192,6 +192,15 @@ def _add_scene_commands(sub) -> None:
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")
     lp.add_argument("--out", default="lpi.png")
 
+    iw = sub.add_parser("isrj-windows", help="Interrupted-sampling jamming with shaped slices (rectangular, Hann, "
+                                            "Blackman, flat-top): how many false targets each makes and how even")
+    iw.add_argument("--period-us", type=float, default=5.0)
+    iw.add_argument("--width-us", type=float, default=1.0)
+    iw.add_argument("--js-db", type=float, default=20.0)
+    iw.add_argument("--windows", default="rect,hann,blackman,flattop", help="Comma-separated: rect, hann, hamming, "
+                                                                            "blackman, flattop")
+    iw.add_argument("--out", default="isrj_windows.png")
+
     dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
     dr.add_argument("--out", default="drfm_spurs.png")
     sd = sub.add_parser("stagger-dsr", help="Separate staggered emitters that share frequency and pulse width by "
@@ -213,6 +222,7 @@ def _add_scene_commands(sub) -> None:
     ij.add_argument("--width-us", type=float, default=1.0, help="Length of each stored slice")
     ij.add_argument("--repeats", type=int, default=1, help="Times each slice is sent back")
     ij.add_argument("--js-db", type=float, default=20.0, help="Jamming over the echo, per sample")
+    ij.add_argument("--window", default="rect", help="Slice shape: rect, hann, hamming, blackman, flattop")
     ij.add_argument("--out", default="isrj.png")
 
     dfs = sub.add_parser("df-spectra", help="Direction finding on a five-element circle (KrakenSDR-style): "
