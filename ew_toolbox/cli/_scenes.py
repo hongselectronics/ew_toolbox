@@ -174,6 +174,19 @@ def _add_scene_commands(sub) -> None:
     hw.add_argument("--seed", type=int, default=0)
     hw.add_argument("--out", default="sar_hrws.png")
 
+    fr = sub.add_parser("frft-detect", help="Detect linear-FM pulses with the fractional Fourier transform, as a "
+                                           "wideband ESM receiver would: peak loss, the oversampled fix, and "
+                                           "detection curves; or scan a recording")
+    fr.add_argument("--input", help="Scan this recording (SigMF, WAV or raw IQ) instead of the demo")
+    fr.add_argument("--fs-mhz", type=float, help="Sample rate, MHz (from the file if it says; demo 1024)")
+    fr.add_argument("--fmt", help="Raw IQ sample format (as for other commands: cf32, ci16, cu8 ...)")
+    fr.add_argument("--block", type=int, default=1024, help="Samples per block (default 1024)")
+    fr.add_argument("--rates", default="-64:8:64", help="Chirp rates to try, MHz/us: start:step:stop or a list")
+    fr.add_argument("--pfa", type=float, default=1e-4, help="False-alarm probability over a block (default 1e-4)")
+    fr.add_argument("--plain", action="store_true", help="Use N output samples, not the oversampled 2N")
+    fr.add_argument("--trials", type=int, default=150, help="Monte Carlo trials per SNR in the demo")
+    fr.add_argument("--out", default="frft_detect.png")
+
     lp = sub.add_parser("lpi", help="LPI radar interception: FMCW and polyphase codes in noise, read by Wigner-Ville "
                                     "and cyclic features; Schleher's intercept factor")
     lp.add_argument("--snr-db", type=float, default=0.0, help="Signal over noise per sample")

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **FrFT chirp detection** (`ew-toolbox frft-detect`, `ew_toolbox/lpi/frft.py`, `examples/27_frft_detect.py`,
+  `docs/frft.md`): the fractional Fourier transform (Ozaktas et al.), the amplitude detector over a set of chirp
+  rates with a Rayleigh threshold, the peak loss between output samples in closed form, and the oversampled output
+  that recovers most of it (Barth et al. 2026); scans recordings.
 - **Airborne pulse-Doppler radar** (`ew-toolbox pd-radar`, `ew_toolbox/pdradar/`, `examples/26_pd_radar.py`,
   `docs/pdradar.md`).
   - PRF classes, eclipsing and main-lobe-notch blind zones under an m-of-n rule, and a search for the PRF set with

@@ -883,6 +883,14 @@ receiver matched to its sweep hears it at 64 km.
 
 **Details:** [`docs/lpi.md`](docs/lpi.md).
 
+Linear-FM pulses can also be caught with the fractional Fourier transform: `ew-toolbox frft-detect` tries one
+order per chirp rate and thresholds the largest magnitude, as a wideband ESM receiver can. It shows the peak loss
+when a chirp's peak falls between output samples (down to 0.64 of ideal) and the fix from Barth et al. (2026):
+keep the transform's own oversampled output, for a worst case of 0.90 and 2 to 3 dB more sensitivity there. It
+also scans recordings. Details: [`docs/frft.md`](docs/frft.md); Spyder: `examples/27_frft_detect.py`.
+
+![FrFT plane, peak loss and detection curves](docs/frft/overview.png)
+
 ## Phased arrays and adaptive nulling
 
 ```bash
@@ -1373,6 +1381,8 @@ tests/
 - J. Feng et al., "A modified three-ray model for maritime wireless communication with evaporation ducts," *IEEE Wireless Commun. Lett.*, vol. 15, 2026.
 - G. Dahman et al., "Improved 2-ray model for overwater propagation channels," *IEEE Wireless Commun. Lett.*, 8(3), 2019.
 - M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
+- H. M. Ozaktas, O. Arikan, M. A. Kutay and G. Bozdagi, "Digital computation of the fractional Fourier transform," *IEEE Trans. Signal Process.*, 44(9), 1996.
+- C. Barth, O. Saotome, A. de Oliveira and R. Machado, "Enhanced LFM detection in digital ESM receivers via oversampled fractional Fourier transform," *IEEE Signal Process. Lett.*, 33, 2026.
 - X. Liao et al., "Flat-top window-based innovative interrupted sampling radar jamming: method and microwave photonic implementation," *IEEE Trans. Microwave Theory Tech.*, 74(12), 2026.
 - G. W. Stimson, H. D. Griffiths, C. J. Baker and D. Adamy, *Stimson's Introduction to Airborne Radar*, 3rd ed., SciTech/IET, 2014.
 - G. V. Morris and L. Harkness (eds.), *Airborne Pulsed Doppler Radar*, 2nd ed., Artech House, 1996.

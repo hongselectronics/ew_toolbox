@@ -507,6 +507,11 @@ def main() -> None:
         plt.close(fig)
         print(f"Saved {args.out}")
 
+    elif args.cmd == "frft-detect":
+        from ..lpi import frft
+
+        frft.command(args)
+
     elif args.cmd == "lpi":
         import matplotlib.pyplot as plt
 
