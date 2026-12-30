@@ -202,14 +202,37 @@ def _add_scene_commands(sub) -> None:
     ru.add_argument("--seed", type=int, default=0)
     ru.add_argument("--out", default="radar_usage.png")
 
+    iw = sub.add_parser("isrj-windows", help="Interrupted-sampling jamming with shaped slices (rectangular, Hann, "
+                                            "Blackman, flat-top): how many false targets each makes and how even")
+    iw.add_argument("--period-us", type=float, default=5.0)
+    iw.add_argument("--width-us", type=float, default=1.0)
+    iw.add_argument("--js-db", type=float, default=20.0)
+    iw.add_argument("--windows", default="rect,hann,blackman,flattop", help="Comma-separated: rect, hann, hamming, "
+                                                                            "blackman, flattop")
+    iw.add_argument("--out", default="isrj_windows.png")
+
     dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
     dr.add_argument("--out", default="drfm_spurs.png")
+    sd = sub.add_parser("stagger-dsr", help="Separate staggered emitters that share frequency and pulse width by "
+                                           "their frames: sparse representation of the pulse train's autocovariance")
+    sd.add_argument("--input", help="A pulse-word CSV (toa_s, ...) to deinterleave instead of the demo")
+    sd.add_argument("--frame-us", default="100,1000", help="Range of frames to look for, us (default 100,1000)")
+    sd.add_argument("--emitters", type=int, default=3)
+    sd.add_argument("--miss", type=float, default=0.1, help="Share of pulses missed (demo)")
+    sd.add_argument("--spurious", type=float, default=0.1, help="False pulses as a share of real ones (demo)")
+    sd.add_argument("--jitter-us", type=float, default=0.1)
+    sd.add_argument("--seed", type=int, default=1)
+    sd.add_argument("--sweep", action="store_true", help="Also compare with SDIF and the PRI transform over miss rate")
+    sd.add_argument("--trials", type=int, default=8, help="Scenes per point in the sweep")
+    sd.add_argument("--out", default="stagger_dsr.png")
+
     ij = sub.add_parser("isrj", help="Interrupted-sampling repeater jamming of a linear-FM radar: the false-target "
                                      "comb, and blanking the slices")
     ij.add_argument("--period-us", type=float, default=5.0, help="Sampling period of the repeater")
     ij.add_argument("--width-us", type=float, default=1.0, help="Length of each stored slice")
     ij.add_argument("--repeats", type=int, default=1, help="Times each slice is sent back")
     ij.add_argument("--js-db", type=float, default=20.0, help="Jamming over the echo, per sample")
+    ij.add_argument("--window", default="rect", help="Slice shape: rect, hann, hamming, blackman, flattop")
     ij.add_argument("--out", default="isrj.png")
 
     dfs = sub.add_parser("df-spectra", help="Direction finding on a five-element circle (KrakenSDR-style): "

@@ -15,6 +15,9 @@
   - Range and speed ambiguity resolution (Chinese remainder, coincidence, 2-D unfolding), one simulated dwell with
     a clutter-map detector, and the pulse train as pulse words, classified as dwell-and-switch by the PRI
     classifier. Idea from DecRADAR; no code taken.
+- **Shaped ISRJ slices** (`ew-toolbox isrj-windows`, `isrj --window`): rectangular, Hann, Hamming, Blackman and
+  flat-top slices; false-target strengths from the window's spectrum, compared with a simulated matched filter;
+  how many lie within 3 and 6 dB of the strongest and how evenly (after Liao et al. 2026).
 - **Sentinel-1 interference scan** (`ew-toolbox sar-rfi-scan`, `ew_toolbox/sar/scan.py`,
   `ew_toolbox/sources/sentinel1.py`, `examples/25_sar_rfi_scan.py`).
   - Searches Microsoft's Planetary Computer (no account) for Sentinel-1 images of an area and dates and reads each
@@ -23,6 +26,10 @@
     pass directions and a low chance of being a coincidence, and maps them. Slices of one pass count once.
   - Also runs on local products. Tested on synthetic images and archive-format files; not yet run against the live
     archive.
+- **Staggered emitters by sparse frames** (`ew-toolbox stagger-dsr`, `ew_toolbox/deinterleave/sparse.py`,
+  `examples/29_stagger_dsr.py`, `docs/stagger_dsr.md`): the pulse train's autocovariance fitted as a sparse sum of
+  frame combs (non-negative LASSO by FISTA), pulses assigned by periodicity score, frames refined by the sharpest
+  fold and each emitter's cycle recovered; compared with SDIF and the PRI transform (after Feng et al. 2026).
 - **TIFF reader for cloud reads** (`ew_toolbox/sar/cog.py`): classic and BigTIFF, tiles or strips, Deflate, LZW,
   PackBits and Zstandard, both predictors, overviews, ground control points, and reads over HTTP by byte range.
   Checked against files written by GDAL and Pillow. `sar-rfi-detect` now reads compressed TIFFs through it.
