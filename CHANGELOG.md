@@ -26,6 +26,10 @@
     pass directions and a low chance of being a coincidence, and maps them. Slices of one pass count once.
   - Also runs on local products. Tested on synthetic images and archive-format files; not yet run against the live
     archive.
+- **Staggered emitters by sparse frames** (`ew-toolbox stagger-dsr`, `ew_toolbox/deinterleave/sparse.py`,
+  `examples/29_stagger_dsr.py`, `docs/stagger_dsr.md`): the pulse train's autocovariance fitted as a sparse sum of
+  frame combs (non-negative LASSO by FISTA), pulses assigned by periodicity score, frames refined by the sharpest
+  fold and each emitter's cycle recovered; compared with SDIF and the PRI transform (after Feng et al. 2026).
 - **TIFF reader for cloud reads** (`ew_toolbox/sar/cog.py`): classic and BigTIFF, tiles or strips, Deflate, LZW,
   PackBits and Zstandard, both predictors, overviews, ground control points, and reads over HTTP by byte range.
   Checked against files written by GDAL and Pillow. `sar-rfi-detect` now reads compressed TIFFs through it.

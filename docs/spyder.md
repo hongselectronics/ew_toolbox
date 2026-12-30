@@ -37,6 +37,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `25_sar_rfi_scan.py` | find interference emitters where stripe lines from several passes meet; a cell for the live Sentinel-1 archive | about 10 s |
 | `28_isrj_windows.py` | interrupted-sampling jamming with rectangular and flat-top slices: how many false targets and how even | seconds |
 | `26_pd_radar.py` | an airborne pulse-Doppler radar: blind zones, folded clutter, detection, one dwell, its pulse train to ESM | about 5 s |
+| `29_stagger_dsr.py` | staggered emitters on one frequency separated by their frames from arrival times alone | about 15 s |
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
 
 ## Setting it up

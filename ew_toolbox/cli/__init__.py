@@ -524,6 +524,11 @@ def main() -> None:
         plt.close(figs["lpi"])
         print(f"Saved {args.out}")
 
+    elif args.cmd == "stagger-dsr":
+        from ..deinterleave import sparse as dsr
+
+        dsr.command(args)
+
     elif args.cmd == "isrj-windows":
         import matplotlib.pyplot as plt
 
