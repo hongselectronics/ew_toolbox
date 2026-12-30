@@ -1,0 +1,29 @@
+{
+  "about": "Generic radar usages for usage inference: illustrative parameter ranges of the kind textbooks tabulate (bands, PRF classes, pulse widths, scan types), not any particular radar's. Each usage has one or more samples (radars of that usage can differ, such as S- and X-band weather radars). Ranges: rf_ghz, prf_khz, pw_us as [low, high]. Modes may be lists: any listed mode matches. rf_mode: fixed, agile, dwell. prf_mode: constant, jitter, stagger, dwell_switch, sliding. pw_mode: fixed, multiple. scan: mechanical, electronic, steady. Copy to ~/.ew_toolbox/radar_usages.json or set EW_TOOLBOX_USAGES to use your own.",
+  "usages": [
+    {"name": "maritime navigation", "samples": [
+      {"rf_ghz": [9.3, 9.5], "prf_khz": [0.4, 4.0], "pw_us": [0.05, 1.2], "rf_mode": "fixed", "prf_mode": ["constant", "jitter"], "pw_mode": ["fixed", "multiple"], "scan": "mechanical"},
+      {"rf_ghz": [2.9, 3.1], "prf_khz": [0.4, 3.0], "pw_us": [0.07, 1.2], "rf_mode": "fixed", "prf_mode": ["constant", "jitter"], "pw_mode": ["fixed", "multiple"], "scan": "mechanical"}]},
+    {"name": "air traffic control (terminal)", "samples": [
+      {"rf_ghz": [2.7, 2.9], "prf_khz": [0.7, 1.5], "pw_us": [0.6, 1.2], "rf_mode": "fixed", "prf_mode": ["stagger", "dwell_switch"], "pw_mode": "fixed", "scan": "mechanical"},
+      {"rf_ghz": [2.7, 2.9], "prf_khz": [0.7, 1.5], "pw_us": [1.0, 100.0], "rf_mode": ["fixed", "dwell"], "prf_mode": ["stagger", "dwell_switch"], "pw_mode": "multiple", "scan": "mechanical"}]},
+    {"name": "long-range air surveillance", "samples": [
+      {"rf_ghz": [1.2, 1.4], "prf_khz": [0.25, 0.6], "pw_us": [2.0, 150.0], "rf_mode": ["fixed", "agile"], "prf_mode": ["stagger", "jitter"], "pw_mode": ["fixed", "multiple"], "scan": "mechanical"},
+      {"rf_ghz": [2.9, 3.5], "prf_khz": [0.3, 2.0], "pw_us": [1.0, 100.0], "rf_mode": ["agile", "dwell"], "prf_mode": ["stagger", "jitter", "dwell_switch"], "pw_mode": "multiple", "scan": ["electronic", "mechanical"]}]},
+    {"name": "weather", "samples": [
+      {"rf_ghz": [2.7, 3.0], "prf_khz": [0.3, 1.3], "pw_us": [0.8, 4.5], "rf_mode": "fixed", "prf_mode": ["constant", "dwell_switch"], "pw_mode": "fixed", "scan": "mechanical"},
+      {"rf_ghz": [5.4, 5.8], "prf_khz": [0.25, 1.2], "pw_us": [0.4, 3.3], "rf_mode": "fixed", "prf_mode": ["constant", "dwell_switch"], "pw_mode": "fixed", "scan": "mechanical"},
+      {"rf_ghz": [9.3, 9.5], "prf_khz": [0.5, 2.0], "pw_us": [0.3, 1.0], "rf_mode": "fixed", "prf_mode": ["constant", "dwell_switch"], "pw_mode": "fixed", "scan": "mechanical"}]},
+    {"name": "airborne fire control (pulse-Doppler)", "samples": [
+      {"rf_ghz": [8.5, 10.5], "prf_khz": [8.0, 300.0], "pw_us": [0.1, 20.0], "rf_mode": ["agile", "dwell"], "prf_mode": "dwell_switch", "pw_mode": ["fixed", "multiple"], "scan": ["electronic", "mechanical"]}]},
+    {"name": "airborne ground mapping (SAR)", "samples": [
+      {"rf_ghz": [9.3, 10.0], "prf_khz": [1.0, 5.0], "pw_us": [2.0, 50.0], "rf_mode": "fixed", "prf_mode": "constant", "pw_mode": "fixed", "scan": ["steady", "electronic"]},
+      {"rf_ghz": [15.0, 17.0], "prf_khz": [1.0, 5.0], "pw_us": [2.0, 40.0], "rf_mode": "fixed", "prf_mode": "constant", "pw_mode": "fixed", "scan": ["steady", "electronic"]}]},
+    {"name": "ground-based fire control (tracking)", "samples": [
+      {"rf_ghz": [8.0, 16.0], "prf_khz": [2.0, 30.0], "pw_us": [0.2, 10.0], "rf_mode": ["fixed", "agile"], "prf_mode": ["constant", "stagger"], "pw_mode": "fixed", "scan": "steady"}]},
+    {"name": "missile seeker (terminal)", "samples": [
+      {"rf_ghz": [9.0, 36.0], "prf_khz": [10.0, 300.0], "pw_us": [0.05, 2.0], "rf_mode": ["fixed", "agile"], "prf_mode": ["constant", "dwell_switch", "jitter"], "pw_mode": "fixed", "scan": "steady"}]},
+    {"name": "ground surveillance (battlefield)", "samples": [
+      {"rf_ghz": [9.0, 17.0], "prf_khz": [2.0, 10.0], "pw_us": [0.1, 1.0], "rf_mode": ["fixed", "agile"], "prf_mode": ["constant", "jitter"], "pw_mode": "fixed", "scan": ["mechanical", "electronic"]}]}
+  ]
+}

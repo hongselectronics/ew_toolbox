@@ -512,6 +512,11 @@ def main() -> None:
 
         frft.command(args)
 
+    elif args.cmd == "radar-usage":
+        from ..esm import usage
+
+        usage.command(args)
+
     elif args.cmd == "lpi":
         import matplotlib.pyplot as plt
 
