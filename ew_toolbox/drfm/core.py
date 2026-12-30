@@ -10,6 +10,12 @@ once, so it stores a short slice of the pulse, sends it back, stores the next, a
 ``Ts`` and width ``tw``, is a comb of tones ``k / Ts`` apart with weights ``(tw / Ts) sinc(k tw / Ts)``;
 the radar's matched filter turns each tone into a shift of ``k / (mu Ts)`` in delay, so one jammer
 draws a row of false targets, the strongest ``tw`` behind the true one.
+
+The slice need not be cut square. Shaping it with a window (Hann, Blackman, flat-top...) turns the comb's weights
+into samples of that window's spectrum at ``k / Ts``: a wider, flatter main lobe gives more false targets of more
+even strength, at the cost of the energy the window takes off (Liao et al. 2026, a flat-top window on a microwave
+photonic jammer). :func:`sampling_window`, :func:`window_spectrum` and the ``window`` argument of :func:`isrj` and
+:func:`false_targets` do this.
 """
 
 from __future__ import annotations
@@ -98,6 +104,36 @@ def spectrum_dbc(x, window: bool = True) -> tuple[np.ndarray, np.ndarray]:
 
 
 # ------------------------------------------------------------------------------------------------ ISRJ
+# Generalised cosine windows: w(t) = sum_l (-1)^l A_l cos(2 pi l t / tau) on 0 <= t <= tau. The flat-top
+# coefficients are the usual five-term set (as in Liao et al. 2026, eq. 14).
+COSINE_WINDOWS = {
+    "rect": (1.0,),
+    "hann": (0.5, 0.5),
+    "hamming": (0.54, 0.46),
+    "blackman": (0.42, 0.5, 0.08),
+    "flattop": (0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368),
+}
+
+
+def sampling_window(kind: str, n: int) -> np.ndarray:
+    """The slice's ``n`` weights for a generalised cosine window (``rect``, ``hann``, ``hamming``, ``blackman``,
+    ``flattop``), sampled at the middle of each sample across the slice."""
+    a = COSINE_WINDOWS[kind]
+    t = (np.arange(n) + 0.5) / n
+    return sum(((-1) ** k) * c * np.cos(2 * np.pi * k * t) for k, c in enumerate(a))
+
+
+def window_spectrum(kind: str, f_tau) -> np.ndarray:
+    """Fourier transform of the window over a slice of unit length, at ``f * tau`` (magnitude; centred window):
+    ``A0 sinc(x) + sum_l A_l [sinc(x - l) + sinc(x + l)] / 2``."""
+    x = np.asarray(f_tau, float)
+    a = COSINE_WINDOWS[kind]
+    out = a[0] * np.sinc(x)
+    for k, c in enumerate(a[1:], 1):
+        out = out + c * 0.5 * (np.sinc(x - k) + np.sinc(x + k))
+    return np.abs(out)
+
+
 def gate(n: int, fs_hz: float, period_s: float, width_s: float, start_s: float = 0.0) -> np.ndarray:
     """The jammer's sampling gate: 1 for ``width_s`` at the start of every ``period_s``, from ``start_s``."""
     i = np.arange(n) - int(round(start_s * fs_hz))                      # whole samples, as isrj() slices them
@@ -105,13 +141,14 @@ def gate(n: int, fs_hz: float, period_s: float, width_s: float, start_s: float =
     return ((i >= 0) & (np.mod(i, p) < w)).astype(float)
 
 
-def isrj(x, fs_hz: float, period_s: float, width_s: float, repeats: int = 1, bits: int | None = None) -> np.ndarray:
+def isrj(x, fs_hz: float, period_s: float, width_s: float, repeats: int = 1, bits: int | None = None,
+         window: str = "rect") -> np.ndarray:
     """Interrupted-sampling repeater jamming of the samples ``x`` the jammer intercepts.
 
     Each period it stores a slice ``width_s`` long, then sends it back ``repeats`` times in a row (1 is
     direct repeat). ``repeats * width_s`` must fit in the period with the slice itself. With ``bits`` the
-    stored slice passes through a phase DRFM of that many bits. Returns what the jammer transmits, on the
-    same sample grid (its own delay included).
+    stored slice passes through a phase DRFM of that many bits; ``window`` shapes each slice (see
+    :data:`COSINE_WINDOWS`). Returns what the jammer transmits, on the same sample grid (its own delay included).
     """
     x = np.asarray(x, complex)
     w = int(round(width_s * fs_hz))
@@ -119,8 +156,9 @@ def isrj(x, fs_hz: float, period_s: float, width_s: float, repeats: int = 1, bit
     if w < 1 or (repeats + 1) * w > p:
         raise ValueError("the slice and its repeats must fit in one sampling period")
     out = np.zeros(len(x), complex)
+    shape = sampling_window(window, w)
     for s0 in range(0, len(x), p):
-        piece = x[s0:s0 + w]
+        piece = x[s0:s0 + w] * shape[: len(x[s0:s0 + w])]
         if bits is not None:
             piece = phase_quantise(piece, bits) * np.abs(piece).mean()
         for r in range(1, repeats + 1):
@@ -131,7 +169,8 @@ def isrj(x, fs_hz: float, period_s: float, width_s: float, repeats: int = 1, bit
     return out
 
 
-def false_targets(chirp: Chirp, period_s: float, width_s: float, orders: int = 3, repeats: int = 1) -> list[dict]:
+def false_targets(chirp: Chirp, period_s: float, width_s: float, orders: int = 3, repeats: int = 1,
+                  window: str = "rect") -> list[dict]:
     """Where the matched filter puts ISRJ's false targets, and how strong, relative to a full-power true echo.
 
     The gate's ``k``-th harmonic, ``(tw / Ts) sinc(k tw / Ts)`` of it, is offset ``k / Ts`` in frequency, which a
@@ -142,7 +181,7 @@ def false_targets(chirp: Chirp, period_s: float, width_s: float, orders: int = 3
     out = []
     for r in range(1, repeats + 1):
         for k in range(-orders, orders + 1):
-            a = duty * abs(np.sinc(k * duty))
+            a = duty * float(window_spectrum(window, k * duty))
             if a <= 0:
                 continue
             delay = r * width_s - k / (chirp.rate * period_s)
@@ -168,3 +207,25 @@ def blank_slices(rx, fs_hz: float, threshold: float | None = None, guard_s: floa
         on = np.convolve(on.astype(float), np.ones(2 * g + 1), mode="same") > 0
     keep = ~on
     return rx * keep, keep
+
+
+def window_comparison(period_s: float, width_s: float, kinds=("rect", "hann", "blackman", "flattop"),
+                      within_db=(3.0, 6.0), orders: int = 60) -> dict:
+    """For each window: the false targets' predicted strengths (dB re a full-power repeat, orders ``-orders`` to
+    ``orders``), how many lie within each of ``within_db`` of that window's strongest, how much adjacent ones
+    differ (mean absolute step in dB among those within the widest margin), and the strongest's level."""
+    duty = width_s / period_s
+    k = np.arange(-orders, orders + 1)
+    out = {}
+    for kind in kinds:
+        a = duty * window_spectrum(kind, k * duty)
+        db = 20 * np.log10(np.maximum(a, 1e-12))
+        top = db.max()
+        counts = {w: int((db >= top - w).sum()) for w in within_db}
+        sel = db >= top - max(within_db)
+        idx = np.flatnonzero(sel)
+        run = idx[(idx >= idx.min()) & (idx <= idx.max())]
+        steps = np.abs(np.diff(db[run])) if run.size > 1 else np.array([0.0])
+        out[kind] = {"orders": k, "db": db, "top_db": float(top), "counts": counts, "step_db": float(steps.mean())}
+    return out
+

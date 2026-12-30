@@ -78,6 +78,31 @@ subject of the papers below.
 
 ![ISRJ](drfm/isrj.png)
 
+## Shaped slices: more, evener false targets
+
+`ew-toolbox isrj-windows` (and `ew-toolbox isrj --window flattop`) cuts each stored slice with a window instead of
+square. The matched filter weighs false target `k` by the sampling window's spectrum at `k / Ts`, so a wider,
+flatter main lobe spreads the jamming over more false targets of more even strength (Liao et al. 2026, who used a
+five-term flat-top window on a microwave photonic jammer).
+
+![Slice shapes, their false-target combs, and the radar's matched filter at each false target](drfm/isrj_windows.png)
+
+With 1 us slices every 5 us on a 10 MHz chirp, false targets fall every 150 m:
+
+| window    | strongest (dB re a full repeat) | within 3 dB | within 6 dB | adjacent step (dB) |
+|-----------|--------------------------------:|------------:|------------:|-------------------:|
+| rect      | -14.0 | 5  | 7  | 1.98 |
+| hann      | -20.0 | 7  | 9  | 0.94 |
+| blackman  | -21.5 | 9  | 11 | 0.90 |
+| flat-top  | -27.3 | 19 | 23 | 0.48 |
+
+The flat-top window gives about four times as many false targets within 3 dB of its strongest, and they step by
+half a decibel from one to the next instead of two. The price is power: at the same peak power each one is 13 dB
+weaker, the window's mean (0.216) squared. Whether that is a good trade depends on how much jamming power there is
+to spare over the radar's threshold. The simulated matched filter (right panel) follows the prediction to within
+a decibel on the near side; false targets on the far side lose another decibel or two, because their Doppler
+offset slides the chirp partly off the end of the pulse.
+
 ## What is simplified
 
 Complex baseband throughout; an ideal DRFM apart from its quantisation (no delay but the slicing, no
@@ -94,3 +119,6 @@ business.
   repeater jamming (ISRJ)", *Science in China Series F* 50(1), 113-123, 2007.
 - D. Feng, L. Xu, X. Pan and X. Wang, "Jamming wideband radar using interrupted-sampling repeater",
   *IEEE Trans. Aerospace and Electronic Systems* 53(3), 1341-1354, 2017.
+- X. Liao, L. Lei, Y. Dai, Z. Zhang, Y. Peng, T. Zhou, L. Zhang and T. Jiang, "Flat-top window-based innovative
+  interrupted sampling radar jamming: method and microwave photonic implementation", *IEEE Trans. Microwave Theory
+  and Techniques* 74(12), 2026.
