@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A shorter README**: install, a few commands to try, and the parts grouped by area with their commands and guides,
+  in 145 lines instead of 1,493. Nothing was dropped: the long walk-through moved to `docs/tools.md`, the diagram and
+  file layout to `docs/layout.md`, and the references to `docs/references.md`.
 - **SpyServer source** (`ew-toolbox spyserver`, `ew_toolbox/sources/spyserver.py`, `examples/34_spyserver.py`,
   `docs/sources.md`): Airspy's public directory (cached), server choice by frequency, free slots and whether guests may
   tune; our own client for the SpyServer protocol (hello, settings, IQ in four formats, lost messages from sequence

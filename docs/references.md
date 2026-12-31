@@ -1,0 +1,56 @@
+# References
+
+The literature the toolbox is built from, across all its parts. Each guide also lists its own.
+
+
+- H. K. Mardia, "New techniques for the deinterleaving of repetitive sequences," *IEE Proc. F*, 136(4), 1989.
+- D. J. Milojević and B. M. Popović, "Improved algorithm for the deinterleaving of radar pulses," *IEE Proc. F*, 139(1), 1992.
+- K. Nishiguchi and M. Kobayashi, "Improved algorithm for estimating pulse repetition intervals," *IEEE Trans. AES*, 36(2), 2000.
+- R. G. Wiley, *ELINT: The Interception and Analysis of Radar Signals*, Artech House, 2006.
+- E. Gunn, A. Hosford, R. Jones, L. Zeitler, I. Groves and V. Nockles, "The Turing Synthetic Radar Dataset: A dataset for pulse deinterleaving," arXiv:2602.03856, 2026.
+- D. J. Torrieri, "Statistical theory of passive location systems," *IEEE Trans. AES*, 20(2), 1984.
+- K. C. Ho and Y. T. Chan, "Geolocation of a known altitude object from TDOA and FDOA measurements," *IEEE Trans. AES*, 33(3), 1997.
+- S. Stein, "Algorithms for ambiguity function processing," *IEEE Trans. ASSP*, 29(3), 1981.
+- G. Høye and E. J. Opland, "Pulse Descriptor Word (PDW) simulator – Version 1.0," FFI-rapport 2013/00048, Norwegian Defence Research Establishment, 2013.
+- D. S. K. Pok, C.-I. H. Chen, J. J. Schamus, C. T. Montgomery and J. B. Y. Tsui, "Chip design for monobit receiver," *IEEE Trans. MTT*, 45(12), 1997.
+- J. Grajal et al., "Analysis and characterization of a monobit receiver for electronic warfare," *IEEE Trans. AES*, 39(1), 2003.
+- A. A. Kolosov et al., *Over-the-Horizon Radar*, Artech House, 1987 (transl. W. F. Barton).
+- G. A. Fabrizio, *High Frequency Over-the-Horizon Radar*, McGraw-Hill, 2013.
+- D. L. Lucas and G. W. Haydon, "Predicting statistical performance indexes for high frequency ionospheric telecommunications systems," ESSA Tech. Rep. IER 1-ITSA 1, 1966.
+- ITU-R Recommendation BS.705, *HF transmitting and receiving antennas characteristics and diagrams*.
+- G. J. Burke and A. J. Poggio, "Numerical Electromagnetics Code (NEC) - Method of Moments," Lawrence Livermore Laboratory, 1981.
+- J. D. Pelan, "Modular multi-signal tracking pulse descriptor word (PDW) generator with field programmable gate array (FPGA) implementation," M.S. thesis, Wright State University, 2016.
+- T. S. Rappaport, *Wireless Communications: Principles and Practice*, 2nd ed., Prentice Hall, 2002.
+- Recommendation ITU-R P.526, *Propagation by diffraction*; P.838-3, *Specific attenuation model for rain*; P.618-13, *Propagation data and prediction methods required for the design of Earth-space telecommunication systems*.
+- G. Maral and M. Bousquet, *Satellite Communications Systems*, 5th ed., Wiley, 2009.
+- A. A. M. Saleh, "Frequency-independent and frequency-dependent nonlinear models of TWT amplifiers," *IEEE Trans. Commun.*, 29(11), 1981.
+- D. P. Haworth, N. G. Smith, R. Bardelli and T. Clement, "Interference localization for EUTELSAT satellites: the first European transmitter location system," *Int. J. Satellite Communications*, 15(4), 1997.
+- D. O. North, "An analysis of the factors which determine signal/noise discrimination in pulsed-carrier systems," *Proc. IEEE*, 51(7), 1963.
+- W. J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 1981.
+- D. C. Schleher, *Electronic Warfare in the Information Age*, Artech House, 1999.
+- P. Zhou, X. Zhang, Y. Dai, W. Sun and Y. Wan, "Time window selection algorithm for ISAR ship imaging based on instantaneous Doppler frequency estimations of multiple scatterers," *IEEE JSTARS*, 12(10), 2019.
+- J. Ward, *Space-Time Adaptive Processing for Airborne Radar*, MIT Lincoln Laboratory TR-1015, 1994.
+- A. Swami and B. M. Sadler, "Hierarchical digital modulation classification using cumulants," *IEEE Trans. Commun.*, 48(3), 2000.
+- K. D. Ward, R. J. A. Tough and S. Watts, *Sea Clutter: Scattering, the K Distribution and Radar Performance*, 2nd ed., IET, 2013.
+- Z. Li, X. Qiu, C. Song, M. Shang and J. Chong, "An extended double threshold-based detection method for low-SNR maritime scene targets in range-compressed spaceborne SAR data," *IEEE Trans. Geosci. Remote Sens.*, vol. 64, 2026.
+- Recommendation ITU-R P.1410, *Propagation data and prediction methods required for the design of terrestrial broadband radio access systems*.
+- A. Al-Hourani, S. Kandeepan and S. Lardner, "Optimal LAP altitude for maximum coverage," *IEEE Wireless Commun. Lett.*, 3(6), 2014.
+- Y. S. Meng and Y. H. Lee, "Measurements and characterizations of air-to-ground channel over sea surface at C-band with low airborne altitudes," *IEEE Trans. Veh. Technol.*, 60(4), 2011.
+- J. Lu and J. Krolik, "Ship classification by cyclostationary analysis of preimage formation ISAR data," *IEEE Trans. Radar Systems*, vol. 4, 2026.
+- R. S. Sutton and A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
+- Tacview technical documentation: "ACMI Telemetry File Format" and "Real-Time Telemetry Public Protocol", Raia Software.
+- B. Sun et al., "Modeling and analysis of land-to-ship maritime wireless channels at 5.8 GHz," *IEEE Trans. Wireless Commun.*, vol. 25, 2026.
+- J. Feng et al., "A modified three-ray model for maritime wireless communication with evaporation ducts," *IEEE Wireless Commun. Lett.*, vol. 15, 2026.
+- G. Dahman et al., "Improved 2-ray model for overwater propagation channels," *IEEE Wireless Commun. Lett.*, 8(3), 2019.
+- M. Levy, *Parabolic Equation Methods for Electromagnetic Wave Propagation*, IET, 2000.
+- K. Guo et al., "Radar usage inference algorithm based on the fuzzy grey correlation and fusion of evidence theory," *IEEE Trans. Aerosp. Electron. Syst.*, 62, 2026.
+- H. M. Ozaktas, O. Arikan, M. A. Kutay and G. Bozdagi, "Digital computation of the fractional Fourier transform," *IEEE Trans. Signal Process.*, 44(9), 1996.
+- C. Barth, O. Saotome, A. de Oliveira and R. Machado, "Enhanced LFM detection in digital ESM receivers via oversampled fractional Fourier transform," *IEEE Signal Process. Lett.*, 33, 2026.
+- X. Liao et al., "Flat-top window-based innovative interrupted sampling radar jamming: method and microwave photonic implementation," *IEEE Trans. Microwave Theory Tech.*, 74(12), 2026.
+- K. Feng et al., "TOA-based fine deinterleaving of periodic staggered PRI sequences via dictionary sparse representation," *IEEE Trans. Aerosp. Electron. Syst.*, 62, 2026.
+- G. W. Stimson, H. D. Griffiths, C. J. Baker and D. Adamy, *Stimson's Introduction to Airborne Radar*, 3rd ed., SciTech/IET, 2014.
+- G. V. Morris and L. Harkness (eds.), *Airborne Pulsed Doppler Radar*, 2nd ed., Artech House, 1996.
+- C. Alabaster, *Pulse Doppler Radar: Principles, Technology, Applications*, SciTech/IET, 2012.
+- F. E. Nathanson, *Radar Design Principles*, 2nd ed., McGraw-Hill, 1991.
+- M. A. Richards, *Fundamentals of Radar Signal Processing*, 2nd ed., McGraw-Hill, 2014.
+- G. Trunk and S. Brockett, "Range and velocity ambiguity resolution," *Record of the 1993 IEEE National Radar Conference*, 1993.
