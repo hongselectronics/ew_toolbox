@@ -14,7 +14,9 @@ against the literature or an independent reference.
 
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to install), or
 **[play the three-minute film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**. It plays eleven scenes that
-the package computes from fixed seeds; [how the demo is built](docs/web_demo.md) lists them with their results. The
+the package computes from fixed seeds; [how the demo is built](docs/web_demo.md) lists them with their results.
+**[Drag a phased array's echo](https://hongselectronics.github.io/ew_toolbox/echo/)**: scan angle, spacing,
+phase-shifter bits and tilt, with the echo's Bragg lobes and the detection range updating live. The
 [project page](https://hongselectronics.github.io/ew_toolbox/) shows what the package computes and what it is checked
 against.
 
@@ -52,7 +54,8 @@ ew-toolbox js --jammer-eirp-dbw 55 --radar-eirp-dbw 70 --target-rcs-m2 3 --frequ
 
 ## What's in it
 
-Each part has a guide in [`docs/`](docs) with its method, results and limits.
+Each part has a guide in [`docs/`](docs) with its method, results and limits, also on a searchable
+**[docs site](https://hongselectronics.github.io/ew_toolbox/guide/)** with the API reference of every module.
 [`docs/tools.md`](docs/tools.md) walks through all of them with their command lines and figures.
 
 **Pulses and ESM**
