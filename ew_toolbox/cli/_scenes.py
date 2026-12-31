@@ -386,6 +386,21 @@ def _add_scene_commands(sub) -> None:
     si.add_argument("--seed", type=int, default=1)
     si.add_argument("--out", default="signal_id.png")
 
+    br = sub.add_parser("bit-reader", help="Read bits out of an unknown FSK or PSK signal: symbol rate, bits, frame "
+                                           "length, and the character code (ITA2, ASCII, CCIR 476, DSC) found blind")
+    br.add_argument("--input", help="A recording (SigMF, WAV or raw) to read instead of the five test signals")
+    br.add_argument("--fmt", default=None)
+    br.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) if the file does not say it")
+    br.add_argument("--channel", type=int, default=0)
+    br.add_argument("--start", type=int, default=0, help="First sample")
+    br.add_argument("--samples", type=int, default=None)
+    br.add_argument("--centre-hz", type=float, default=0.0, help="Box centre, Hz from the recording's centre")
+    br.add_argument("--width-hz", type=float, default=None, help="Box width, Hz (default: the whole recording)")
+    br.add_argument("--kind", choices=["fsk", "bpsk", "qpsk"], default=None, help="Default: from the signal identifier")
+    br.add_argument("--baud", type=float, default=None, help="Symbol rate (default: measured)")
+    br.add_argument("--snr", type=float, default=15.0, help="Test signals' SNR in their occupied bandwidth, dB")
+    br.add_argument("--out", default="bit_reader.png")
+
     mf = sub.add_parser("modclass-file", help="Name a recorded signal's modulation: carrier, symbol rate, matched "
                                               "filter and timing found blind, then the cumulant classifier")
     mf.add_argument("file")

@@ -58,6 +58,10 @@
      "title": "Naming a signal's modulation"
     },
     {
+     "page": "bit_reader",
+     "title": "Reading bits from an unknown signal"
+    },
+    {
      "page": "band_buffer",
      "title": "The last minute of the band, boxed and named after the fact"
     },

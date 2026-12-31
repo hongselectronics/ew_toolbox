@@ -69,3 +69,6 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - ITU-R F.1487, *Testing of HF modems with bandwidths of up to about 12 kHz using ionospheric channel simulators*, 2000.
 - C. C. Watterson, J. R. Juroshek and W. D. Bensema, "Experimental confirmation of an HF channel model," *IEEE Trans. Commun. Technol.*, 18(6), 1970.
 - CCIR Recommendation 520-2, *Use of high frequency ionospheric channel simulators*, 1992.
+- ITU-T Recommendation S.1, *International Telegraph Alphabet No. 2*.
+- ITU-R M.476-5, *Direct-printing telegraph equipment in the maritime mobile service*, 1995.
+- ITU-R M.493-15, *Digital selective-calling system for use in the maritime mobile service*, 2019.
