@@ -13,7 +13,9 @@ ew-toolbox antenna-rcs --part checkerboard   # two reflectors in a checkerboard;
 ew-toolbox antenna-rcs --part range          # how far away a radar detects the array, face-on and tilted
 ```
 
-In Spyder, `examples/37_antenna_rcs.py` runs the same in cells.
+In Spyder, `examples/37_antenna_rcs.py` runs the same in cells. The phased-array part also runs in a browser:
+**[drag a phased array's echo](https://hongselectronics.github.io/ew_toolbox/echo/)**, the same model in
+JavaScript (`docs/echo/js/model.js`; it agrees with `array_rcs` to 1e-11 dB).
 
 ## One antenna and its load
 

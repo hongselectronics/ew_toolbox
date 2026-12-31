@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · Phased-array echo</title>
+<meta name="description" content="Drag a phased array's scan angle, spacing, phase-shifter bits and tilt and watch its radar echo change: the face as a plate, the reflection term, the phased term that follows the beam, Bragg lobes, and how far away a radar detects it.">
+<link rel="icon" href="../demo/brand/ew-toolbox-logo.webp">
+<link rel="stylesheet" href="echo.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><a href="../"><b>EW TOOLBOX</b></a><span>Phased-array echo</span></div>
+  <p class="lede">A radar lights up a 10 GHz phased array. What comes back, and from where?</p>
+</header>
+
+<main>
+  <section class="views">
+    <div class="plot-wrap">
+      <div class="legend">
+        <span><i style="background:#EAE3D2"></i>Total</span>
+        <span><i style="background:rgba(234,227,210,.42)"></i>Face, as a plate</span>
+        <span><i style="background:#BDEFFF"></i>Reflection term</span>
+        <span><i style="background:#FF3D9E"></i>Phased term</span>
+        <span><b>▼</b> where each term peaks (Bragg directions)</span>
+      </div>
+      <canvas id="plot" aria-label="Monostatic RCS against radar angle: the face, the reflection term, the phased term and the total"></canvas>
+      <div id="tip" class="tip" hidden></div>
+    </div>
+    <div class="lower">
+      <div class="geo-wrap"><canvas id="geo" aria-label="Top view: the array face, its beam, the echo's Bragg directions and the radar"></canvas></div>
+      <div class="readout">
+        <h2>Peaks</h2>
+        <table id="peaks"><thead><tr><th>Term</th><th class="num">Peak</th><th class="num">At</th></tr></thead><tbody></tbody></table>
+        <h2>Radar on the platform's normal</h2>
+        <dl id="normal"></dl>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <h2>Try</h2>
+    <div id="presets" class="grid"></div>
+    <p id="story" class="story"></p>
+
+    <h2>Beam and layout</h2>
+    <label class="slide"><span>Beam steered to</span><input id="scan" type="range" min="-60" max="60" step="1"><output></output></label>
+    <label class="slide"><span>Element spacing</span><input id="d" type="range" min="0.35" max="1.0" step="0.01"><output></output></label>
+    <label class="slide"><span>Columns</span><input id="n" type="range" min="8" max="64" step="1"><output></output></label>
+    <label class="slide"><span>Face tilted back</span><input id="tilt" type="range" min="0" max="40" step="1"><output></output></label>
+
+    <h2>Where the wave is reflected</h2>
+    <label class="slide"><span>At the radiator, in front of the phase shifters</span><input id="gConst" type="range" min="0" max="0.6" step="0.01"><output></output></label>
+    <label class="slide"><span>At the T/R module, behind them</span><input id="gPhased" type="range" min="0" max="0.6" step="0.01"><output></output></label>
+    <div class="row">
+      <span class="lab">Phase shifters</span>
+      <div class="seg" id="bits"><button data-v="">Continuous</button><button data-v="2">2 bits</button><button data-v="3">3 bits</button><button data-v="4">4 bits</button><button data-v="6">6 bits</button></div>
+    </div>
+    <div class="row">
+      <span class="lab">Phase shifters are</span>
+      <div class="seg" id="t"><button data-v="1">Reciprocal</button><button data-v="-1">Non-reciprocal</button></div>
+    </div>
+    <div class="row">
+      <span class="lab">Face</span>
+      <div class="seg" id="structural"><button data-v="1">Bare metal</button><button data-v="0">Hidden</button></div>
+    </div>
+    <div class="row">
+      <span class="lab">T/R weights</span>
+      <div class="seg" id="taylor"><button data-v="0">Uniform</button><button data-v="1">Taylor 35 dB</button></div>
+    </div>
+    <p class="hint">Hover over the plot to read every term and the detection range at that angle.</p>
+  </aside>
+</main>
+
+<footer class="foot">32 rows of square cells at 10 GHz, monostatic, no mutual coupling; the face is a metal plate by physical optics. The radar is a generic
+  X-band set (10 kW, 35 dB, 1 µs, 16 pulses, Pd 0.9 at Pfa 10⁻⁶). The same model is <code>ew_toolbox.array.rcs</code>; see
+  <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/antenna_rcs.md">the guide</a>, after Liu, Jia and Gong, <i>Antenna Radar Cross Section</i> (2025).</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
