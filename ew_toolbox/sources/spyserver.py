@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import math
+import select
 import socket
 import struct
 import threading
@@ -398,15 +399,16 @@ class FakeSpyServer:
         seq = 0
         streaming = False
         try:
+            conn.settimeout(30.0)                    # sends block until the client reads (a slow client is not an error)
             while not self._stop:
-                conn.settimeout(0.0 if streaming else 0.05)    # don't wait for commands while samples are due
-                try:
+                # poll for commands without waiting while samples are due; never make the socket itself
+                # non-blocking, or a full send buffer would end the stream
+                ready, _, _ = select.select([conn], [], [], 0.0 if streaming else 0.05)
+                if ready:
                     chunk = conn.recv(4096)
                     if not chunk:
                         break
                     buf += chunk
-                except (socket.timeout, BlockingIOError):
-                    pass
                 while len(buf) >= 8:
                     cmd, n = struct.unpack("<II", buf[:8])
                     if len(buf) < 8 + n:
