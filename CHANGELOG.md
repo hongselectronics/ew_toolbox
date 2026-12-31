@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Signal identifier** (`ew-toolbox signal-id`, `ew_toolbox/modclass/identify.py`, `ew_toolbox/modclass/signals.py`,
+  `examples/32_signal_id.py`, `docs/signal_id.md`): fifteen classes (BPSK, QPSK, OQPSK, 8PSK, QAM, MSK, 2FSK, 4FSK,
+  MFSK, Multicarrier, CW, SSB, AM, FM, Chirp), Noise and Unknown below 50 %, from lines in powers of the signal, the
+  envelope, I/Q timing, cumulants, tone combs, the spectrogram ridge and a cyclic prefix; measurements and a sentence
+  of evidence with each answer; boxes cut from wider recordings; test signals of every class and recognition curves
+  with confident wrong answers counted. After SignalAssassin's classes and Unknown rule; no code taken.
 - **FrFT chirp detection** (`ew-toolbox frft-detect`, `ew_toolbox/lpi/frft.py`, `examples/27_frft_detect.py`,
   `docs/frft.md`): the fractional Fourier transform (Ozaktas et al.), the amplitude detector over a set of chirp
   rates with a Rayleigh threshold, the peak loss between output samples in closed form, and the oversampled output

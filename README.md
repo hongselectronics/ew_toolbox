@@ -999,6 +999,23 @@ using the line left by raising the symbols to the fourth power.
 
 **Details:** [`docs/modclass.md`](docs/modclass.md).
 
+### Fifteen classes, with the evidence
+
+`ew-toolbox signal-id` names any signal in a box as one of fifteen classes: BPSK, QPSK, OQPSK, 8PSK, QAM, MSK, 2FSK,
+4FSK, MFSK, Multicarrier, CW, SSB, AM, FM and Chirp. It gives the measurements behind the answer (symbol rate, tones
+and spacing, keying speed, sideband, sweep rate) and a sentence of evidence, and says Unknown below 50 %
+confidence rather than guess. It works from lines in powers of the signal, the envelope, frequency levels, the
+spectrogram's ridge and a cyclic prefix, after the classes and the Unknown rule of SignalAssassin. On its own test
+signals, 13 classes are 95 % right from 5 dB and 8PSK and CW from 10 dB, with three confident wrong answers in 2700
+trials. See [docs/signal_id.md](docs/signal_id.md), including what those curves don't show.
+
+![Recognition curves for fifteen classes](docs/signal_id/curves.png)
+
+```bash
+ew-toolbox signal-id --snr 7
+ew-toolbox signal-id --input capture.sigmf-meta --centre-hz 12500 --width-hz 3000
+```
+
 ## Your own recordings
 
 ```bash
@@ -1225,6 +1242,8 @@ ew_toolbox/
   modclass/
     core.py         constellations, fourth-order cumulants, nearest-point classifier, carrier-offset removal
     blind.py        carrier, symbol rate, matched filter, timing and noise found from raw samples
+    identify.py     15 classes from powers of the signal, envelope, tones, ridge and cyclic prefix; Unknown; curves
+    signals.py      a test signal of every class, noise set in the occupied bandwidth
     demos.py        cumulant plane, accuracy and confusion scene
   cfar/
     core.py         K and generalized-gamma clutter, log-cumulant fit, CA and OS CFAR, K-law thresholds, double threshold
