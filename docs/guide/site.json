@@ -58,6 +58,10 @@
      "title": "Naming a signal's modulation"
     },
     {
+     "page": "mode_id",
+     "title": "Naming the HF mode"
+    },
+    {
      "page": "bit_reader",
      "title": "Reading bits from an unknown signal"
     },

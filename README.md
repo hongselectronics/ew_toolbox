@@ -74,6 +74,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits, al
 | Part | Commands | Guide |
 |---|---|---|
 | Signal identifier: fifteen classes, measurements and evidence, Unknown rather than a guess | `signal-id` | [signal_id](docs/signal_id.md) |
+| The HF mode named from public standards (RTTY, SITOR, DSC, PSK31, FT8, ALE, MIL-STD-188-110, STANAG 4285, DRM...): proved, probable or unknown | `mode-id` | [mode_id](docs/mode_id.md) |
 | Bits from an unknown FSK or PSK signal: rate, frame length, and the code (ITA2, ASCII, CCIR 476, DSC) found blind | `bit-reader` | [bit_reader](docs/bit_reader.md) |
 | The last minute of the band in memory, boxes found and named after the fact | `band-buffer` | [band_buffer](docs/band_buffer.md) |
 | Constellations from fourth-order cumulants | `modclass` `modclass-file` | [modclass](docs/modclass.md) |

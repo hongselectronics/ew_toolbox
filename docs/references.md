@@ -72,3 +72,9 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - ITU-T Recommendation S.1, *International Telegraph Alphabet No. 2*.
 - ITU-R M.476-5, *Direct-printing telegraph equipment in the maritime mobile service*, 1995.
 - ITU-R M.493-15, *Digital selective-calling system for use in the maritime mobile service*, 2019.
+- S. Franke, B. Somerville and J. Taylor, "The FT4 and FT8 communication protocols," *QEX*, July/August 2020.
+- MIL-STD-188-110C with Change 1, *Interoperability and performance standards for data modems*, 2012 (distribution A).
+- MIL-STD-188-141B, *Interoperability and performance standards for medium and high frequency radio systems*, 1999.
+- STANAG 4285, *Characteristics of 1200/2400/3600 bits per second single tone modulators/demodulators for HF radio links*, NATO, 1989.
+- ETSI ES 201 980, *Digital Radio Mondiale (DRM); system specification*.
+- P. Martinez G3PLX, "PSK31: a new radio-teletype mode," *RadCom*, December 1998.

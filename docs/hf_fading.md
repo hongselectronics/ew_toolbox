@@ -74,7 +74,7 @@ it changes nothing (the curves are the same as before, 13 classes 95 % right fro
 confident wrong answers in 2,700 trials). Under fading it raises the share right in the poor channel from 34 to 54 of
 120 test signals. Making the FSK classes hold up under selective fading is the identifier's next step; until then,
 read its answers for fading HF signals as hints, and prefer tests that read a signal's own structure (a frame, a
-sync pattern, a character code). The 1200 Bd test signals are also harsher than most HF modes: a millisecond is more than a
+sync pattern, a character code), as the [mode namer](mode_id.md) does. The 1200 Bd test signals are also harsher than most HF modes: a millisecond is more than a
 symbol at 1200 Bd but a twentieth of one at 50 Bd.
 
 ## References
