@@ -405,6 +405,19 @@ def _add_scene_commands(sub) -> None:
     mi.add_argument("--fading", default=None, help="Curves through an HF fading channel: good, moderate, poor...")
     mi.add_argument("--out", default="mode_id.png")
 
+    vd = sub.add_parser("vdsl-check", help="VDSL2 leaking from telephone lines, by its DMT symbols' cyclic extension, "
+                                           "with each tone's state and the notched amateur bands; and the "
+                                           "inverted-sideband check of the mode namer")
+    vd.add_argument("--input", help="A wide recording (SigMF, WAV or raw) to check instead of the demo")
+    vd.add_argument("--fmt", default=None)
+    vd.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) if the file does not say it")
+    vd.add_argument("--channel", type=int, default=0)
+    vd.add_argument("--start", type=int, default=0, help="First sample")
+    vd.add_argument("--samples", type=int, default=None)
+    vd.add_argument("--centre-mhz", type=float, default=None, help="The recording's real centre frequency, for tone "
+                                                                    "numbers, bands and notches")
+    vd.add_argument("--out", default="vdsl_check.png")
+
     br = sub.add_parser("bit-reader", help="Read bits out of an unknown FSK or PSK signal: symbol rate, bits, frame "
                                            "length, and the character code (ITA2, ASCII, CCIR 476, DSC) found blind")
     br.add_argument("--input", help="A recording (SigMF, WAV or raw) to read instead of the five test signals")

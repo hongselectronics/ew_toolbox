@@ -62,6 +62,10 @@
      "title": "Naming the HF mode"
     },
     {
+     "page": "vdsl_sideband",
+     "title": "VDSL2 leakage and the inverted sideband"
+    },
+    {
      "page": "bit_reader",
      "title": "Reading bits from an unknown signal"
     },

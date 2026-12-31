@@ -4,7 +4,7 @@
 Spyder: Ctrl+Enter runs the cell under the cursor; each plot opens in the Plots pane. Run the cells in order.
 """
 
-# %% The library: 18 modes, each with its source and its proof test
+# %% The library: 19 modes, each with its source and its proof test
 import matplotlib.pyplot as plt
 import numpy as np
 

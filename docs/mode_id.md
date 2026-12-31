@@ -1,7 +1,7 @@
 # Naming the HF mode
 
 The [signal identifier](signal_id.md) names a modulation: "2FSK, 100 Bd, 170 Hz". `ew_toolbox.modclass.modes`
-names the mode, "SITOR-B", from a library of 18 HF modes whose parameters come from their published standards, and
+names the mode, "SITOR-B", from a library of 19 modes whose parameters come from their published standards, and
 says how sure it is:
 
 - **proved**: a test for something only that mode has passed: its character code reads, its sync pattern is there,
@@ -37,7 +37,7 @@ dB, each peaking at its own frame; the library](mode_id/overview.png)
 | DSC | 2FSK, 100 Bd, 170 Hz | 80 % of ten-bit words count their zeros right (random: 13 %) | ITU-R M.493 |
 | HF packet (AX.25) | 2FSK or MSK, 300 Bd, 200 Hz | HDLC flags back to back after NRZI decoding | AX.25 v2.2 |
 | PSK31 | BPSK | symbol rate within 0.5 % of 31.25 Bd | G3PLX, RadCom 1998 |
-| FT8 | MFSK, 8 tones, 6.25 Hz, 6.25 Bd | the three 7x7 Costas arrays carry over 30 % of their symbols' power (noise: 21 to 24 %) | Franke, Somerville, Taylor, QEX 2020 |
+| FT8 | MFSK, 8 tones, 6.25 Hz, 6.25 Bd | the three 7x7 Costas arrays carry over 15 % of their symbols' power (noise: 6 %), half as much again as with the spectrum reversed | Franke, Somerville, Taylor, QEX 2020 |
 | 2G ALE | MFSK, 8 tones | 8 tones 250 Hz apart at 125 Bd, within 2 and 4 % | MIL-STD-188-141B App. A |
 | MIL-STD-188-110 serial | PSK, 2400 Bd | the signal repeats itself after 200 ms (or 66.7 ms at 1200 bps and below) | MIL-STD-188-110C |
 | STANAG 4285 | PSK, 2400 Bd | the signal repeats itself after 106.7 ms, its 256-symbol frame | STANAG 4285 |
@@ -45,6 +45,7 @@ dB, each peaking at its own frame; the library](mode_id/overview.png)
 | DRM | Multicarrier | the cyclic prefix fits one of the useful symbols of modes A to D (24, 21.3, 14.7, 9.3 ms) | ETSI ES 201 980 |
 | Weather fax | FM | the frequency repeats line by line at 60, 90, 120 or 240 lines a minute | WMO-No. 386, ITU-T T.15 |
 | Time signal (WWV style) | AM | a 1 kHz mark every 1.000 s, standing 4.5 times over the folded second's median | NIST SP 432, ITU-R TF.460 |
+| VDSL2 leakage | Multicarrier, SSB or AM, 40 kHz wide or more | the box repeats itself one 231.9 us useful part later in every 250 us symbol ([details](vdsl_sideband.md)) | ITU-T G.993.2 |
 | AM broadcast, SSB voice, chirp | AM, SSB, Chirp | (no test: probable only) | |
 
 MIL-STD-188-110 and STANAG 4285 are both 2400 Bd scrambled PSK about 2.5 kHz wide and look alike to any measurement
@@ -60,29 +61,37 @@ the tones (FSK) or the width (PSK) fit. A passed proof gives "proved"; a mode wi
 quarters of its fit; a failed proof counts against the mode. When nothing reaches a third, the answer is unknown,
 with the four nearest modes and why.
 
+When no proof passes, the namer tries again on the box's mirror image (its complex conjugate), which is what a
+receiver on the other sideband hears; a proof that passes that way gives the name with "(inverted sideband)"
+added. See [the inverted sideband](vdsl_sideband.md#the-inverted-sideband).
+
 ## How well it works
 
-One test signal of each mode at 15 dB in its occupied bandwidth: all 18 named right, 14 proved (the other four have
+One test signal of each mode at 15 dB in its occupied bandwidth: all 19 named right, 15 proved (the other four have
 no test). Five test signals of each mode at each SNR, in white noise and the [HF fading](hf_fading.md) channels of
 ITU-R F.1487 (SNR in the occupied bandwidth; for SITOR's 300 Hz, 20 dB is 10 dB in 3 kHz):
 
 | Channel | 5 dB: right / wrong / unknown | 10 dB | 20 dB |
 |---|---|---|---|
-| white noise | 33 / 0 / 57 | 64 / 0 / 26 | 90 / 0 / 0 (70 proved) |
-| good (0.5 ms, 0.1 Hz) | 16 / 1 / 73 | 36 / 4 / 50 | 60 / 1 / 29 |
-| moderate (1 ms, 0.5 Hz) | 17 / 1 / 72 | 27 / 3 / 60 | 51 / 1 / 38 |
-| poor (2 ms, 1 Hz) | 18 / 1 / 71 | 32 / 0 / 58 | 51 / 0 / 39 |
+| white noise | 36 / 0 / 59 | 73 / 0 / 22 | 95 / 0 / 0 (75 proved) |
+| good (0.5 ms, 0.1 Hz) | 18 / 0 / 77 | 39 / 7 / 49 | 56 / 3 / 36 |
+| moderate (1 ms, 0.5 Hz) | 14 / 0 / 81 | 30 / 4 / 61 | 56 / 0 / 39 |
+| poor (2 ms, 1 Hz) | 20 / 0 / 75 | 32 / 2 / 61 | 48 / 2 / 45 |
 
-of 90 signals each. In white noise no name was wrong at any SNR. Through fading, a wrong name came 0 to 4 times in
-90 and unknown took the rest. The modes that hold up are those proved by structure that fading spares: STANAG 4285
-and MIL-STD-188-110 (a repeating frame), DRM (a cyclic prefix), 2G ALE (its tone grid), and SSB and chirps (shape).
-The ones read through bits (SITOR, DSC, RTTY, packet) and those named from envelope timing (CW, SITOR-A, time
-signals, weather fax) fall to unknown in fading, because neither the identifier nor the bit reader equalises the
-channel; a modem for one known mode, which does, would decode many of them.
+of 95 signals each (19 modes). In white noise no name was wrong at any SNR. Through fading, a wrong name came 0 to
+7 times in 95 and unknown took the rest. Most wrong names are "SSB voice, probable": fading smears HFDL,
+MIL-STD-188-110 or STANAG 4285 into a shape the identifier calls SSB and no proof contradicts it. Twice, at 10 dB in
+the good channel, a faded SITOR-B was "proved" CW: deep fades key its tones on and off in something like Morse
+timing. The modes that hold up are those proved by structure that fading spares: STANAG 4285 and MIL-STD-188-110
+(a repeating frame), DRM (a cyclic prefix), 2G ALE (its tone grid), and SSB and chirps (shape). The ones read
+through bits (SITOR, DSC, RTTY, packet) and those named from envelope timing (CW, SITOR-A, time signals, weather
+fax) fall to unknown in fading, because neither the identifier nor the bit reader equalises the channel; a modem
+for one known mode, which does, would decode many of them. FT8 is proved in 5 of 5 at 20 dB and 4 of 5 at 10 dB in
+white noise, and 2 or 3 of 5 at 20 dB through fading.
 
 ## What is simplified
 
-The library has 18 modes; DecSIG names 93. There is no decoding beyond the bit reader's character codes and nothing
+The library has 19 modes; DecSIG names 93. There is no decoding beyond the bit reader's character codes and nothing
 equalises a fading channel; the proofs of FT8, MIL-STD-188-110 and STANAG 4285 need their full frame in the box (12.6
 s, 200 ms and 107 ms); HFDL, AM broadcast, SSB and chirps have no test and stay probable; and the test signals are
 built from the standards' parameters, not recorded on the air.
@@ -102,6 +111,7 @@ built from the standards' parameters, not recorded on the air.
   links*, NATO, 1989.
 - ARINC 635, *HF data link protocols*; ICAO Doc 9741, *Manual on HF Data Link*.
 - ETSI ES 201 980, *Digital Radio Mondiale (DRM); system specification*.
+- ITU-T G.993.2, *Very high speed digital subscriber line transceivers 2 (VDSL2)*, 2019.
 - WMO-No. 386, *Manual on the Global Telecommunication System*; ITU-T T.15.
 - NIST Special Publication 432, *NIST time and frequency services*, 2002; ITU-R TF.460-6.
 - DecSIG, Arclamp, 2026: github.com/CasualArclamp/DecSIG (the "proved / probable" naming; GPL, no code taken).

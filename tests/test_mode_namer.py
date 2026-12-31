@@ -7,11 +7,11 @@ from ew_toolbox.modclass import identify as I
 from ew_toolbox.modclass import modes as M
 
 PROVED = ["cw", "rtty", "sitor-b", "sitor-a", "dsc", "packet-300", "psk31", "ft8", "ale-2g", "mil-110",
-          "stanag-4285", "drm", "wefax", "time-signal"]
+          "stanag-4285", "drm", "wefax", "time-signal", "vdsl2"]
 
 
 def test_library_is_sourced_and_consistent():
-    assert len(M.LIBRARY) == len(M.BY_KEY) == 18
+    assert len(M.LIBRARY) == len(M.BY_KEY) == 19
     for m in M.LIBRARY:
         assert m.source and m.description and m.classes
         assert all(c in I.CLASSES for c in m.classes)
@@ -46,6 +46,14 @@ def test_ft8_costas_at_low_snr():
     assert M.proof_costas(x, fs, f, M.BY_KEY["ft8"]).passed
 
 
+def test_mirrored_ft8_is_named_as_received_on_the_other_sideband():
+    x, fs, _ = M.make("ft8", 15, np.random.default_rng(16))
+    f = I.identify(x, fs).features
+    assert not M.proof_costas(np.conj(x), fs, f, M.BY_KEY["ft8"]).passed      # the arrays run backwards
+    r = M.name(np.conj(x), fs)
+    assert r.key == "ft8" and r.status == "proved" and "inverted sideband" in r.name
+
+
 def test_a_periodic_pattern_does_not_prove_rtty():
     fs = 4000.0
     t = np.arange(int(6 * fs)) / fs
@@ -74,7 +82,7 @@ def test_command(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["ew-toolbox", "mode-id", "--out", str(out)])
     cli.main()
     text = capsys.readouterr().out
-    assert out.exists() and "18 named right" in text
+    assert out.exists() and "19 named right" in text
     monkeypatch.setattr(sys, "argv", ["ew-toolbox", "mode-id", "--list"])
     cli.main()
     assert "STANAG 4285" in capsys.readouterr().out
