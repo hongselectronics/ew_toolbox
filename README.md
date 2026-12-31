@@ -513,7 +513,9 @@ So far it has been tested on synthetic signals only. See [docs/hfradar.md](docs/
 the differences in arrival time through a skywave delay model, and check the sites in the radar list against the
 fix (`--where`, `--where-demo`; [docs/hfradar.md](docs/hfradar.md#where-is-it)). Internet receivers come in through
 `ew_toolbox/sources/` ([docs/sources.md](docs/sources.md)): the public KiwiSDR list, recording through KiwiSDR's own
-client, and its GNSS-stamped IQ files. Tried on synthetic signals only so far.
+client, and its GNSS-stamped IQ files. `ew-toolbox spyserver` lists Airspy's public SpyServers and records full-band
+IQ from one with our own client; `--demo` streams a local test server into the band buffer. Tried on synthetic
+signals and a local server only so far.
 
 ## Airborne pulse-Doppler radar
 
@@ -1301,7 +1303,8 @@ ew_toolbox/
     sim.py, app.py  one dwell end to end, the pulse train as pulse words, the pd-radar command
     plots.py, app.py  figures and the command
   esm/usage.py      what a radar is for: features, fuzzy membership, grey grades, evidence fusion (library in esm/data)
-  sources/          internet receivers and archives (KiwiSDR: public list, recorder, GNSS-stamped IQ files;
+  sources/          internet receivers and archives (SpyServer: public directory, own client, local test server;
+                    KiwiSDR: public list, recorder, GNSS-stamped IQ files;
                     Sentinel-1: Planetary Computer search and cloud reads)
   drfm/
     core.py         chirp, matched filter, phase and amplitude DRFMs and their spurs, ISRJ, false targets, blanking
@@ -1397,7 +1400,7 @@ docs/
   hf.md, hf/          HF propagation guide and figures
   hf_detection.md     skywave radar detection range by antenna and site
   hfradar.md, hfradar/  HF radar analyser guide and figures
-  sources.md        internet receivers and archives (KiwiSDR, Sentinel-1)
+  sources.md        internet receivers and archives (KiwiSDR, SpyServer, Sentinel-1)
   pdradar.md, pdradar/  airborne pulse-Doppler radar guide and figure
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   kiwi_tdoa.md, kiwi_tdoa/  HF TDOA from KiwiSDR recordings, two methods compared
@@ -1482,7 +1485,7 @@ taken from them; each part is written from the open literature listed above.
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
 - [DecRADAR](https://github.com/CasualArclamp/DecRADAR): a radar simulator seen from the radar's own side (PRF modes, clutter, ambiguity resolution); the idea for `pd-radar`.
-- [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa`, `signal-id` and `band-buffer`.
+- [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa`, `signal-id`, `band-buffer` and the SpyServer source.
 - [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 
 ## License

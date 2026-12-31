@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **SpyServer source** (`ew-toolbox spyserver`, `ew_toolbox/sources/spyserver.py`, `examples/34_spyserver.py`,
+  `docs/sources.md`): Airspy's public directory (cached), server choice by frequency, free slots and whether guests may
+  tune; our own client for the SpyServer protocol (hello, settings, IQ in four formats, lost messages from sequence
+  numbers, a 60 s cap, no retuning of fixed servers); recordings saved as SigMF; a local test server speaking the
+  same protocol, streamed into the band buffer by `--demo`. Not yet run against a real server.
 - **The last minute of the band** (`ew-toolbox band-buffer`, `ew_toolbox/search/retro.py`, `examples/33_band_buffer.py`,
   `docs/band_buffer.md`): a ring buffer of the whole band that knows every sample's time and survives dropped
   samples; boxes cut from it after the fact; boxes found by themselves (per-frequency floor, runs tracked across

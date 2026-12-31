@@ -39,6 +39,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `26_pd_radar.py` | an airborne pulse-Doppler radar: blind zones, folded clutter, detection, one dwell, its pulse train to ESM | about 5 s |
 | `29_stagger_dsr.py` | staggered emitters on one frequency separated by their frames from arrival times alone | about 15 s |
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
+| `34_spyserver.py` | SpyServers: the public directory, a local test server streamed into the band buffer, a cell for a real one | seconds |
 | `33_band_buffer.py` | a minute of band in memory: every signal boxed and named, and a burst named after it went off the air | about 30 s |
 | `32_signal_id.py` | name a signal's modulation among fifteen classes, its evidence, your own boxes, recognition curves | about a minute |
 | `31_kiwi_tdoa.py` | an HF transmitter located from simulated KiwiSDR recordings: one correlation per pair against a frequency search and checks | about a minute |

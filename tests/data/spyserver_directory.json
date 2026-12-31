@@ -1,0 +1,95 @@
+{
+ "servers": [
+  {
+   "serverVersion": "2.0.1922",
+   "maxClients": 3,
+   "currentClientCount": 1,
+   "streamingPort": 5555,
+   "ownerName": "anonymous",
+   "antennaType": "dipole",
+   "antennaLocation": {
+    "lat": 52.0,
+    "long": 5.0
+   },
+   "generalDescription": "HF test receiver",
+   "deviceType": "AirspyHF",
+   "deviceResolution": 18,
+   "fullControlAllowed": true,
+   "currentCenterFrequency": 7100000,
+   "minimumFrequency": 500,
+   "maximumFrequency": 31000000,
+   "maximumStreamedBandwidth": 768000,
+   "maximumIQSampleRate": 768000,
+   "streamingHost": "192.0.2.10",
+   "streamingHost4": "192.0.2.10",
+   "online": true
+  },
+  {
+   "serverVersion": "2.0.1922",
+   "maxClients": 5,
+   "currentClientCount": 0,
+   "streamingPort": 5556,
+   "ownerName": "anonymous",
+   "antennaType": "",
+   "antennaLocation": {
+    "lat": 40.0,
+    "long": -83.0
+   },
+   "generalDescription": "no description",
+   "deviceType": "AirspyOne",
+   "deviceResolution": 12,
+   "fullControlAllowed": false,
+   "currentCenterFrequency": 119475000,
+   "minimumFrequency": 24000000,
+   "maximumFrequency": 1800000000,
+   "maximumStreamedBandwidth": 8000000,
+   "maximumIQSampleRate": 10000000,
+   "streamingHost": "198.51.100.7",
+   "streamingHost4": "198.51.100.7",
+   "online": true
+  },
+  {
+   "serverVersion": "2.0.1922",
+   "maxClients": 2,
+   "currentClientCount": 2,
+   "streamingPort": 5555,
+   "ownerName": "anonymous",
+   "antennaType": "",
+   "antennaLocation": {
+    "lat": 35.0,
+    "long": 139.0
+   },
+   "generalDescription": "full one",
+   "deviceType": "AirspyHF",
+   "deviceResolution": 18,
+   "fullControlAllowed": true,
+   "currentCenterFrequency": 10000000,
+   "minimumFrequency": 500,
+   "maximumFrequency": 31000000,
+   "maximumStreamedBandwidth": 768000,
+   "maximumIQSampleRate": 768000,
+   "streamingHost": "203.0.113.5",
+   "streamingHost4": "203.0.113.5",
+   "online": true
+  },
+  {
+   "serverVersion": "2.0.1922",
+   "maxClients": 2,
+   "currentClientCount": 0,
+   "streamingPort": 5555,
+   "antennaLocation": {
+    "lat": 0.0,
+    "long": 0.0
+   },
+   "deviceType": "RTLSDR",
+   "fullControlAllowed": true,
+   "currentCenterFrequency": 100000000,
+   "minimumFrequency": 24000000,
+   "maximumFrequency": 1700000000,
+   "maximumStreamedBandwidth": 2400000,
+   "maximumIQSampleRate": 2400000,
+   "streamingHost": "192.0.2.99",
+   "online": false
+  }
+ ]
+}

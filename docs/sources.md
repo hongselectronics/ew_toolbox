@@ -6,7 +6,10 @@ use:
 - **KiwiSDR**: hundreds of public HF receivers (0 to 30 MHz) worldwide, many with GNSS time, which is what lets
   several of them time the same signal (see "Where is it" in the [HF radar analyser](hfradar.md));
 - **Sentinel-1**: every radar image the European satellites take, read from a free cloud archive, for finding
-  interference emitters (see [SAR](sar.md)).
+  interference emitters (see [SAR](sar.md));
+- **SpyServer**: Airspy's public directory of about 220 Airspy and RTL-SDR servers, which send IQ of up to several
+  megahertz of band, read with our own client; their IQ feeds the [band buffer](band_buffer.md) and the
+  [signal identifier](signal_id.md).
 
 A receiver gives back a `Capture`: complex samples, the nominal and measured sample rate, the tuning, the receiver
 (name, position, whether it keeps GNSS time) and, when it has them, the time of every block.
@@ -59,6 +62,36 @@ Geolocation comes from the image's ground control points; an image without them 
 footprint's corners, and the note says so. The data is free under Copernicus's terms; reads are cached in
 `~/.ew_toolbox/sentinel1`.
 
+## SpyServer
+
+```bash
+ew-toolbox spyserver --list --freq-mhz 7.1 --near 39.8,-84.1     # servers that can give 7.1 MHz, nearest first
+ew-toolbox spyserver --host 192.0.2.10 --freq-mhz 7.1 --rate-khz 250 --seconds 10 --out forty
+ew-toolbox spyserver --demo                                       # a local server, streamed into the band buffer
+```
+
+`ew_toolbox/sources/spyserver.py` reads Airspy's public directory (`https://airspy.com/directory/status.json`,
+cached for an hour under `~/.ew_toolbox`), with each server's position, radio, frequency range, maximum IQ rate, users
+and whether guests may tune it. `choose` keeps servers that have a free slot and can give the frequency: in range,
+and either tunable or already tuned within half their bandwidth. `--host` and `--port` take an address from that
+list (the example's 192.0.2.10 is a documentation address: use a real one from `--list`).
+
+`SpyServerClient` speaks the SpyServer protocol, written from its description; no code is taken from another
+client:
+
+- It says hello as `ew_toolbox` and reads the radio's description and the server's state.
+- It asks for IQ only, 16-bit (8-bit where the server forces it), at a frequency and the largest decimation-stage
+  rate under what you ask for.
+- It streams blocks with the samples lost in transit counted from sequence numbers, and records a `Capture` with
+  lost stretches filled with zeros so times stay right.
+- It never retunes a server that doesn't let guests tune, and refuses recordings over 60 s.
+
+`stream()` yields the (block, lost) pairs that `BandBuffer.feed` takes, so a server can fill the band buffer live.
+
+`--demo` runs `FakeSpyServer`, a local server speaking the same protocol, playing a simulated band with one message in
+97 dropped. The client streams 20 s of it into the band buffer, and auto detect and the identifier box and name
+the signals.
+
 ## What has and hasn't been tried
 
 - Tested: the file reader and writer (round trip, true rate, stale stamps), the timing fit, receiver choice, the
@@ -66,6 +99,9 @@ footprint's corners, and the note says so. The data is free under Copernicus's t
 - Sentinel-1: tested on files written in the archive's layout (tiled, compressed, overviews, ground control points)
   and served over HTTP by byte range, and on catalogue records shaped like the archive's. **Not yet run against the
   live archive.**
+- SpyServer: the client is tested against the local server (handshake, settings, all four IQ formats, lost
+  messages, a server that can't be retuned, the time cap), and the directory reader on a file shaped like the live
+  one. **Not yet run against a real server**: the sandbox it was written in can't reach the internet.
 - **Not yet tried against real KiwiSDRs:** the public list's page format (read from comment fields such as
   `<!-- gps=(45.2, 5.7) -->`, which may change), and several of the recorder's flags (`--kiwi-wav`, `--tlimit`,
   `--station`, `--dir`, the filter cut-offs). Check them with `--dry-run` against `kiwirecorder.py --help` before a
@@ -73,5 +109,4 @@ footprint's corners, and the note says so. The data is free under Copernicus's t
 
 ## Coming next
 
-SpyServer and rtl_tcp (wider bands from Airspy and RTL-SDR servers), and an `ew-toolbox` command to list and record
-from internet receivers for any of the tools.
+rtl_tcp servers, and the band buffer fed live from a SpyServer for longer than one recording.

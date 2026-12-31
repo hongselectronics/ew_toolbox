@@ -313,6 +313,22 @@ def _add_scene_commands(sub) -> None:
     im.add_argument("--datatype", default="ci16_le")
     im.add_argument("--out", default="test_recording", help="Base name; writes <out>.sigmf-data and .sigmf-meta")
 
+    sp = sub.add_parser("spyserver", help="SpyServer receivers: Airspy's public directory, and full-band IQ from a "
+                                          "server with our own client (--demo: a local server into the band buffer)")
+    sp.add_argument("--list", action="store_true", help="List servers from the public directory")
+    sp.add_argument("--directory", default=None, help="A saved directory JSON to list instead of fetching it")
+    sp.add_argument("--near", default=None, metavar="LAT,LON", help="With --list: nearest first")
+    sp.add_argument("--n", type=int, default=15, help="With --list: how many to show")
+    sp.add_argument("--host", default=None, help="A server to record from")
+    sp.add_argument("--port", type=int, default=5555)
+    sp.add_argument("--freq-mhz", type=float, default=None, help="Centre frequency (the server's own if it doesn't "
+                                                                 "let guests tune)")
+    sp.add_argument("--rate-khz", type=float, default=250.0, help="Largest IQ rate wanted")
+    sp.add_argument("--seconds", type=float, default=10.0, help="How long to record (at most 60)")
+    sp.add_argument("--demo", action="store_true", help="Stream from a local simulated server into the band buffer")
+    sp.add_argument("--seed", type=int, default=2)
+    sp.add_argument("--out", default="spyserver_capture", help="Base name of the SigMF recording")
+
     bb = sub.add_parser("band-buffer", help="Keep the last minute of the whole band, box every signal on its "
                                             "waterfall, and name each, even after it has gone off the air")
     bb.add_argument("--input", help="A recording (SigMF, WAV or raw) to stream through the buffer instead of the demo")
