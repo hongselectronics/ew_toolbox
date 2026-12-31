@@ -14,7 +14,9 @@ against the literature or an independent reference.
 
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to install), or
 **[play the three-minute film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**. It plays eleven scenes that
-the package computes from fixed seeds; [how the demo is built](docs/web_demo.md) lists them with their results. The
+the package computes from fixed seeds; [how the demo is built](docs/web_demo.md) lists them with their results.
+**[Drag a phased array's echo](https://hongselectronics.github.io/ew_toolbox/echo/)**: scan angle, spacing,
+phase-shifter bits and tilt, with the echo's Bragg lobes and the detection range updating live. The
 [project page](https://hongselectronics.github.io/ew_toolbox/) shows what the package computes and what it is checked
 against.
 
