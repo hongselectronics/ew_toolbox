@@ -534,6 +534,11 @@ def main() -> None:
         plt.close(figs["lpi"])
         print(f"Saved {args.out}")
 
+    elif args.cmd == "kiwi-tdoa":
+        from ..geoloc import hf_tdoa
+
+        hf_tdoa.command(args)
+
     elif args.cmd == "stagger-dsr":
         from ..deinterleave import sparse as dsr
 
