@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Live check on real signals** (`ew-toolbox live-check`, `ew_toolbox/sources/live_check.py`): the SpyServer and
+  KiwiSDR directories, a SpyServer recording boxed and named in the band buffer, the strongest signal's evidence,
+  and KiwiSDR TDOA on WWV, whose place is known, all written to one report; tested offline against a local server
+  and simulated recordings.
 - **Docs site** (`docs/guide/`, on the project site at `/guide/`): every guide rendered from its markdown in the
   browser, with navigation by area, a page outline, search across the guides and the API, and an API reference read
   from the source by `tools/build_docs_site.py` (which writes `docs/guide/site.json` and `api.json`; run it after

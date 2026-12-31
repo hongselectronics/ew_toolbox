@@ -287,6 +287,9 @@ def main() -> None:
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
 
+    elif args.cmd == "live-check":
+        from ..sources import live_check
+        raise SystemExit(live_check.command(args))
     elif args.cmd == "antenna-rcs":
         from ..array import rcs as antenna_rcs
         antenna_rcs.command(args)

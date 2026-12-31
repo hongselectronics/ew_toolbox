@@ -339,6 +339,18 @@ def _add_scene_commands(sub) -> None:
     sp.add_argument("--seed", type=int, default=2)
     sp.add_argument("--out", default="spyserver_capture", help="Base name of the SigMF recording")
 
+    lc = sub.add_parser("live-check", help="Check the internet-receiver tools on real signals: the SpyServer and "
+                                           "KiwiSDR directories, a SpyServer recording boxed and named in the band "
+                                           "buffer, and KiwiSDR TDOA on WWV, whose place is known; one report file")
+    lc.add_argument("--near", default=None, metavar="LAT,LON", help="Prefer receivers near here")
+    lc.add_argument("--freq-mhz", type=float, default=None, help="SpyServer centre frequency (default: the server's own)")
+    lc.add_argument("--seconds", type=float, default=30.0, help="Seconds to record from each receiver (at most 60)")
+    lc.add_argument("--kiwi-mhz", type=float, default=10.0, help="WWV frequency for the TDOA check: 5, 10, 15 or 20")
+    lc.add_argument("--kiwiclient", default=None, help="Folder with kiwirecorder.py (else EW_TOOLBOX_KIWICLIENT)")
+    lc.add_argument("--skip-spyserver", action="store_true")
+    lc.add_argument("--skip-kiwi", action="store_true")
+    lc.add_argument("--out", default="live_check", help="Folder for the report, figures and recordings")
+
     bb = sub.add_parser("band-buffer", help="Keep the last minute of the whole band, box every signal on its "
                                             "waterfall, and name each, even after it has gone off the air")
     bb.add_argument("--input", help="A recording (SigMF, WAV or raw) to stream through the buffer instead of the demo")
