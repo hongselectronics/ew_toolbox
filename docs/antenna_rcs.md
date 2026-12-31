@@ -10,6 +10,7 @@ formulas. Everything is monostatic and narrowband, with no mutual coupling.
 ew-toolbox antenna-rcs --part load           # one patch: structural and antenna modes against its load
 ew-toolbox antenna-rcs --part array          # a 32 by 32 array: the three terms, Bragg and quantization lobes, tilt
 ew-toolbox antenna-rcs --part checkerboard   # two reflectors in a checkerboard; AMCs; polarization-rotating cells
+ew-toolbox antenna-rcs --part range          # how far away a radar detects the array, face-on and tilted
 ```
 
 In Spyder, `examples/37_antenna_rcs.py` runs the same in cells.
@@ -112,6 +113,28 @@ model, thinning to two thirds of the columns saves a third of the modules but ra
 about 10 dB over a full uniform array, through the random sidelobes of thinning (see the
 [array guide](array.md#arrays-on-curves-and-thinned-arrays)).
 
+## How far away a radar sees it
+
+RCS turns into distance through the radar range equation,
+``R^4 = P G^2 lambda^2 sigma / ((4 pi)^3 k T0 F B L SNR)``, with the SNR a detection needs from Albersheim's formula.
+For a generic X-band pulse radar (10 GHz, 10 kW peak, 35 dB antenna, 1 us pulse, noise figure 4 dB, losses 6 dB, 16
+pulses integrated), Pd 0.9 at Pfa 1e-6 needs 3.6 dB a pulse, and a 1 square metre target is detected at 26.5 km.
+Range goes as the fourth root of RCS: every 12 dB of RCS halves it.
+
+![The 32 by 32 array's echo against angle, face-on and tilted, and the detection range that follows](antenna_rcs/range.png)
+
+Against the 32 by 32 array of the last section, beam at the face's broadside, radar on the platform's normal (and
+the worst case within 5 degrees of it):
+
+| Installation | RCS on the normal | Detection range | Worst within 5 deg |
+|---|---|---|---|
+| face-on, metal face | 22.7 dBsm | 97.8 km | 97.8 km |
+| tilted 20 deg, metal face | -25.2 dBsm | 6.2 km | 17.8 km |
+| tilted 20 deg, face hidden, Taylor 35 dB | -30.3 dBsm | 4.6 km | 12.5 km |
+
+A ship's radar 25 m up sees an array 20 m up on another ship out to 39 km, its horizon over a 4/3 earth. Face-on
+the horizon sets the range. Tilted, the radar has to close to 46 % of it at worst and 16 % on the normal.
+
 ## Checkerboards
 
 Cells that reflect with two phases, laid in a checkerboard, cancel each other in the backward direction (ch. 8 and
@@ -138,6 +161,9 @@ on the antenna and on the reference plane); lossless AMCs.
 ## References
 
 - Y. Liu, Y. Jia and S. Gong, *Antenna Radar Cross Section: Theory and Design*, Springer, 2025.
+- J. Albersheim, "A closed-form approximation to Robertson's detection characteristics", *Proc. IEEE* 69(7), 839,
+  1981.
+- M. I. Skolnik, *Introduction to Radar Systems*, 3rd ed., McGraw-Hill, 2001, ch. 2.
 - R. C. Hansen, "Relationships between antennas as scatterers and as radiators", *Proc. IEEE* 77(5), 659-662, 1989.
 - R. B. Green, "Scattering from conjugate-matched antennas", *IEEE Trans. Antennas and Propagation* 14(1), 17-21,
   1966.
