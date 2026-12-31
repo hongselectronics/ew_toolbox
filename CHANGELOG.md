@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **TDOA for any HF transmitter from KiwiSDR recordings** (`ew-toolbox kiwi-tdoa`, `ew_toolbox/geoloc/hf_tdoa.py`,
+  `examples/31_kiwi_tdoa.py`, `docs/kiwi_tdoa.md`): recordings put on one GNSS time grid; each pair's delay from
+  the cross-ambiguity function over quarter-second segments, with the frequency difference searched; pair delays
+  checked by a least-absolute-deviations fit of one arrival per receiver; a skywave grid fix with receivers that
+  disagree dropped (one or two at a time); CEP50 and CEP90. Compared with one correlation per pair on simulated
+  two-mode skywave captures. After SignalAssassin's description; no code taken.
 - **FrFT chirp detection** (`ew-toolbox frft-detect`, `ew_toolbox/lpi/frft.py`, `examples/27_frft_detect.py`,
   `docs/frft.md`): the fractional Fourier transform (Ozaktas et al.), the amplitude detector over a set of chirp
   rates with a Rayleigh threshold, the peak loss between output samples in closed form, and the oversampled output
