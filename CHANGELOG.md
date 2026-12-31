@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Live check on real signals** (`ew-toolbox live-check`, `ew_toolbox/sources/live_check.py`): the SpyServer and
+  KiwiSDR directories, a SpyServer recording boxed and named in the band buffer, the strongest signal's evidence,
+  and KiwiSDR TDOA on WWV, whose place is known, all written to one report; tested offline against a local server
+  and simulated recordings.
 - **How far away a radar sees an array** (`ew-toolbox antenna-rcs --part range`): the radar range equation with
   Albersheim's detection SNR, against the 32 by 32 array face-on, tilted and treated, with the radar horizon.
 - **Radar cross section of antennas** (`ew-toolbox antenna-rcs --part load | array | checkerboard`,

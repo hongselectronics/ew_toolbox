@@ -77,7 +77,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits.
 | Spectrum analyzer pages | `specan-data` | [specan](docs/specan.md) |
 | SDR bring-up, capture and cabled loopback (USRP B2xx, Pluto), monobit receiver | `hw-check` `iq-capture` `iq-loopback` `iq-monobit-demo` | [hardware_day](docs/hardware_day.md), [iq_loopback](docs/iq_loopback.md), [monobit](docs/monobit.md) |
 | Your own recordings: SigMF, WAV, raw | `iq-info` `iq-make` | [recordings](docs/recordings.md) |
-| Internet receivers and archives: KiwiSDR, SpyServer, Sentinel-1 | `spyserver` | [sources](docs/sources.md) |
+| Internet receivers and archives: KiwiSDR, SpyServer, Sentinel-1; a check of them all on real signals | `spyserver` `live-check` | [sources](docs/sources.md) |
 
 **Finding emitters**
 

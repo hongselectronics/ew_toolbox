@@ -92,6 +92,29 @@ client:
 97 dropped. The client streams 20 s of it into the band buffer, and auto detect and the identifier box and name
 the signals.
 
+## Checking it all on real signals
+
+`ew-toolbox live-check` runs the internet-receiver tools against real receivers in one go and writes one report,
+`live_check/report.md`, with its figures, recordings and a `report.json` beside it. It carries on past any step that
+fails, so the report says what worked and what didn't:
+
+1. reads the SpyServer directory and the KiwiSDR public list (how many receivers, how many free, how many with GNSS
+   time);
+2. records up to 60 s from a free SpyServer, nearest `--near` first, trying the next if one refuses; saves it as
+   SigMF; streams it through the band buffer; boxes every signal and names it; and draws the waterfall with boxes;
+3. names the strongest box with its evidence;
+4. records WWV (Fort Collins, 10 MHz by default, `--kiwi-mhz` for 5, 15 or 20) at once from up to six free KiwiSDRs
+   with GNSS time, more than 300 km from it, and locates it by both methods: the miss distance from the real site is
+   the test. This step needs `kiwirecorder.py`; without it the report says how to get it.
+
+```bash
+ew-toolbox live-check --near 39.8,-84.1                # all four steps, receivers near Dayton first
+ew-toolbox live-check --freq-mhz 7.1 --skip-kiwi       # the SpyServer steps only, on the 40 m band
+```
+
+Offline, the same steps are tested against a local SpyServer playing a simulated band and simulated KiwiSDR
+recordings of WWV (`tests/test_live_check.py`); there the fix lands 91 km from Fort Collins with a CEP50 of 31 km.
+
 ## What has and hasn't been tried
 
 - Tested: the file reader and writer (round trip, true rate, stale stamps), the timing fit, receiver choice, the
@@ -101,7 +124,8 @@ the signals.
   live archive.**
 - SpyServer: the client is tested against the local server (handshake, settings, all four IQ formats, lost
   messages, a server that can't be retuned, the time cap), and the directory reader on a file shaped like the live
-  one. **Not yet run against a real server**: the sandbox it was written in can't reach the internet.
+  one. **Not yet run against a real server**: the sandbox it was written in can't reach the internet;
+  `live-check` is the way to try it.
 - **Not yet tried against real KiwiSDRs:** the public list's page format (read from comment fields such as
   `<!-- gps=(45.2, 5.7) -->`, which may change), and several of the recorder's flags (`--kiwi-wav`, `--tlimit`,
   `--station`, `--dir`, the filter cut-offs). Check them with `--dry-run` against `kiwirecorder.py --help` before a
