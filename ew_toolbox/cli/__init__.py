@@ -287,6 +287,9 @@ def main() -> None:
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
 
+    elif args.cmd == "antenna-rcs":
+        from ..array import rcs as antenna_rcs
+        antenna_rcs.command(args)
     elif args.cmd == "array":
         import matplotlib.pyplot as plt
 

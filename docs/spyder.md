@@ -39,6 +39,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `26_pd_radar.py` | an airborne pulse-Doppler radar: blind zones, folded clutter, detection, one dwell, its pulse train to ESM | about 5 s |
 | `29_stagger_dsr.py` | staggered emitters on one frequency separated by their frames from arrival times alone | about 15 s |
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
+| `37_antenna_rcs.py` | an antenna's echo against its load, a phased array's echo and its Bragg lobes, checkerboard cancellation | seconds |
 | `36_array_shapes.py` | arrays on convex and concave arcs, a concave focus, a ring round a mast, thinned arrays | about 20 s |
 | `35_array_focus.py` | an array focused on a near point against far-field steering, the focal spot and shift, a planar array | seconds |
 | `34_spyserver.py` | SpyServers: the public directory, a local test server streamed into the band buffer, a cell for a real one | seconds |

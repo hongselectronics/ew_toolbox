@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Radar cross section of antennas** (`ew-toolbox antenna-rcs --part load | array | checkerboard`,
+  `ew_toolbox/array/rcs.py`, `examples/37_antenna_rcs.py`, `docs/antenna_rcs.md`), after Liu, Jia and Gong: one
+  antenna's structural and antenna modes against its load, with the antenna's own mismatch; a phased array's echo as
+  the plate, a reflection term and a phased term that follows the beam; Bragg lobes at half the grating-lobe
+  spacing, phase-quantization lobes, an oblique installation with and without low sidelobes; checkerboards of two
+  reflectors, AMCs and polarization-rotating cells.
 - **Arrays on curves and thinned arrays** (`ew-toolbox array --part conformal | thinned`, `ew_toolbox/array/shaped.py`,
   `examples/36_array_shapes.py`, `docs/array.md`): elements on convex and concave arcs with their own normals, steered
   from their exact positions; a concave arc focusing at its centre; a ring round a mast with the facing sector switched
