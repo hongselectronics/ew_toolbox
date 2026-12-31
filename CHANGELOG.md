@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Near-field focusing and planar arrays** (`ew-toolbox array --part focus | planar`, `ew_toolbox/array/nearfield.py`,
+  `examples/35_array_focus.py`, `docs/array.md`): the field of every element at every point; focusing phases from
+  the exact distance against far-field steering; reactive and Fraunhofer distances; patterns on an arc; the focal spot,
+  depth of focus and focal shift; binomial weights and the asymmetric weights of Chen and Schmiedel, compared with a
+  Chebyshev taper of equal beamwidth; planar grids with separable weights, far field over direction cosines.
 - **A shorter README**: install, a few commands to try, and the parts grouped by area with their commands and guides,
   in 145 lines instead of 1,493. Nothing was dropped: the long walk-through moved to `docs/tools.md`, the diagram and
   file layout to `docs/layout.md`, and the references to `docs/references.md`.
