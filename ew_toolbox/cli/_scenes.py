@@ -386,6 +386,25 @@ def _add_scene_commands(sub) -> None:
     si.add_argument("--seed", type=int, default=1)
     si.add_argument("--out", default="signal_id.png")
 
+    mi = sub.add_parser("mode-id", help="Name the HF mode (RTTY, SITOR, DSC, PSK31, FT8, ALE, MIL-STD-188-110, STANAG "
+                                        "4285, HFDL, DRM, WEFAX...) from public standards: proved by a sync, frame, "
+                                        "code or rate test, probable, or unknown")
+    mi.add_argument("--input", help="A recording (SigMF, WAV or raw) to name instead of the test signals")
+    mi.add_argument("--fmt", default=None)
+    mi.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) if the file does not say it")
+    mi.add_argument("--channel", type=int, default=0)
+    mi.add_argument("--start", type=int, default=0, help="First sample")
+    mi.add_argument("--samples", type=int, default=None)
+    mi.add_argument("--centre-hz", type=float, default=0.0, help="Box centre, Hz from the recording's centre")
+    mi.add_argument("--width-hz", type=float, default=None, help="Box width, Hz (default: the whole recording)")
+    mi.add_argument("--list", action="store_true", help="List the modes, their proof tests and sources")
+    mi.add_argument("--snr", type=float, default=15.0, help="Test signals' SNR in their occupied bandwidth, dB")
+    mi.add_argument("--curves", action="store_true", help="Also measure how often each mode is named right")
+    mi.add_argument("--snrs", default="5,10,15,20,30")
+    mi.add_argument("--trials", type=int, default=5)
+    mi.add_argument("--fading", default=None, help="Curves through an HF fading channel: good, moderate, poor...")
+    mi.add_argument("--out", default="mode_id.png")
+
     br = sub.add_parser("bit-reader", help="Read bits out of an unknown FSK or PSK signal: symbol rate, bits, frame "
                                            "length, and the character code (ITA2, ASCII, CCIR 476, DSC) found blind")
     br.add_argument("--input", help="A recording (SigMF, WAV or raw) to read instead of the five test signals")

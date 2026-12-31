@@ -287,6 +287,9 @@ def main() -> None:
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
 
+    elif args.cmd == "mode-id":
+        from ..modclass import modes as mode_id
+        mode_id.command(args)
     elif args.cmd == "bit-reader":
         from ..modclass import bits as bit_reader
         bit_reader.command(args)

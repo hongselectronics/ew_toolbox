@@ -39,6 +39,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `26_pd_radar.py` | an airborne pulse-Doppler radar: blind zones, folded clutter, detection, one dwell, its pulse train to ESM | about 5 s |
 | `29_stagger_dsr.py` | staggered emitters on one frequency separated by their frames from arrival times alone | about 15 s |
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
+| `40_mode_id.py` | the HF mode named from public standards: proved, probable or unknown | seconds |
 | `39_bit_reader.py` | bits from an unknown signal: rate, frame, character code and text, found blind | seconds |
 | `38_hf_fading.py` | HF fading channels (Watterson, ITU-R F.1487): the presets, the taps, a signal through the poor channel | seconds, minutes for the table |
 | `37_antenna_rcs.py` | an antenna's echo against its load, a phased array's echo and its Bragg lobes, checkerboard cancellation | seconds |
