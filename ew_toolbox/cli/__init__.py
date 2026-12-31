@@ -482,6 +482,11 @@ def main() -> None:
         d, m = recordings.write_sigmf(args.out, x, args.fs, args.freq_mhz * 1e6, args.datatype, desc)
         print(f"wrote {d} and {m}: {desc}")
 
+    elif args.cmd == "band-buffer":
+        from ..search import retro
+
+        retro.command(args)
+
     elif args.cmd == "signal-id":
         from ..modclass import identify
 

@@ -1033,6 +1033,20 @@ ew-toolbox signal-id --snr 7
 ew-toolbox signal-id --input capture.sigmf-meta --centre-hz 12500 --width-hz 3000
 ```
 
+### The last minute of the band, named after the fact
+
+`ew-toolbox band-buffer` keeps every sample of the whole band for the last minute, boxes every signal on the
+waterfall by itself, and names each, including a burst that went off the air long before anyone looked: a box
+drawn at 60 s around a burst that ended at 9 s is cut out of memory and identified. After SignalAssassin's minute
+of band in memory. See [docs/band_buffer.md](docs/band_buffer.md).
+
+![A simulated minute of band, every signal boxed and named](docs/band_buffer/minute.png)
+
+```bash
+ew-toolbox band-buffer
+ew-toolbox band-buffer --input capture.sigmf-meta --seconds 30 --box 6,9,-31000,-28000
+```
+
 ## Your own recordings
 
 ```bash
@@ -1318,6 +1332,7 @@ ew_toolbox/
     events.py       run grouping, tracking with hang time, lockouts, channel leasing
     channel.py      overlap-save channelizer, FM discriminator, CTCSS, reverse burst
     pipeline.py     detect -> lock out -> lease -> channelize -> demodulate, sensitivity checks
+    retro.py        the last minute of the band in a ring buffer, boxes found by themselves, named after the fact
     scene.py        synthetic four-signal scene, raw IQ loaders
     timebase.py     double-double timestamps
     plots.py        search summary figure
@@ -1387,6 +1402,7 @@ docs/
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
   kiwi_tdoa.md, kiwi_tdoa/  HF TDOA from KiwiSDR recordings, two methods compared
   signal_id.md, signal_id/  naming a signal's modulation among 15 classes, recognition curves
+  band_buffer.md, band_buffer/  the last minute of the band in memory, boxes found and named after the fact
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
   search.md, search/        search receiver guide and figure
@@ -1466,7 +1482,7 @@ taken from them; each part is written from the open literature listed above.
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
 - [DecRADAR](https://github.com/CasualArclamp/DecRADAR): a radar simulator seen from the radar's own side (PRF modes, clutter, ambiguity resolution); the idea for `pd-radar`.
-- [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa` and `signal-id`.
+- [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa`, `signal-id` and `band-buffer`.
 - [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 
 ## License

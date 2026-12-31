@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The last minute of the band** (`ew-toolbox band-buffer`, `ew_toolbox/search/retro.py`, `examples/33_band_buffer.py`,
+  `docs/band_buffer.md`): a ring buffer of the whole band that knows every sample's time and survives dropped
+  samples; boxes cut from it after the fact; boxes found by themselves (per-frequency floor, runs tracked across
+  rows with a hang time, swept tracks joined, each box widened to its long-time average); every box named by the
+  signal identifier. Also in the identifier: boxes cut near the band edge no longer wrap, the floor ignores the empty
+  bins of a cut box, and the chirp ridge tries three frame lengths. After SignalAssassin; no code taken.
 - **Signal identifier** (`ew-toolbox signal-id`, `ew_toolbox/modclass/identify.py`, `ew_toolbox/modclass/signals.py`,
   `examples/32_signal_id.py`, `docs/signal_id.md`): fifteen classes (BPSK, QPSK, OQPSK, 8PSK, QAM, MSK, 2FSK, 4FSK,
   MFSK, Multicarrier, CW, SSB, AM, FM, Chirp), Noise and Unknown below 50 %, from lines in powers of the signal, the

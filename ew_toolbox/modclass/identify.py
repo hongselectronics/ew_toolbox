@@ -180,11 +180,13 @@ def band(x, fs: float, nfft: int | None = None) -> tuple:
     nfft = nfft or int(min(8192, max(256, 1 << int(math.log2(max(n // 8, 256))))))
     f, p = _welch(x, nfft)
     nseg = max(1, 2 * n // nfft - 1)
-    floor = float(np.quantile(p, 0.2)) / 0.75 if nseg < 8 else float(np.quantile(p, 0.25)) / 0.85
+    live = p[p > 1e-3 * np.median(p)]                   # a box cut by a brick filter has empty bins at its edges
+    live = live if live.size > 16 else p
+    floor = float(np.quantile(live, 0.2)) / 0.75 if nseg < 8 else float(np.quantile(live, 0.25)) / 0.85
     k = max(3, nfft // 256)
     sm = np.convolve(p, np.ones(k) / k, "same")
     thr = floor * (1 + 4 / math.sqrt(nseg * k))
-    hit = np.flatnonzero(sm > thr)
+    hit = np.flatnonzero((sm > thr) & (p > 1e-3 * np.median(p)))
     if hit.size == 0:
         return floor, 0.0, 0.0, -99.0, f * fs, p
     # the cluster of hits holding the most power above the floor, joining gaps under 3 % of the box
@@ -346,10 +348,19 @@ def _rate_line(v, fs, lo_hz, hi_hz):
 
 
 def _ridge(y, fs, bw_hz):
-    """The strongest frequency in about 150 frames: (share of steps that follow one steady slope, 0..1; that slope
-    in Hz/s; jumps back a second)."""
+    """The strongest frequency in short frames: (share of steps that follow one steady slope, 0..1; that slope in
+    Hz/s; jumps back a second). Frames of a 150th, a 600th and a 2400th of the box are tried, since the best
+    length depends on how fast the sweep is, and the steadiest kept."""
+    best = (0.0, 0.0, 0.0)
+    for div in (150, 600, 2400):
+        r = _ridge_once(y, fs, bw_hz, max(32, len(y) // div))
+        if r[0] > best[0]:
+            best = r
+    return best
+
+
+def _ridge_once(y, fs, bw_hz, frame):
     n = len(y)
-    frame = max(32, n // 150)
     hop = frame // 2
     nfft = 1 << int(math.ceil(math.log2(4 * frame)))
     starts = np.arange(0, n - frame, hop)
@@ -371,7 +382,8 @@ def _ridge(y, fs, bw_hz):
         return 0.0, 0.0, 0.0
     near = np.abs(steady - slope) < 0.3 * abs(slope) + res
     lin = float(near.mean()) * float(steady.size / d.size)
-    return lin, slope / dt, float(jump.sum() / (n / fs))
+    # a sawtooth over the band repeats at its slope over its width (counting jumps back is upset by noise)
+    return lin, slope / dt, float(abs(slope / dt) / max(bw_hz, 1.0))
 
 
 def _cyclic_prefix(y, fs, lo_s=2e-3, hi_s=40e-3):
@@ -657,7 +669,9 @@ def cut(x, fs: float, centre_hz: float, width_hz: float, guard: float = 1.6) -> 
     q = max(1, int(fs / (guard * width_hz)))
     spec = np.fft.fft(y)
     f = np.fft.fftfreq(n, 1 / fs)
-    y = np.fft.ifft(spec * (np.abs(f) <= 0.5 * guard * width_hz))
+    # keep the band, and nothing that came round from beyond the recording's own edges
+    keep = (np.abs(f) <= 0.5 * guard * width_hz) & (np.abs(f + centre_hz) < 0.5 * fs)
+    y = np.fft.ifft(spec * keep)
     return y[::q], fs / q
 
 
