@@ -6,6 +6,10 @@
   browser, with navigation by area, a page outline, search across the guides and the API, and an API reference read
   from the source by `tools/build_docs_site.py` (which writes `docs/guide/site.json` and `api.json`; run it after
   adding a guide or a module, and `tests/test_docs_site.py` says when it's needed).
+- **Live phased-array echo page** (`docs/echo/`, on the project site at `/echo/`): scan angle, spacing, columns,
+  tilt, the two reflections, phase-shifter bits, reciprocity, a hidden face and Taylor weights, with the three echo
+  terms, Bragg directions, a top view and the detection range updating as you drag; six presets from the guide. The
+  model in `docs/echo/js/model.js` is `array_rcs` line for line.
 - **How far away a radar sees an array** (`ew-toolbox antenna-rcs --part range`): the radar range equation with
   Albersheim's detection SNR, against the 32 by 32 array face-on, tilted and treated, with the radar horizon.
 - **Radar cross section of antennas** (`ew-toolbox antenna-rcs --part load | array | checkerboard`,
