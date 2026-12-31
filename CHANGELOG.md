@@ -2,12 +2,19 @@
 
 ## Unreleased
 
+- **VDSL2 leakage and the inverted sideband** (`ew-toolbox vdsl-check`, `ew_toolbox/modclass/vdsl.py`,
+  `examples/41_vdsl_sideband.py`, `docs/vdsl_sideband.md`): VDSL2 (ITU-T G.993.2) found in a wide box by its DMT
+  symbols' cyclic extension (fold contrast 49 to 78 for leakage 0 to 10 dB over the noise, 2 to 3.5 for noise), each
+  tone on or off from symbol-aligned transforms, its band of plan 998 and the notched amateur bands; VDSL2 is the
+  mode namer's 19th mode. The mode namer tries the mirror image of a signal whose proof fails and names it "(inverted
+  sideband)"; FT8's Costas proof now knows which way round it is (59 % as sent, 26 % mirrored, 6 % for noise). After
+  DecSIG; no code taken.
 - **Mode namer** (`ew-toolbox mode-id`, `ew_toolbox/modclass/modes.py`, `examples/40_mode_id.py`, `docs/mode_id.md`):
-  18 HF modes from their published standards, each with a test-signal generator; a name is "proved" only by a test
+  HF modes from their published standards, each with a test-signal generator; a name is "proved" only by a test
   for the mode's own structure (ITA2, CCIR 476 or DSC words read, FT8's Costas arrays, AX.25 flags, STANAG 4285's
   and MIL-STD-188-110's frames, DRM's cyclic prefix, the weather-fax line rate, PSK31's and ALE's exact rate and
   tones, time-signal marks, Morse timing), else "probable" or "unknown". In white noise no wrong name at any SNR and
-  all 90 test signals right at 20 dB (70 proved); through fading, 0 to 4 wrong in 90 and the rest unknown. After
+  all 95 test signals right at 20 dB (75 proved); through fading, 0 to 7 wrong in 95 and the rest unknown. After
   DecSIG; no code taken.
 - **Bit reader** (`ew-toolbox bit-reader`, `ew_toolbox/modclass/bits.py`, `examples/39_bit_reader.py`,
   `docs/bit_reader.md`): for an unknown two-tone FSK, BPSK or QPSK signal, the symbol rate (with the doubled rate of

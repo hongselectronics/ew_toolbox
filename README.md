@@ -75,6 +75,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits, al
 |---|---|---|
 | Signal identifier: fifteen classes, measurements and evidence, Unknown rather than a guess | `signal-id` | [signal_id](docs/signal_id.md) |
 | The HF mode named from public standards (RTTY, SITOR, DSC, PSK31, FT8, ALE, MIL-STD-188-110, STANAG 4285, DRM...): proved, probable or unknown | `mode-id` | [mode_id](docs/mode_id.md) |
+| VDSL2 leaking from telephone lines, found by its symbols' cyclic extension, each tone on or off and the notched amateur bands; signals received on the other sideband | `vdsl-check` | [vdsl_sideband](docs/vdsl_sideband.md) |
 | Bits from an unknown FSK or PSK signal: rate, frame length, and the code (ITA2, ASCII, CCIR 476, DSC) found blind | `bit-reader` | [bit_reader](docs/bit_reader.md) |
 | The last minute of the band in memory, boxes found and named after the fact | `band-buffer` | [band_buffer](docs/band_buffer.md) |
 | Constellations from fourth-order cumulants | `modclass` `modclass-file` | [modclass](docs/modclass.md) |
@@ -144,7 +145,7 @@ is written from the open literature ([references](docs/references.md)).
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
 - [DecRADAR](https://github.com/CasualArclamp/DecRADAR): a radar simulator seen from the radar's own side (PRF modes, clutter, ambiguity resolution); the idea for `pd-radar`.
-- [DecSIG](https://github.com/CasualArclamp/DecSIG) (Arclamp): an HF signal identifier and decoder that proves a name only by a known sequence, frame or rate, and reads unknown signals; the ideas for `hf-fading`, `bit-reader` and `mode-id` (GPL; ideas only, no code taken).
+- [DecSIG](https://github.com/CasualArclamp/DecSIG) (Arclamp): an HF signal identifier and decoder that proves a name only by a known sequence, frame or rate, and reads unknown signals; the ideas for `hf-fading`, `bit-reader`, `mode-id` and `vdsl-check` (GPL; ideas only, no code taken).
 - [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa`, `signal-id`, `band-buffer` and the SpyServer source.
 - [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 

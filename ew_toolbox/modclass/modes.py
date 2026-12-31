@@ -107,14 +107,19 @@ LIBRARY = [
          description="Double-sideband AM with full carrier, voice and music up to 4.5 kHz."),
     Mode("ssb-voice", "SSB voice", "General", ("SSB",), width_hz=(1500, 3500), source="ITU-R SM.1138 (J3E)",
          description="Single sideband, suppressed carrier: speech 300 to 2800 Hz."),
+    Mode("vdsl2", "VDSL2 leaking from telephone lines", "Interference", ("Multicarrier", "SSB", "AM"),
+         width_hz=(40e3, 1e9), proof="dmt_grid", source="ITU-T G.993.2 (VDSL2)",
+         description="Discrete multitone 4.3125 kHz apart (8.625 kHz in profile 30a) radiated by unbalanced lines, "
+                     "with the amateur bands notched."),
     Mode("chirp", "Chirp sounder or FMCW radar", "Radar and sounders", ("Chirp",), width_hz=(5000, 1e7),
          source="see ew-toolbox hf-radar-analyser",
          description="A linear sweep; hf-radar-analyser measures and names it."),
 ]
 BY_KEY = {m.key: m for m in LIBRARY}
-STRUCTURAL = {"ita2", "ccir476", "dsc", "hdlc", "costas", "frame", "tone_grid"}   # proofs that read the signal itself
+STRUCTURAL = {"ita2", "ccir476", "dsc", "hdlc", "costas", "frame", "tone_grid", "dmt_grid"}   # proofs that read the signal itself
 
 FT8_COSTAS = (3, 1, 4, 0, 6, 5, 2)
+COSTAS_MIN = 0.15
 DRM_TU_S = {"A": 24e-3, "B": 21.333e-3, "C": 14.667e-3, "D": 9.333e-3}
 DRM_TG_S = {"A": 2.667e-3, "B": 5.333e-3, "C": 5.333e-3, "D": 7.333e-3}
 WEFAX_LPM = (60, 90, 120, 240)
@@ -264,6 +269,9 @@ def make(key: str, snr_db: float = np.inf, rng=None, channel=None, seconds: floa
         x, fs, _ = S.ssb(rng.choice(["USB", "LSB"]), seconds=seconds or 5.0, rng=rng)
     elif key == "chirp":
         x, fs, _ = S.chirp(rng=rng, seconds=seconds or 3.0)
+    elif key == "vdsl2":
+        from .vdsl import make as vdsl_make
+        x, fs, _ = vdsl_make(7.1e6, seconds=seconds or 0.25, rng=rng)
     else:
         raise KeyError(key)
     x = np.asarray(x, complex)
@@ -394,6 +402,25 @@ def proof_rate(x, fs, f, m):
     return Proof(e < 0.005, f"symbol rate {baud:.3f} Bd against {m.baud[0]:g} ({100 * e:.2f} % off)", e)
 
 
+def _costas_best(spec, frames):
+    nb = spec.shape[1]
+    sync = [(off + j, FT8_COSTAS[j]) for off in (0, 36, 72) for j in range(7)]
+    tones = np.array([t for _, t in sync])
+    ks = np.array([k for k, _ in sync])
+    best, where = 0.0, (0, 0)
+    for i in range(0, frames - 4 * 78):
+        rows = spec[i + 4 * ks]                              # 21 x nb
+        total = rows.sum() / 2                               # padding to 2n spreads each tone over two bins
+        # against the whole of each symbol's spectrum: the window's sidelobes repeat the tones' pattern far from
+        # them, which a ratio over the eight tones alone would take for the arrays
+        idx = np.arange(nb - 15)[:, None] + 2 * tones[None, :]
+        v = rows[np.arange(21)[None, :], idx].sum(axis=1) / (total + 1e-30)
+        j = int(np.argmax(v))
+        if v[j] > best:
+            best, where = float(v[j]), (i, j)
+    return best, where
+
+
 def proof_costas(x, fs, f, m):
     n = int(round(fs / 6.25))
     hop = max(1, n // 4)
@@ -401,22 +428,14 @@ def proof_costas(x, fs, f, m):
         return Proof(False, "shorter than one FT8 transmission (12.64 s)")
     frames = (len(x) - n) // hop
     win = np.hanning(n)
-    spec = np.abs(np.fft.fft(np.stack([x[i * hop: i * hop + n] * win for i in range(frames)]), axis=1)) ** 2
+    # padded to twice the symbol, so bins are 3.125 Hz and a tone lands on a bin whatever the base frequency
+    spec = np.abs(np.fft.fft(np.stack([x[i * hop: i * hop + n] * win for i in range(frames)]), 2 * n, axis=1)) ** 2
     spec = np.fft.fftshift(spec, axes=1)
-    nb = spec.shape[1]
-    best, where = 0.0, (0, 0)
-    sync = [(off + j, FT8_COSTAS[j]) for off in (0, 36, 72) for j in range(7)]
-    for i in range(0, frames - 4 * 78):
-        rows = [spec[i + 4 * k] for k, _ in sync]
-        for b0 in range(0, nb - 8):
-            num = sum(r[b0 + t] for r, (_, t) in zip(rows, sync))
-            den = sum(r[b0: b0 + 8].sum() for r in rows)
-            v = num / (den + 1e-30)
-            if v > best:
-                best, where = v, (i, b0)
-    ok = best > 0.3                                          # noise reaches 0.21 to 0.24 at the best of the offsets
-    return Proof(ok, f"the three Costas arrays carry {best:.0%} of the power of their symbols (random: 13 %), "
-                     f"starting {where[0] * hop / fs:.2f} s in", best)
+    best, where = _costas_best(spec, frames)
+    mirror, _ = _costas_best(spec[:, ::-1], frames)          # the arrays run backwards on the other sideband
+    ok = best > COSTAS_MIN and best > 1.5 * mirror
+    return Proof(ok, f"the three Costas arrays carry {best:.0%} of their symbols' power (noise alone: under "
+                     f"{COSTAS_MIN:.0%}; mirrored: {mirror:.0%}), starting {where[0] * hop / fs:.2f} s in", best)
 
 
 def proof_tone_grid(x, fs, f, m):
@@ -485,7 +504,13 @@ def proof_ticks(x, fs, f, m):
                                        f"{peak:.0f} times its median)", r)
 
 
-PROOFS = {"morse": proof_morse, "ita2": proof_ita2, "ccir476": proof_ccir476, "arq_bursts": proof_arq_bursts,
+def proof_dmt_grid(x, fs, f, m):
+    from .vdsl import check
+    r = check(x, fs)
+    return Proof(bool(r.get("found")), r["detail"], r.get("contrast", math.nan))
+
+
+PROOFS = {"dmt_grid": proof_dmt_grid, "morse": proof_morse, "ita2": proof_ita2, "ccir476": proof_ccir476, "arq_bursts": proof_arq_bursts,
           "dsc": proof_dsc, "hdlc": proof_hdlc, "rate": proof_rate, "costas": proof_costas,
           "tone_grid": proof_tone_grid, "frame": proof_frame, "cyclic_prefix": proof_cyclic_prefix,
           "line_rate": proof_line_rate, "ticks": proof_ticks}
@@ -586,8 +611,21 @@ class Naming:
         return "\n".join(lines)
 
 
-def name(x, fs: float, top: int = 4) -> Naming:
-    """Name the HF mode of the signal in a box (see the module notes)."""
+def name(x, fs: float, top: int = 4, try_mirror: bool = True) -> Naming:
+    """Name the HF mode of the signal in a box (see the module notes). When nothing is proved, the box mirrored about
+    its centre (the other sideband) is tried too, and a mode proved only that way is reported as received inverted."""
+    r = _name(x, fs, top)
+    if r.status == "proved" or not try_mirror:
+        return r
+    m = _name(np.conj(np.asarray(x, complex)), fs, top)
+    if m.status == "proved":
+        m.name += " (inverted sideband)"
+        m.reasons.insert(0, "proved only once mirrored: received on the other sideband")
+        return m
+    return r
+
+
+def _name(x, fs: float, top: int = 4) -> Naming:
     ident = I.identify(x, fs)
     fits = sorted(((fit(m, ident), m) for m in LIBRARY), key=lambda v: -v[0][0])
     ranked = []

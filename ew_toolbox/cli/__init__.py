@@ -287,6 +287,9 @@ def main() -> None:
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
 
+    elif args.cmd == "vdsl-check":
+        from ..modclass import vdsl
+        vdsl.command(args)
     elif args.cmd == "mode-id":
         from ..modclass import modes as mode_id
         mode_id.command(args)

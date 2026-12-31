@@ -78,3 +78,5 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - STANAG 4285, *Characteristics of 1200/2400/3600 bits per second single tone modulators/demodulators for HF radio links*, NATO, 1989.
 - ETSI ES 201 980, *Digital Radio Mondiale (DRM); system specification*.
 - P. Martinez G3PLX, "PSK31: a new radio-teletype mode," *RadCom*, December 1998.
+- ITU-T G.993.2, *Very high speed digital subscriber line transceivers 2 (VDSL2)*, 2019.
+- ITU-T G.997.1, *Physical layer management for digital subscriber line transceivers*.
