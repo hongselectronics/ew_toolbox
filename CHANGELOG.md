@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Signal identifier** (`ew-toolbox signal-id`, `ew_toolbox/modclass/identify.py`, `ew_toolbox/modclass/signals.py`,
+  `examples/32_signal_id.py`, `docs/signal_id.md`): fifteen classes (BPSK, QPSK, OQPSK, 8PSK, QAM, MSK, 2FSK, 4FSK,
+  MFSK, Multicarrier, CW, SSB, AM, FM, Chirp), Noise and Unknown below 50 %, from lines in powers of the signal, the
+  envelope, I/Q timing, cumulants, tone combs, the spectrogram ridge and a cyclic prefix; measurements and a sentence
+  of evidence with each answer; boxes cut from wider recordings; test signals of every class and recognition curves
+  with confident wrong answers counted. After SignalAssassin's classes and Unknown rule; no code taken.
 - **TDOA for any HF transmitter from KiwiSDR recordings** (`ew-toolbox kiwi-tdoa`, `ew_toolbox/geoloc/hf_tdoa.py`,
   `examples/31_kiwi_tdoa.py`, `docs/kiwi_tdoa.md`): recordings put on one GNSS time grid; each pair's delay from
   the cross-ambiguity function over quarter-second segments, with the frequency difference searched; pair delays

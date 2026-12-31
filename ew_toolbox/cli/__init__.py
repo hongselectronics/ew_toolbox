@@ -482,6 +482,11 @@ def main() -> None:
         d, m = recordings.write_sigmf(args.out, x, args.fs, args.freq_mhz * 1e6, args.datatype, desc)
         print(f"wrote {d} and {m}: {desc}")
 
+    elif args.cmd == "signal-id":
+        from ..modclass import identify
+
+        identify.command(args)
+
     elif args.cmd == "modclass-file":
         import matplotlib.pyplot as plt
         import numpy as np

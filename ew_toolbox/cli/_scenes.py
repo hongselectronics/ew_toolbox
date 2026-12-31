@@ -313,6 +313,24 @@ def _add_scene_commands(sub) -> None:
     im.add_argument("--datatype", default="ci16_le")
     im.add_argument("--out", default="test_recording", help="Base name; writes <out>.sigmf-data and .sigmf-meta")
 
+    si = sub.add_parser("signal-id", help="Name a signal's modulation among 15 classes (PSK, QAM, MSK, FSK, OFDM, CW, "
+                                          "SSB, AM, FM, chirp), with its measurements and the evidence, or Unknown")
+    si.add_argument("--input", help="A recording (SigMF, WAV or raw) to identify instead of the demo")
+    si.add_argument("--fmt", default=None)
+    si.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) if the file does not say it")
+    si.add_argument("--channel", type=int, default=0)
+    si.add_argument("--start", type=int, default=0, help="First sample")
+    si.add_argument("--samples", type=int, default=None)
+    si.add_argument("--centre-hz", type=float, default=0.0, help="Box centre, Hz from the recording's centre")
+    si.add_argument("--width-hz", type=float, default=None, help="Box width, Hz (default: the whole recording)")
+    si.add_argument("--snr", type=float, default=15.0, help="Demo SNR in each signal's occupied bandwidth, dB")
+    si.add_argument("--show", default="MFSK", help="Demo class whose evidence to draw")
+    si.add_argument("--curves", default=None, metavar="PNG", help="Also measure recognition curves and save them")
+    si.add_argument("--snrs", default="0,3,5,7,10,15,20,30,40")
+    si.add_argument("--trials", type=int, default=20)
+    si.add_argument("--seed", type=int, default=1)
+    si.add_argument("--out", default="signal_id.png")
+
     mf = sub.add_parser("modclass-file", help="Name a recorded signal's modulation: carrier, symbol rate, matched "
                                               "filter and timing found blind, then the cumulant classifier")
     mf.add_argument("file")
