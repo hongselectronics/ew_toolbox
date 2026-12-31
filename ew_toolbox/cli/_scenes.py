@@ -313,6 +313,21 @@ def _add_scene_commands(sub) -> None:
     im.add_argument("--datatype", default="ci16_le")
     im.add_argument("--out", default="test_recording", help="Base name; writes <out>.sigmf-data and .sigmf-meta")
 
+    bb = sub.add_parser("band-buffer", help="Keep the last minute of the whole band, box every signal on its "
+                                            "waterfall, and name each, even after it has gone off the air")
+    bb.add_argument("--input", help="A recording (SigMF, WAV or raw) to stream through the buffer instead of the demo")
+    bb.add_argument("--fmt", default=None)
+    bb.add_argument("--fs", type=float, default=None, help="Sample rate (Hz): the file's if it says, else 96 kHz demo")
+    bb.add_argument("--channel", type=int, default=0)
+    bb.add_argument("--start", type=int, default=0)
+    bb.add_argument("--samples", type=int, default=None)
+    bb.add_argument("--seconds", type=float, default=60.0, help="How much band to keep")
+    bb.add_argument("--box", default=None, metavar="T0,T1,FLO,FHI", help="Also identify your own box: seconds and Hz "
+                                                                        "from the centre")
+    bb.add_argument("--threshold-db", type=float, default=4.0)
+    bb.add_argument("--seed", type=int, default=1)
+    bb.add_argument("--out", default="band_buffer.png")
+
     si = sub.add_parser("signal-id", help="Name a signal's modulation among 15 classes (PSK, QAM, MSK, FSK, OFDM, CW, "
                                           "SSB, AM, FM, chirp), with its measurements and the evidence, or Unknown")
     si.add_argument("--input", help="A recording (SigMF, WAV or raw) to identify instead of the demo")
