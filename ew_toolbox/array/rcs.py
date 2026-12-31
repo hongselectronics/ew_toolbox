@@ -43,6 +43,9 @@ References
   1989.
 * R. B. Green, "Scattering from conjugate-matched antennas," *IEEE Trans. Antennas Propag.*, 14(1), 17-21, 1966.
 * E. F. Knott, J. F. Shaeffer and M. T. Tuley, *Radar Cross Section*, 2nd ed., SciTech, 2004.
+* J. Albersheim, "A closed-form approximation to Robertson's detection characteristics," *Proc. IEEE*, 69(7), 839,
+  1981.
+* M. I. Skolnik, *Introduction to Radar Systems*, 3rd ed., McGraw-Hill, 2001, ch. 2.
 * M. Paquay, J.-C. Iriarte, I. Ederra, R. Gonzalo and P. de Maagt, "Thin AMC structure for radar cross-section
   reduction," *IEEE Trans. Antennas Propag.*, 55(12), 3630-3638, 2007.
 * D. F. Sievenpiper et al., "High-impedance electromagnetic surfaces with a forbidden frequency band," *IEEE
@@ -218,6 +221,41 @@ def checkerboard_band(freq_hz, f1_hz: float, f2_hz: float, bandwidth: float = 0.
     centre = (widest[0] + widest[1]) / 2
     return {"freq": f, "reduction_db": red, "phase_diff_deg": np.degrees(np.angle(g1 / g2)), "band": band,
             "widest": widest, "fractional": (widest[1] - widest[0]) / centre if runs else 0.0}
+
+
+# ------------------------------------------------------------------ how far away a radar sees it
+
+K_BOLTZMANN = 1.380649e-23
+
+
+def albersheim_snr_db(pd: float = 0.9, pfa: float = 1e-6, n_pulses: int = 1) -> float:
+    """Single-pulse SNR (dB) a non-fluctuating target needs for ``pd`` at ``pfa`` with ``n_pulses`` integrated
+    non-coherently (Albersheim 1981; good to 0.2 dB for 0.1 < pd < 0.9, 1e-7 < pfa < 1e-3, 1 <= n <= 8096)."""
+    a = math.log(0.62 / pfa)
+    b = math.log(pd / (1 - pd))
+    n = n_pulses
+    return -5 * math.log10(n) + (6.2 + 4.54 / math.sqrt(n + 0.44)) * math.log10(a + 0.12 * a * b + 1.7 * b)
+
+
+def radar_range_m(sigma_m2, freq_hz: float = 10e9, peak_power_w: float = 10e3, gain_db: float = 35.0,
+                  bandwidth_hz: float = 1e6, noise_figure_db: float = 4.0, losses_db: float = 6.0,
+                  snr_db: float | None = None, pd: float = 0.9, pfa: float = 1e-6, n_pulses: int = 16) -> np.ndarray:
+    """Detection range of a monostatic radar against RCS ``sigma_m2`` from the radar range equation,
+    ``R^4 = P G^2 lambda^2 sigma / ((4 pi)^3 k T0 F B L SNR)``, with the SNR from :func:`albersheim_snr_db` unless
+    given. The defaults are a generic X-band pulse radar."""
+    lam = C / freq_hz
+    snr = albersheim_snr_db(pd, pfa, n_pulses) if snr_db is None else snr_db
+    g = 10 ** (gain_db / 10)
+    noise = K_BOLTZMANN * 290.0 * 10 ** (noise_figure_db / 10) * bandwidth_hz
+    r4 = peak_power_w * g * g * lam * lam * np.asarray(sigma_m2, float) / ((4 * math.pi) ** 3 * noise
+                                                                          * 10 ** ((losses_db + snr) / 10))
+    return r4 ** 0.25
+
+
+def horizon_m(radar_height_m: float, target_height_m: float) -> float:
+    """Radar horizon over a smooth earth, refraction taken as a 4/3 earth radius (m)."""
+    r = 4.0 / 3.0 * 6_371_000.0
+    return math.sqrt(2 * r * radar_height_m) + math.sqrt(2 * r * target_height_m)
 
 
 # ------------------------------------------------------------------ demos and figures
@@ -457,12 +495,69 @@ def figure_checkerboard(f, pair, single):
     return fig
 
 
+def run_range(plots: bool = True):
+    """How far away a generic X-band radar detects the 32 by 32 array of :func:`run_array`, face-on and tilted, with
+    the face bare or hidden, against angle. Returns (lines, figures, data)."""
+    from .core import taylor
+    snr = albersheim_snr_db(0.9, 1e-6, 16)
+    lines = ["A generic X-band pulse radar: 10 GHz, 10 kW peak, 35 dB antenna, 1 us pulse (1 MHz), noise figure 4 dB, "
+             f"losses 6 dB, 16 pulses integrated; Pd 0.9 at Pfa 1e-6 needs {snr:.1f} dB a pulse (Albersheim)",
+             f"  a 1 square metre target is detected at {radar_range_m(1.0) / 1e3:.1f} km; range goes as RCS^(1/4), "
+             "so every 12 dB of RCS halves it"]
+    th = np.linspace(-60, 60, 1201)
+    cases = [("face-on, metal face", {}),
+             ("tilted 20 deg, metal face", {"tilt_deg": 20.0}),
+             ("tilted 20 deg, face hidden, Taylor 35 dB", {"tilt_deg": 20.0, "structural": 0.0,
+                                                          "weights": taylor(32, 35.0, 6)})]
+    curves = {}
+    lines.append("\nDetection range of the 32 by 32 array (beam at the face's broadside) to the radar at the "
+                 "platform's normal, and the worst case within 5 deg of it:")
+    sector = np.abs(th) <= 5.0
+    for name, kw in cases:
+        r = array_rcs(th, scan_deg=0.0, **kw)
+        rng = radar_range_m(r["total"])
+        curves[name] = (r["total"], rng)
+        i0 = int(np.argmin(np.abs(th)))
+        lines.append(f"  {name:42s} {dbsm(r['total'][i0]):6.1f} dBsm: {rng[i0] / 1e3:6.1f} km; worst in the sector "
+                     f"{rng[sector].max() / 1e3:6.1f} km")
+    h = horizon_m(25.0, 20.0)
+    lines.append(f"\nFor scale: a ship's radar 25 m up sees an array 20 m up on another ship out to {h / 1e3:.0f} km, its "
+                 "horizon. Face-on, the horizon sets the range; tilted, the radar has to close to "
+                 f"{curves[cases[1][0]][1][sector].max() / h:.0%} of it at worst, "
+                 f"{curves[cases[1][0]][1][np.argmin(np.abs(th))] / h:.0%} on the normal")
+    figs = {}
+    if plots:
+        figs["range"] = figure_range(th, curves, h)
+    return lines, figs, {"theta": th, "curves": curves, "horizon_m": h, "snr_db": snr}
+
+
+def figure_range(th, curves, h):
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.3))
+    for (name, (sig, rng)), col in zip(curves.items(), ("#e03131", "#f08c00", "#1c7ed6")):
+        ax[0].plot(th, dbsm(sig), color=col, lw=0.9, label=name)
+        ax[1].plot(th, rng / 1e3, color=col, lw=0.9, label=name)
+    ax[1].axhline(h / 1e3, color="0.5", ls="--", lw=0.8, label="horizon: radar 25 m up, array 20 m up")
+    ax[0].set_ylabel("RCS, dBsm")
+    ax[0].set_ylim(-50, 35)
+    ax[1].set_ylabel("detection range, km (Pd 0.9, Pfa 1e-6)")
+    ax[1].set_yscale("log")
+    ax[1].set_ylim(1, 1000)
+    for a in ax:
+        a.set_xlabel("radar angle from the platform's normal, deg")
+        a.legend(fontsize=7.5)
+    ax[0].set_title("The 32 x 32 array's echo at 10 GHz", fontsize=9, loc="left")
+    ax[1].set_title("How far away a generic X-band radar detects it", fontsize=9, loc="left")
+    fig.tight_layout()
+    return fig
+
+
 def command(args) -> None:
-    """``ew-toolbox antenna-rcs --part load | array | checkerboard``."""
+    """``ew-toolbox antenna-rcs --part load | array | checkerboard | range``."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    run = {"load": run_load, "array": run_array, "checkerboard": run_checkerboard}[args.part]
+    run = {"load": run_load, "array": run_array, "checkerboard": run_checkerboard, "range": run_range}[args.part]
     lines, figs, _ = run()
     print("\n".join(lines))
     out = args.out or f"antenna_rcs_{args.part}.png"

@@ -36,8 +36,14 @@ print(f"10 dB needs 180 +- {R.phase_window_deg(10.0):.1f} deg")
 f = np.linspace(3e9, 20e9, 1701)
 print("AMC pair 10 dB band:", [round(x / 1e9, 2) for x in R.checkerboard_band(f, 7e9, 13e9, 0.5)["widest"]], "GHz")
 
-# %% All three figures
-for run in (R.run_load, R.run_array, R.run_checkerboard):
+# %% How far away a generic X-band radar detects 1 square metre, and the array face-on and tilted
+print(f"1 m^2: {R.radar_range_m(1.0) / 1e3:.1f} km")
+for name, kw in (("face-on", {}), ("tilted 20 deg", {"tilt_deg": 20.0})):
+    sigma = R.array_rcs(np.array([0.0]), **kw)["total"][0]
+    print(f"{name:14s} {R.dbsm(sigma):6.1f} dBsm -> {R.radar_range_m(sigma) / 1e3:6.1f} km")
+
+# %% All four figures
+for run in (R.run_load, R.run_array, R.run_checkerboard, R.run_range):
     lines, figs, _ = run()
     print("\n".join(lines), "\n")
 plt.show()

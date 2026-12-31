@@ -105,7 +105,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits.
 | Airborne pulse-Doppler radar: blind zones, clutter, ambiguity resolution | `pd-radar` | [pdradar](docs/pdradar.md) |
 | STAP for airborne GMTI | `stap` | [stap](docs/stap.md) |
 | Phased arrays: tapers, errors, adaptive nulling, near-field focusing, planar, conformal and thinned arrays | `array` | [array](docs/array.md) |
-| Radar cross section of antennas and phased arrays; checkerboard cancellation | `antenna-rcs` | [antenna_rcs](docs/antenna_rcs.md) |
+| Radar cross section of antennas and phased arrays, and how far away a radar sees them; checkerboard cancellation | `antenna-rcs` | [antenna_rcs](docs/antenna_rcs.md) |
 | Ships in sea clutter: K and generalized-gamma clutter, CFAR | `cfar` | [cfar](docs/cfar.md) |
 
 **Jamming, links and scenarios**

@@ -57,8 +57,9 @@ def _add_scene_commands(sub) -> None:
     arc = sub.add_parser("antenna-rcs", help="Radar cross section of antennas: one antenna's structural and antenna "
                                              "modes against its load (load); a phased array's echo, Bragg and "
                                              "quantization lobes, oblique installation (array); checkerboard "
-                                             "cancellation with AMCs and polarization-rotating cells (checkerboard)")
-    arc.add_argument("--part", choices=["load", "array", "checkerboard"], default="array")
+                                             "cancellation with AMCs and polarization-rotating cells (checkerboard); how far away "
+                                             "a radar detects the array (range)")
+    arc.add_argument("--part", choices=["load", "array", "checkerboard", "range"], default="array")
     arc.add_argument("--out", default=None, help="PNG (default antenna_rcs_<part>.png)")
 
     isr = sub.add_parser("isar", help="Inverse SAR of a rolling, pitching ship: choosing the imaging window (windows); "

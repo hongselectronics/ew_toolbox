@@ -105,7 +105,25 @@ def test_amc_phase_and_checkerboard_band():
     assert pair["fractional"] > 2 * single["fractional"] > 0.2
 
 
-@pytest.mark.parametrize("part", ["load", "array", "checkerboard"])
+def test_albersheim_matches_known_values():
+    assert R.albersheim_snr_db(0.9, 1e-6, 1) == pytest.approx(13.1, abs=0.2)     # Robertson's curve: about 13.2 dB
+    assert R.albersheim_snr_db(0.9, 1e-6, 16) < R.albersheim_snr_db(0.9, 1e-6, 1) - 8
+
+
+def test_radar_range_goes_as_the_fourth_root():
+    r1 = R.radar_range_m(1.0, snr_db=13.0)
+    assert float(R.radar_range_m(16.0, snr_db=13.0)) == pytest.approx(2 * r1)
+    lam = R.C / 10e9                                                          # by hand
+    noise = R.K_BOLTZMANN * 290 * 10 ** 0.4 * 1e6
+    r4 = 1e4 * 10 ** 7 * lam ** 2 / ((4 * math.pi) ** 3 * noise * 10 ** 1.9)
+    assert float(r1) == pytest.approx(r4 ** 0.25)
+
+
+def test_horizon_four_thirds_earth():
+    assert R.horizon_m(25.0, 0.0) == pytest.approx(4120 * math.sqrt(25.0), rel=0.01)   # 4.12 sqrt(h) km rule
+
+
+@pytest.mark.parametrize("part", ["load", "array", "checkerboard", "range"])
 def test_command(part, tmp_path, monkeypatch, capsys):
     from ew_toolbox import cli
     out = tmp_path / f"{part}.png"

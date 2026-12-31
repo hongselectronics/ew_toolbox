@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **How far away a radar sees an array** (`ew-toolbox antenna-rcs --part range`): the radar range equation with
+  Albersheim's detection SNR, against the 32 by 32 array face-on, tilted and treated, with the radar horizon.
 - **Radar cross section of antennas** (`ew-toolbox antenna-rcs --part load | array | checkerboard`,
   `ew_toolbox/array/rcs.py`, `examples/37_antenna_rcs.py`, `docs/antenna_rcs.md`), after Liu, Jia and Gong: one
   antenna's structural and antenna modes against its load, with the antenna's own mismatch; a phased array's echo as
