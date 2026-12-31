@@ -170,8 +170,8 @@ def auto_boxes(buf: BandBuffer, nfft: int = 1024, average: int = 8, threshold_db
     hot = 10 * np.log10(P / floor[None, :] + 1e-30) > threshold_db
     df = f[1] - f[0]
     min_hz = min_hz if min_hz is not None else 2 * df
-    tr = _WideTracker(t, min_up_s=min_s, min_down_s=hang_s, init_timeout_s=max(min_s, 3 * (t[1] - t[0])),
-                      f_tol_hz=4 * df)
+    # a pending track gets as long as the hang time to confirm: a sweep visits any one frequency only now and then
+    tr = _WideTracker(t, min_up_s=min_s, min_down_s=hang_s, init_timeout_s=max(min_s, hang_s), f_tol_hz=4 * df)
     for k in range(len(t)):
         runs = frame_runs(hot[k], f, gap_bins=3, min_bins=max(1, int(min_hz / df)))
         tr.step(k, runs)
@@ -226,6 +226,16 @@ def auto_boxes(buf: BandBuffer, nfft: int = 1024, average: int = 8, threshold_db
             else:
                 gap += 1
         bx.f_lo, bx.f_hi = float(f[last0]) - df / 2, float(f[min(last1, len(f) - 1)]) + df / 2
+        # and trim its ends to the first and last rows where the band really holds power: a track can pick up a
+        # stray noise run before the signal starts, and the empty stretch would look like keying
+        cols = (f >= bx.f_lo) & (f <= bx.f_hi)
+        span = (t >= bx.t0 - 1.5 * (t[1] - t[0])) & (t <= bx.t1)
+        rp = (P[:, cols] / floor[cols]).mean(axis=1)
+        ref = float(np.quantile(rp, 0.25))                  # these columns when idle (the floor is only so good)
+        on = span & (rp > ref * (1 + 6 / math.sqrt(average * max(1, cols.sum())) + 0.15))
+        if on.any():
+            k = np.flatnonzero(on)
+            bx.t0, bx.t1 = float(t[k[0]] - 0.5 * (t[1] - t[0])), float(t[k[-1]] + 0.5 * (t[1] - t[0]))
     return sorted(boxes, key=lambda b: b.t0)
 
 
