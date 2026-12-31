@@ -52,7 +52,8 @@ ew-toolbox js --jammer-eirp-dbw 55 --radar-eirp-dbw 70 --target-rcs-m2 3 --frequ
 
 ## What's in it
 
-Each part has a guide in [`docs/`](docs) with its method, results and limits.
+Each part has a guide in [`docs/`](docs) with its method, results and limits, also on a searchable
+**[docs site](https://hongselectronics.github.io/ew_toolbox/guide/)** with the API reference of every module.
 [`docs/tools.md`](docs/tools.md) walks through all of them with their command lines and figures.
 
 **Pulses and ESM**

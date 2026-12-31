@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Docs site** (`docs/guide/`, on the project site at `/guide/`): every guide rendered from its markdown in the
+  browser, with navigation by area, a page outline, search across the guides and the API, and an API reference read
+  from the source by `tools/build_docs_site.py` (which writes `docs/guide/site.json` and `api.json`; run it after
+  adding a guide or a module, and `tests/test_docs_site.py` says when it's needed).
 - **How far away a radar sees an array** (`ew-toolbox antenna-rcs --part range`): the radar range equation with
   Albersheim's detection SNR, against the 32 by 32 array face-on, tilted and treated, with the radar horizon.
 - **Radar cross section of antennas** (`ew-toolbox antenna-rcs --part load | array | checkerboard`,
