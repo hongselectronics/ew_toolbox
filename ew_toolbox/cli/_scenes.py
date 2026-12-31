@@ -49,9 +49,17 @@ def _add_scene_commands(sub) -> None:
 
     ar = sub.add_parser("array", help="Phased arrays: tapers, grating lobes and squint (patterns); errors and phase-shifter "
                                       "bits (errors); adaptive nulling of jammers (adaptive); focusing in the near field "
-                                      "(focus); planar arrays in two dimensions (planar)")
+                                      "(focus); planar arrays in two dimensions (planar); arrays on arcs and round a mast "
+                                      "(conformal); thinned arrays (thinned)")
     ar.add_argument("--part", choices=["patterns", "errors", "adaptive", "focus", "planar", "conformal", "thinned"], default="adaptive")
     ar.add_argument("--out", default=None, help="PNG (default array_<part>.png)")
+
+    arc = sub.add_parser("antenna-rcs", help="Radar cross section of antennas: one antenna's structural and antenna "
+                                             "modes against its load (load); a phased array's echo, Bragg and "
+                                             "quantization lobes, oblique installation (array); checkerboard "
+                                             "cancellation with AMCs and polarization-rotating cells (checkerboard)")
+    arc.add_argument("--part", choices=["load", "array", "checkerboard"], default="array")
+    arc.add_argument("--out", default=None, help="PNG (default antenna_rcs_<part>.png)")
 
     isr = sub.add_parser("isar", help="Inverse SAR of a rolling, pitching ship: choosing the imaging window (windows); "
                                       "a rotating antenna's flashes and rate (rotor)")

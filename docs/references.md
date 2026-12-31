@@ -60,3 +60,9 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - R. E. Willey, "Space tapering of linear and planar arrays," *IRE Trans. Antennas Propag.*, 10(4), 1962.
 - M. I. Skolnik, J. W. Sherman and F. C. Ogg, "Statistically designed density-tapered arrays," *IEEE Trans. Antennas Propag.*, 12(4), 1964.
 - B. D. Steinberg, *Principles of Aperture and Array System Design*, Wiley, 1976.
+- Y. Liu, Y. Jia and S. Gong, *Antenna Radar Cross Section: Theory and Design*, Springer, 2025.
+- R. C. Hansen, "Relationships between antennas as scatterers and as radiators," *Proc. IEEE*, 77(5), 1989.
+- R. B. Green, "Scattering from conjugate-matched antennas," *IEEE Trans. Antennas Propag.*, 14(1), 1966.
+- E. F. Knott, J. F. Shaeffer and M. T. Tuley, *Radar Cross Section*, 2nd ed., SciTech, 2004.
+- D. F. Sievenpiper et al., "High-impedance electromagnetic surfaces with a forbidden frequency band," *IEEE Trans. Microw. Theory Tech.*, 47(11), 1999.
+- M. Paquay et al., "Thin AMC structure for radar cross-section reduction," *IEEE Trans. Antennas Propag.*, 55(12), 2007.
