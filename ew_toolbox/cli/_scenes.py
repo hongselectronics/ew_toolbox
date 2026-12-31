@@ -48,8 +48,9 @@ def _add_scene_commands(sub) -> None:
     sf.add_argument("--out", default="sea_fading.png")
 
     ar = sub.add_parser("array", help="Phased arrays: tapers, grating lobes and squint (patterns); errors and phase-shifter "
-                                      "bits (errors); adaptive nulling of jammers (adaptive)")
-    ar.add_argument("--part", choices=["patterns", "errors", "adaptive"], default="adaptive")
+                                      "bits (errors); adaptive nulling of jammers (adaptive); focusing in the near field "
+                                      "(focus); planar arrays in two dimensions (planar)")
+    ar.add_argument("--part", choices=["patterns", "errors", "adaptive", "focus", "planar"], default="adaptive")
     ar.add_argument("--out", default=None, help="PNG (default array_<part>.png)")
 
     isr = sub.add_parser("isar", help="Inverse SAR of a rolling, pitching ship: choosing the imaging window (windows); "

@@ -169,3 +169,6 @@ def run_adaptive(n: int = 16, plots: bool = True, seed: int = 3):
         ax[1].grid(alpha=0.3)
         figs["adaptive"] = fig
     return lines, figs, dict(sinr_conv=s_conv, sinr_opt=s_opt, nulls=nulls, convergence=conv, slc=slc)
+
+
+from .nearfield import run_focus, run_planar  # noqa: E402,F401  (ew-toolbox array --part focus | planar)
