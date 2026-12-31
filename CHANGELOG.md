@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Arrays on curves and thinned arrays** (`ew-toolbox array --part conformal | thinned`, `ew_toolbox/array/shaped.py`,
+  `examples/36_array_shapes.py`, `docs/array.md`): elements on convex and concave arcs with their own normals, steered
+  from their exact positions; a concave arc focusing at its centre; a ring round a mast with the facing sector switched
+  on, against four flat faces; Chen and Schmiedel's four thinned layouts; random thinning against the
+  ``(1 - f) / (f N)`` average sidelobe, and density tapering (Willey).
 - **Near-field focusing and planar arrays** (`ew-toolbox array --part focus | planar`, `ew_toolbox/array/nearfield.py`,
   `examples/35_array_focus.py`, `docs/array.md`): the field of every element at every point; focusing phases from
   the exact distance against far-field steering; reactive and Fraunhofer distances; patterns on an arc; the focal spot,

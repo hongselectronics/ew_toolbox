@@ -104,7 +104,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits.
 | ISAR of ships | `isar` | [isar](docs/isar.md) |
 | Airborne pulse-Doppler radar: blind zones, clutter, ambiguity resolution | `pd-radar` | [pdradar](docs/pdradar.md) |
 | STAP for airborne GMTI | `stap` | [stap](docs/stap.md) |
-| Phased arrays: tapers, errors, adaptive nulling, focusing in the near field, planar arrays | `array` | [array](docs/array.md) |
+| Phased arrays: tapers, errors, adaptive nulling, near-field focusing, planar, conformal and thinned arrays | `array` | [array](docs/array.md) |
 | Ships in sea clutter: K and generalized-gamma clutter, CFAR | `cfar` | [cfar](docs/cfar.md) |
 
 **Jamming, links and scenarios**

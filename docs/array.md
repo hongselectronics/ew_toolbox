@@ -145,6 +145,81 @@ the left panel. Steered 30 degrees across and 20 up, the peak lands at ``u = 0.4
 0.470 and 0.342 aimed. Focused on a point 20 wavelengths away in the same direction, far-field phases would lose
 2.8 dB there.
 
+## Arrays on curves, and thinned arrays
+
+`ew_toolbox.array.shaped` puts elements on an arc, each looking along its own normal (outward on a convex arc,
+inward on a concave one), and leaves elements out of full arrays. It follows Chen and Schmiedel's chapters on
+conformal arrays (ch. 5) and thinned arrays (ch. 7), with the statistics of random and density-tapered thinning
+from Skolnik, Willey, Steinberg and Mailloux.
+
+```bash
+ew-toolbox array --part conformal    # flat, convex and concave arcs; a concave focus; a ring round a mast
+ew-toolbox array --part thinned      # the book's four layouts; random and density-tapered thinning
+```
+
+![Arcs and their element normals; patterns steered to 60 degrees; a concave arc focusing at its centre; gain round
+a mast from a ring and from flat faces](array/conformal.png)
+
+**Arcs.** Steering phases from each element's exact position, ``-2 pi r . u``, point any shape's beam; the arc only
+changes how much of each element's pattern faces the beam. 8 patches half a wavelength apart, Chebyshev 25 dB, on
+arcs of radius 2.5 wavelengths:
+
+| Shape | Scan | Peak | Highest sidelobe | Beamwidth | Directivity (azimuth plane) |
+|---|---|---|---|---|---|
+| flat | 0 / 30 / 60 deg | 0.0 / 28.9 / 53.6 | -25.8 / -23.8 / -10.9 dB | 15.0 / 17.0 / 22.1 deg | 13.6 / 13.0 / 10.7 dB |
+| convex or concave | 0 / 30 / 60 deg | 0.0 / 28.7 / 54.0 | -23.4 / -18.1 / -8.4 dB | 16.6 / 18.5 / 23.7 deg | 13.1 / 12.5 / 9.8 dB |
+
+A small arc is a little worse than a flat line everywhere: its outer elements face away from every beam. In the far
+field, a convex arc and the concave arc of the same radius give the same pattern magnitude (one pattern is the
+other's complex conjugate: element ``k`` of one is element ``-k`` of the other, mirrored). They differ in the near
+field: every element of a concave arc is the same distance from its centre, so with equal phases it focuses there,
+the book's special case. 16 patches on a concave arc of radius 5 wavelengths reach exactly the sum of their
+magnitudes at the centre.
+
+**Round a mast.** A convex arc carried all the way round can serve every direction: switch on the elements facing
+it (here within 60 degrees), taper them and phase them. 64 patches half a wavelength apart round a mast 10.2
+wavelengths across give 17.1 dB in the azimuth plane, varying by 0.12 dB over a quarter turn (the ripple is the
+sector stepping one element at a time). Four flat faces of 16 each give 16.7 dB at broadside and 1.5 dB less at 45
+degrees, where the next face takes over, because a face's projected aperture shrinks as it scans.
+
+![The book's four layouts; 100 elements with half left in, at random and density-tapered; peak and average
+sidelobes against fill](array/thinned.png)
+
+**The book's layouts.** Chen and Schmiedel compare (a) 8 elements at half a wavelength, (b) 8 at a wavelength, (c) 8
+unevenly spaced over 13 half wavelengths and (d) 15 at half a wavelength over the same 7 wavelengths as (b). With
+uniform weights and patch elements:
+
+| Layout | Aperture | Highest sidelobe | Directivity | With isotropic elements |
+|---|---|---|---|---|
+| 8 at lambda/2 | 3.5 wl | -13.4 dB | 15.2 dB | 9.0 dB |
+| 8 at lambda | 7.0 wl | -12.5 dB | 17.7 dB | 9.0 dB |
+| 8 uneven | 6.5 wl | -9.4 dB | 16.0 dB | 9.0 dB |
+| 15 at lambda/2 | 7.0 wl | -13.3 dB | 17.9 dB | 11.8 dB |
+
+Leaving out every other element of (d) to get (b) keeps the beamwidth and gives up only 0.2 dB of directivity with
+patches: the grating lobes at 90 degrees fall in the patches' null. With isotropic elements a full grating lobe
+appears at endfire, and the directivity of 8 elements is 8 (9.0 dB) at either spacing. The uneven layout spreads
+those lobes into raised sidelobes nearer the beam (this is one layout over the book's aperture; any uneven one
+does much the same). The book reports reduced directivity for (b) against (a); this model gives more, because (b)
+has twice the aperture and the patches hide its grating lobes.
+
+**Thinning at random.** Keep each of 100 half-wavelength elements with probability ``f`` (the two ends always
+kept). Over 200 arrays at each fill:
+
+| Kept | Highest sidelobe, random | Density-tapered | Average sidelobe, random | ``(1 - f) / (f N)`` |
+|---|---|---|---|---|
+| 30 % | -8.8 dB (-10.4 to -6.9) | -10.0 dB (-11.5 to -8.1) | -16.2 dB | -16.3 dB |
+| 50 % | -11.7 dB (-13.1 to -9.5) | -14.0 dB (-15.5 to -12.3) | -19.9 dB | -20.0 dB |
+| 70 % | -12.9 dB (-14.9 to -11.0) | -18.0 dB (-19.3 to -16.7) | -23.4 dB | -23.7 dB |
+| 90 % | -13.2 dB (-14.4 to -12.0) | -18.8 dB (-20.0 to -17.2) | -28.5 dB | -29.5 dB |
+
+(median, and 10th to 90th percentile). The average sidelobe of a randomly thinned array is
+``(1 - f) / (f N)`` of the peak, as the theory says; the highest of some hundreds of sidelobes sits about 7 to 15 dB
+above that. At high fill the random array's highest sidelobe is just the full array's -13 dB first sidelobe.
+**Density tapering** (Willey 1962) keeps each element with a probability that follows a 35 dB Taylor taper, so the
+array's average illumination is the taper while every element left has the same amplitude: lower peak
+sidelobes (1 dB at 30 % fill, 5 to 6 dB from 70 %), with no attenuators.
+
 ## What is simplified
 
 Line arrays of isotropic elements (an element pattern `cos^q` can be applied); no mutual coupling; narrowband
@@ -165,5 +240,11 @@ signals; jammers and noise independent from snapshot to snapshot; ideal channels
   Springer, 2024 (1st ed. 2023).
 - J. W. Sherman, "Properties of focused apertures in the Fresnel region", *IRE Trans. Antennas and Propagation*
   10(4), 399-408, 1962.
+- L. Josefsson and P. Persson, *Conformal Array Antenna Theory and Design*, Wiley-IEEE, 2006.
+- R. E. Willey, "Space tapering of linear and planar arrays", *IRE Trans. Antennas and Propagation* 10(4),
+  369-377, 1962.
+- M. I. Skolnik, J. W. Sherman and F. C. Ogg, "Statistically designed density-tapered arrays", *IEEE Trans.
+  Antennas and Propagation* 12(4), 408-417, 1964.
+- B. D. Steinberg, *Principles of Aperture and Array System Design*, Wiley, 1976.
 - C. J. Miller, "Minimizing the effects of phase quantization errors in an electronically scanned array",
   Proc. Symposium on Electronically Scanned Array Techniques and Applications, RADC, 1964.

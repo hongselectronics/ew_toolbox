@@ -172,3 +172,4 @@ def run_adaptive(n: int = 16, plots: bool = True, seed: int = 3):
 
 
 from .nearfield import run_focus, run_planar  # noqa: E402,F401  (ew-toolbox array --part focus | planar)
+from .shaped import run_conformal, run_thinned  # noqa: E402,F401  (ew-toolbox array --part conformal | thinned)

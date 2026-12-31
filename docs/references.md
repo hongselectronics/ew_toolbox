@@ -56,3 +56,7 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - G. Trunk and S. Brockett, "Range and velocity ambiguity resolution," *Record of the 1993 IEEE National Radar Conference*, 1993.
 - S.-P. Chen and H. Schmiedel, *RF Antenna Beam Forming: Focusing and Steering in Near and Far Field*, 2nd ed., Springer, 2024 (1st ed. 2023).
 - J. W. Sherman, "Properties of focused apertures in the Fresnel region," *IRE Trans. Antennas Propag.*, 10(4), 1962.
+- L. Josefsson and P. Persson, *Conformal Array Antenna Theory and Design*, Wiley-IEEE, 2006.
+- R. E. Willey, "Space tapering of linear and planar arrays," *IRE Trans. Antennas Propag.*, 10(4), 1962.
+- M. I. Skolnik, J. W. Sherman and F. C. Ogg, "Statistically designed density-tapered arrays," *IEEE Trans. Antennas Propag.*, 12(4), 1964.
+- B. D. Steinberg, *Principles of Aperture and Array System Design*, Wiley, 1976.
