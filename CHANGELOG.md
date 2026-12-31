@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Bit reader** (`ew-toolbox bit-reader`, `ew_toolbox/modclass/bits.py`, `examples/39_bit_reader.py`,
+  `docs/bit_reader.md`): for an unknown two-tone FSK, BPSK or QPSK signal, the symbol rate (with the doubled rate of
+  1.5 stop bits caught from the run lengths), the bits, frame lengths from their autocorrelation, and the character
+  code found blind with both polarities and bit orders: ITA2 and ASCII start-stop (stop length measured), CCIR 476,
+  the DSC ten-bit code and synchronous ASCII, scored against what random bits give; readable strings listed. After
+  DecSIG's reader of unknown signals; no code taken.
 - **HF fading channels** (`ew-toolbox hf-fading`, `ew_toolbox/hf/fading.py`, `examples/38_hf_fading.py`,
   `docs/hf_fading.md`): the Watterson two-path model of ITU-R F.1487 with Gaussian Doppler spectra, all of its
   Table 1 and the CCIR 520 names; the identifier's test signals and recognition curves take a channel

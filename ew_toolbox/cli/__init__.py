@@ -287,6 +287,9 @@ def main() -> None:
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
 
+    elif args.cmd == "bit-reader":
+        from ..modclass import bits as bit_reader
+        bit_reader.command(args)
     elif args.cmd == "live-check":
         from ..sources import live_check
         raise SystemExit(live_check.command(args))
