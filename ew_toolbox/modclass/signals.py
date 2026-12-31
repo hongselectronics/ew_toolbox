@@ -262,8 +262,9 @@ def chirp(sweeps_per_s: float = 10.0, width_hz: float = 20000.0, seconds: float 
     return _place(x, fs, rng, 0.03), fs, {"class": "Chirp", "sweeps_per_s": sweeps_per_s, "width_hz": width_hz}
 
 
-def make(cls: str, snr_db: float = np.inf, rng=None, **kw) -> tuple:
-    """One test signal of class ``cls`` (one of :data:`CLASSES`) at ``snr_db`` in its occupied bandwidth."""
+def make(cls: str, snr_db: float = np.inf, rng=None, channel=None, **kw) -> tuple:
+    """One test signal of class ``cls`` (one of :data:`CLASSES`) at ``snr_db`` in its occupied bandwidth, through an
+    HF fading ``channel`` first if given (a :mod:`ew_toolbox.hf.fading` preset or ``(delay_s, spread_hz)``)."""
     rng = _rng(rng)
     gen = {"BPSK": lambda: psk("BPSK", rng=rng, **kw), "QPSK": lambda: psk("QPSK", rng=rng, **kw),
            "OQPSK": lambda: psk("OQPSK", rng=rng, **kw), "8PSK": lambda: psk("8PSK", rng=rng, **kw),
@@ -275,4 +276,8 @@ def make(cls: str, snr_db: float = np.inf, rng=None, **kw) -> tuple:
     x, fs, truth = gen[cls]()
     clean_bw = truth.get("bandwidth99_hz") or occupied_bandwidth(x, fs)
     truth["bandwidth99_hz"] = clean_bw
+    if channel is not None:
+        from ..hf.fading import watterson
+        x = watterson(x, fs, channel, rng)
+        truth["channel"] = channel
     return add_noise(x, fs, snr_db, rng, clean_bw), fs, truth

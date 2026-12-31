@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **HF fading channels** (`ew-toolbox hf-fading`, `ew_toolbox/hf/fading.py`, `examples/38_hf_fading.py`,
+  `docs/hf_fading.md`): the Watterson two-path model of ITU-R F.1487 with Gaussian Doppler spectra, all of its
+  Table 1 and the CCIR 520 names; the identifier's test signals and recognition curves take a channel
+  (`signal-id --curves --fading poor`). Measured: fading costs the identifier most of its FSK classes, QPSK and FM.
+- The signal identifier now has a **slow AGC** for fading: when the power over 0.3 s swings by more than a fifth and
+  the signal is not keyed, the box is divided by its slow RMS first. In white noise the curves are point for point
+  the same; in the poor channel 54 of 120 test signals are named right instead of 34.
 ## 0.9.0 (2026-12-31)
 
 - **Live check on real signals** (`ew-toolbox live-check`, `ew_toolbox/sources/live_check.py`): the SpyServer and

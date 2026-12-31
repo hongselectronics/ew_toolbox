@@ -381,6 +381,8 @@ def _add_scene_commands(sub) -> None:
     si.add_argument("--curves", default=None, metavar="PNG", help="Also measure recognition curves and save them")
     si.add_argument("--snrs", default="0,3,5,7,10,15,20,30,40")
     si.add_argument("--trials", type=int, default=20)
+    si.add_argument("--fading", default=None, help="Curves through an HF fading channel first: good, moderate, poor, "
+                                                   "flutter or an ITU-R F.1487 name such as mid-disturbed")
     si.add_argument("--seed", type=int, default=1)
     si.add_argument("--out", default="signal_id.png")
 
