@@ -1,0 +1,224 @@
+{
+ "nav": [
+  {
+   "name": "Start here",
+   "pages": [
+    {
+     "page": "tour",
+     "title": "A guided tour in Spyder"
+    },
+    {
+     "page": "spyder",
+     "title": "Using ew_toolbox in Spyder"
+    },
+    {
+     "page": "tools",
+     "title": "Every tool, in detail"
+    }
+   ]
+  },
+  {
+   "name": "Pulses and ESM",
+   "pages": [
+    {
+     "page": "deinterleaving",
+     "title": "Radar pulse deinterleaving testbed: methods and results"
+    },
+    {
+     "page": "stagger_dsr",
+     "title": "Staggered emitters on one frequency: sparse frames"
+    },
+    {
+     "page": "esm_chain",
+     "title": "ESM chain: from interleaved pulses to emitter positions"
+    },
+    {
+     "page": "scan_geolocation",
+     "title": "Locating rotating radars from scan timing"
+    },
+    {
+     "page": "radar_usage",
+     "title": "What is a radar for? Usage inference from its pulses"
+    },
+    {
+     "page": "lpi",
+     "title": "LPI radar interception"
+    },
+    {
+     "page": "frft",
+     "title": "Chirp detection with the fractional Fourier transform"
+    }
+   ]
+  },
+  {
+   "name": "Signals and receivers",
+   "pages": [
+    {
+     "page": "signal_id",
+     "title": "Naming a signal's modulation"
+    },
+    {
+     "page": "band_buffer",
+     "title": "The last minute of the band, boxed and named after the fact"
+    },
+    {
+     "page": "modclass",
+     "title": "Modulation classification"
+    },
+    {
+     "page": "search",
+     "title": "Wideband search receiver"
+    },
+    {
+     "page": "specan",
+     "title": "Spectrum analyzer: what each receiver in a scenario would see"
+    },
+    {
+     "page": "hardware_day",
+     "title": "Hardware day: bringing up the radios"
+    },
+    {
+     "page": "iq_loopback",
+     "title": "IQ front end and cabled SDR loopback"
+    },
+    {
+     "page": "monobit",
+     "title": "Monobit receiver model"
+    },
+    {
+     "page": "recordings",
+     "title": "Your own recordings"
+    },
+    {
+     "page": "sources",
+     "title": "Sources: receivers and archives on the internet"
+    }
+   ]
+  },
+  {
+   "name": "Finding emitters",
+   "pages": [
+    {
+     "page": "geolocation",
+     "title": "Emitter geolocation: TDOA, FDOA and AOA"
+    },
+    {
+     "page": "kiwi_tdoa",
+     "title": "Locating any HF transmitter from KiwiSDR recordings"
+    },
+    {
+     "page": "df",
+     "title": "Direction finding"
+    },
+    {
+     "page": "power_terrain",
+     "title": "Received power as range, and terrain in the way"
+    }
+   ]
+  },
+  {
+   "name": "HF",
+   "pages": [
+    {
+     "page": "hf",
+     "title": "HF propagation and HF radar tools"
+    },
+    {
+     "page": "hf_detection",
+     "title": "Skywave radar detection range by antenna and site"
+    },
+    {
+     "page": "hfradar",
+     "title": "HF radar analyser"
+    }
+   ]
+  },
+  {
+   "name": "Radar and imaging",
+   "pages": [
+    {
+     "page": "sar",
+     "title": "Synthetic aperture radar"
+    },
+    {
+     "page": "isar",
+     "title": "ISAR of a ship at sea"
+    },
+    {
+     "page": "pdradar",
+     "title": "Airborne pulse-Doppler radar, from its own side"
+    },
+    {
+     "page": "stap",
+     "title": "Space-time adaptive processing for airborne GMTI"
+    },
+    {
+     "page": "array",
+     "title": "Phased arrays and adaptive nulling"
+    },
+    {
+     "page": "antenna_rcs",
+     "title": "Radar cross section of antennas"
+    },
+    {
+     "page": "cfar",
+     "title": "Ships in sea clutter"
+    }
+   ]
+  },
+  {
+   "name": "Jamming, links and scenarios",
+   "pages": [
+    {
+     "page": "drfm",
+     "title": "DRFM and interrupted-sampling jamming"
+    },
+    {
+     "page": "engagement",
+     "title": "Jamming policies: an aircraft against search-and-track radars"
+    },
+    {
+     "page": "sea",
+     "title": "Propagation over the sea"
+    },
+    {
+     "page": "satcom",
+     "title": "Satellite links: budget, rain, a jammer on the uplink, and finding it"
+    },
+    {
+     "page": "a2g",
+     "title": "Air-to-ground and UAV links"
+    },
+    {
+     "page": "ops",
+     "title": "Scenarios on an invented coast"
+    },
+    {
+     "page": "tacview",
+     "title": "Tacview: scenes in 3-D, from a file or live"
+    },
+    {
+     "page": "cmo",
+     "title": "Live from Command: Modern Operations"
+    },
+    {
+     "page": "web_demo",
+     "title": "The live 3D demo"
+    }
+   ]
+  },
+  {
+   "name": "More",
+   "pages": [
+    {
+     "page": "layout",
+     "title": "How the package is laid out"
+    },
+    {
+     "page": "references",
+     "title": "References"
+    }
+   ]
+  }
+ ]
+}

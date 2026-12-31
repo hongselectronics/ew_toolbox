@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · Guides</title>
+<meta name="description" content="Every guide in EW Toolbox, with its method, results and limits, searchable, and the API reference of every module.">
+<link rel="icon" href="../demo/brand/ew-toolbox-logo.webp">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <button id="menu" class="menu" aria-label="Show the list of guides" aria-expanded="false" aria-controls="nav">☰</button>
+  <a class="brand" href="#"><img src="../demo/brand/ew-toolbox-logo.webp" alt="" width="28" height="28"><b>EW Toolbox</b><span>Guides</span></a>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search guides and the API" aria-label="Search guides and the API" autocomplete="off">
+    <ol id="hits" class="hits" hidden></ol>
+  </div>
+  <nav class="out">
+    <a href="../">Project page</a>
+    <a href="../echo/">Live echo demo</a>
+    <a href="https://github.com/hongselectronics/ew_toolbox">GitHub</a>
+  </nav>
+</header>
+
+<div class="layout">
+  <nav id="nav" class="nav" aria-label="Guides"></nav>
+  <main id="main" tabindex="-1">
+    <article id="doc" class="doc"></article>
+    <footer class="edit"><a id="source" href="#">Read this page on GitHub</a></footer>
+  </main>
+  <aside id="toc" class="toc" aria-label="On this page"></aside>
+</div>
+
+<script type="module" src="guide.js"></script>
+</body>
+</html>
