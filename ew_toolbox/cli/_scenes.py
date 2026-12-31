@@ -213,6 +213,22 @@ def _add_scene_commands(sub) -> None:
 
     dr = sub.add_parser("drfm-spurs", help="Spurs of a phase-quantised DRFM, 1 to 4 bits, against Pace's prediction")
     dr.add_argument("--out", default="drfm_spurs.png")
+    kt = sub.add_parser("kiwi-tdoa", help="Locate any HF transmitter from GNSS-timed KiwiSDR recordings by time "
+                                         "difference of arrival, with a frequency search and pair checks")
+    kt.add_argument("--input", nargs="+", help="kiwirecorder IQ WAV files (--kiwi-wav) of one signal, instead of "
+                                               "the demo")
+    kt.add_argument("--receiver", action="append", metavar="NAME,LAT,LON",
+                    help="A receiver's position, matched to a file by NAME in its file name (repeat)")
+    kt.add_argument("--kind", default="psk", choices=["psk", "am", "noise"], help="Demo signal")
+    kt.add_argument("--site", type=int, default=0, help="Demo transmitter 0-3")
+    kt.add_argument("--receivers", type=int, default=8, help="Demo receivers (nearest the transmitter)")
+    kt.add_argument("--doppler", type=float, default=0.4, help="Demo Doppler spread between paths, Hz")
+    kt.add_argument("--bad-clock", type=int, default=1, help="Demo receivers with a stale GNSS time")
+    kt.add_argument("--compare", action="store_true", help="Also compare both methods over many demo captures")
+    kt.add_argument("--trials", type=int, default=8)
+    kt.add_argument("--seed", type=int, default=2)
+    kt.add_argument("--out", default="kiwi_tdoa.png")
+
     sd = sub.add_parser("stagger-dsr", help="Separate staggered emitters that share frequency and pulse width by "
                                            "their frames: sparse representation of the pulse train's autocovariance")
     sd.add_argument("--input", help="A pulse-word CSV (toa_s, ...) to deinterleave instead of the demo")

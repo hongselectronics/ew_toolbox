@@ -605,6 +605,23 @@ ew-toolbox geo-crlb                                    # cross-correlation TDOA 
 
 **Details:** [`docs/geolocation.md`](docs/geolocation.md).
 
+### Any HF transmitter from KiwiSDR recordings
+
+`ew-toolbox kiwi-tdoa` locates an HF transmitter from recordings made at the same time by receivers that stamp their
+samples with GNSS time (public KiwiSDRs), through a skywave delay model. Each pair's delay is searched over
+frequency difference as well, since the ionosphere gives each path its own Doppler shift, and pairs and receivers
+that disagree with the rest are dropped, after what SignalAssassin describes. On simulated captures with
+two-mode skywave, 0.4 Hz of Doppler spread and one stale GNSS clock, the median miss falls from 604 km for one
+correlation per pair to 57 km. Not yet tried on real recordings. See [docs/kiwi_tdoa.md](docs/kiwi_tdoa.md).
+
+![A fix with CEP circles, one pair's delay against frequency difference, and the miss on eight simulated
+captures](docs/kiwi_tdoa/overview.png)
+
+```bash
+ew-toolbox kiwi-tdoa --compare
+ew-toolbox kiwi-tdoa --input *_iq.wav --receiver "Utrecht,52.1,5.1"
+```
+
 ## Direction finding
 
 ```bash
@@ -1268,6 +1285,7 @@ ew_toolbox/
     rss.py          received power as range: log-distance path loss, power and power-difference measurements
     solver.py       surface Levenberg-Marquardt, error ellipses, Monte Carlo coverage, GDOP
     dsp.py          cross-correlation TDOA, Cramer-Rao bound, cross-ambiguity function
+    hf_tdoa.py      any HF transmitter from GNSS-timed KiwiSDR recordings: frequency search, pair checks, skywave fix
     crosscheck.py   optional comparison with the independent ewgeo library
     scenarios.py    ready-made scenes with known truth
     demos.py        end-to-end runs behind the geo-* commands
@@ -1348,6 +1366,7 @@ docs/
   sources.md        internet receivers and archives (KiwiSDR, Sentinel-1)
   pdradar.md, pdradar/  airborne pulse-Doppler radar guide and figure
   geolocation.md, geoloc/   TDOA/FDOA/AOA guide and figures
+  kiwi_tdoa.md, kiwi_tdoa/  HF TDOA from KiwiSDR recordings, two methods compared
   esm_chain.md, esm/        ESM chain guide and figures
   scan_geolocation.md       scan-timing geolocation of rotating radars
   search.md, search/        search receiver guide and figure
@@ -1427,6 +1446,7 @@ taken from them; each part is written from the open literature listed above.
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
 - [DecRADAR](https://github.com/CasualArclamp/DecRADAR): a radar simulator seen from the radar's own side (PRF modes, clutter, ambiguity resolution); the idea for `pd-radar`.
+- [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa`.
 - [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 
 ## License
