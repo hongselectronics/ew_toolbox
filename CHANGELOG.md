@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 (2026-12-31)
+
 - **Live check on real signals** (`ew-toolbox live-check`, `ew_toolbox/sources/live_check.py`): the SpyServer and
   KiwiSDR directories, a SpyServer recording boxed and named in the band buffer, the strongest signal's evidence,
   and KiwiSDR TDOA on WWV, whose place is known, all written to one report; tested offline against a local server
