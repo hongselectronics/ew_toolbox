@@ -96,6 +96,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits, al
 | Part | Commands | Guide |
 |---|---|---|
 | Ionosphere (IRI maps), ray tracing, MUF, circuits against VOACAP and P.533, noise, ionograms | `hf-maps` `hf-link` `hf-path` `hf-rays` `hf-muf` `hf-noise` `hf-ionogram` | [hf](docs/hf.md) |
+| HF fading channels (Watterson, ITU-R F.1487) for testing anything that listens to HF | `hf-fading` | [hf_fading](docs/hf_fading.md) |
 | Ground wave, surface-wave radar, antennas over real ground, skywave radar detection and tracking | `hf-groundwave` `hf-swr` `hf-antenna` `hf-detect` `hf-track` `hf-day` | [hf_detection](docs/hf_detection.md) |
 | HF radar analyser: find, measure, name and locate HF radars in a recording | `hf-radar-analyser` | [hfradar](docs/hfradar.md) |
 
@@ -141,6 +142,7 @@ is written from the open literature ([references](docs/references.md)).
 - [vCEW](https://github.com/youshixun/vCEW): a learning agent choosing countermeasures against radars that search and track.
 - [RadarSim](https://github.com/SpaceEngineerSS/RadarSim): a film in which every figure comes from a seeded run, and a radar's own display beside the scene.
 - [DecRADAR](https://github.com/CasualArclamp/DecRADAR): a radar simulator seen from the radar's own side (PRF modes, clutter, ambiguity resolution); the idea for `pd-radar`.
+- [DecSIG](https://github.com/CasualArclamp/DecSIG) (Arclamp): an HF signal identifier and decoder that proves a name only by a known sequence, frame or rate, and reads unknown signals; the ideas for `hf-fading`, `bit-reader` and `mode-id` (GPL; ideas only, no code taken).
 - [SignalAssassin](https://gergltd.com/signalassassin/) (Isaac Gerg): an SDR receiver with a signal identifier and a minute of the whole band in memory, and TDOA from public receivers with a frequency search; the ideas for `kiwi-tdoa`, `signal-id`, `band-buffer` and the SpyServer source.
 - [uhf_satcom on X](https://x.com/uhf_satcom): the HF Radar Analyser, which finds, measures and names HF radars and locates them; the idea and the layout of what `hf-radar-analyser` reports.
 

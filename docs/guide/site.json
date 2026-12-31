@@ -124,6 +124,10 @@
      "title": "HF propagation and HF radar tools"
     },
     {
+     "page": "hf_fading",
+     "title": "HF fading channels"
+    },
+    {
      "page": "hf_detection",
      "title": "Skywave radar detection range by antenna and site"
     },

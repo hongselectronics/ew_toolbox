@@ -66,3 +66,6 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - E. F. Knott, J. F. Shaeffer and M. T. Tuley, *Radar Cross Section*, 2nd ed., SciTech, 2004.
 - D. F. Sievenpiper et al., "High-impedance electromagnetic surfaces with a forbidden frequency band," *IEEE Trans. Microw. Theory Tech.*, 47(11), 1999.
 - M. Paquay et al., "Thin AMC structure for radar cross-section reduction," *IEEE Trans. Antennas Propag.*, 55(12), 2007.
+- ITU-R F.1487, *Testing of HF modems with bandwidths of up to about 12 kHz using ionospheric channel simulators*, 2000.
+- C. C. Watterson, J. R. Juroshek and W. D. Bensema, "Experimental confirmation of an HF channel model," *IEEE Trans. Commun. Technol.*, 18(6), 1970.
+- CCIR Recommendation 520-2, *Use of high frequency ionospheric channel simulators*, 1992.

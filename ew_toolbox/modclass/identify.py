@@ -426,13 +426,39 @@ def _onoff(a):
     return float(np.clip((sep - 1.0) / 3.0, 0, 1)), duty, dit
 
 
+AGC_S = 0.3
+
+
+def _agc(y, fs: float, window_s: float | None = None, min_swing: float = 0.2):
+    """Slow automatic gain control for fading: ``y`` divided by its RMS over ``window_s`` (0.3 s), with the mean power
+    kept, so that fading slower than that leaves the envelope alone. It acts only when the power over such windows
+    swings by more than ``min_swing`` (its standard deviation over its mean): a steady signal in noise is left as it
+    is. Keyed signals are left alone too (the caller checks), since their gaps would be lifted to the noise's level.
+    The RMS is floored at its 5th percentile."""
+    w = AGC_S if window_s is None else window_s
+    k = int(w * fs)
+    if w <= 0 or k < 2 or len(y) < 4 * k:
+        return y
+    a2 = np.abs(y) ** 2
+    sm = np.convolve(a2, np.ones(k) / k, "same")
+    core = sm[k:-k]
+    if float(np.std(core) / (np.mean(core) + 1e-30)) < min_swing:
+        return y
+    return y / np.sqrt(np.maximum(sm, np.quantile(sm, 0.05))) * math.sqrt(float(a2.mean()))
+
+
 def features(x, fs: float) -> Features:
     """Every measurement the classes are scored on (see the module notes)."""
     x = np.asarray(x, complex)
     floor, lo, hi, snr, fr, psd = band(x, fs)
     bw = max(hi - lo, 4 * fs / len(x))
     centre = 0.5 * (lo + hi)
-    y = _filter(x, fs, centre, bw)
+    y_raw = _filter(x, fs, centre, bw)
+    k = max(1, int(fs / bw))
+    # keying is read before the AGC: a long gap between words would otherwise be lifted to the noise's level
+    env = np.sqrt(np.convolve(np.abs(y_raw) ** 2, np.ones(k) / k, "same"))
+    onoff, duty, dit = _onoff(env)
+    y = _agc(y_raw, fs) if onoff < 0.1 else y_raw
     n = len(y)
     # noise power per sample after the filter: the floor per bin (Welch-normalised) times the share of bins kept
     pn = float(floor * min(1.0, (bw * 1.25 + 4 * fs / n) / fs))
@@ -441,9 +467,6 @@ def features(x, fs: float) -> Features:
     ps = max(m2 - pn, 1e-3 * m2)
     m4 = float(np.mean(a2 ** 2))
     kurt = (m4 - 4 * ps * pn - 2 * pn * pn) / ps ** 2
-    k = max(1, int(fs / bw))
-    env = np.sqrt(np.convolve(a2, np.ones(k) / k, "same"))
-    onoff, duty, dit = _onoff(env)
     z = y / math.sqrt(m2)
     r = bw / fs
     l1, f1, *_ = _line(z, 0.75 * r, 0.1 * r)
@@ -675,8 +698,10 @@ def cut(x, fs: float, centre_hz: float, width_hz: float, guard: float = 1.6) -> 
     return y[::q], fs / q
 
 
-def curves(snrs=(0, 3, 5, 7, 10, 15, 20, 30, 40), trials: int = 20, classes=CLASSES, seed: int = 1) -> dict:
-    """Recognition curves in white noise: for each class and SNR (in the 99 % occupied bandwidth), how many of
+def curves(snrs=(0, 3, 5, 7, 10, 15, 20, 30, 40), trials: int = 20, classes=CLASSES, seed: int = 1,
+           channel=None) -> dict:
+    """Recognition curves in white noise, after an HF fading ``channel`` if given (:mod:`ew_toolbox.hf.fading`):
+    for each class and SNR (in the 99 % occupied bandwidth), how many of
     ``trials`` test signals (:mod:`.signals`) were named right, how many got a confident wrong class, and how many
     were Unknown or Noise. Returns {class: {snr: (right, wrong, unknown)}}."""
     from . import signals as S
@@ -687,7 +712,7 @@ def curves(snrs=(0, 3, 5, 7, 10, 15, 20, 30, 40), trials: int = 20, classes=CLAS
             right = wrong = unk = 0
             for t in range(trials):
                 rng = np.random.default_rng([seed, ci, si, t])
-                x, fs, truth = S.make(c, snr, rng)
+                x, fs, truth = S.make(c, snr, rng, channel=channel)
                 r = identify(x, fs)
                 if r.label == truth["class"]:
                     right += 1
@@ -840,8 +865,9 @@ def command(args) -> int:
         print(f"Saved {args.out}")
     if args.curves:
         snrs = tuple(float(v) for v in args.snrs.split(","))
-        cv = curves(snrs, args.trials, seed=args.seed)
-        print(f"\nRecognition curves, {args.trials} trials a point (right / confident wrong):")
+        cv = curves(snrs, args.trials, seed=args.seed, channel=args.fading)
+        print(f"\nRecognition curves, {args.trials} trials a point (right / confident wrong)"
+              + (f", through the {args.fading} channel:" if args.fading else ":"))
         for c, row in cv.items():
             s95 = snr_95(row, args.trials)
             print(f"  {c:12s} " + " ".join(f"{int(s):>3d}:{row[s][0]:>2d}/{row[s][1]:<2d}" for s in snrs)

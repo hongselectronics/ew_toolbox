@@ -218,6 +218,13 @@ def _add_hf_commands(sub) -> None:
     db.add_argument("--oblique-range-km", type=float, default=1500.0)
     db.add_argument("--out", default="hf_dashboard.png")
 
+    fd = sub.add_parser("hf-fading", help="HF fading channels (Watterson model, ITU-R F.1487): the presets, a check "
+                                          "of the tap statistics, and the signal identifier's recognition in each")
+    fd.add_argument("--trials", type=int, default=10, help="Trials a point for the recognition table")
+    fd.add_argument("--no-curves", action="store_true", help="Skip the recognition table (seconds instead of minutes)")
+    fd.add_argument("--seed", type=int, default=1)
+    fd.add_argument("--out", default="hf_fading.png")
+
     gw = sub.add_parser("hf-groundwave", help="Surface-wave field vs distance, sea vs land (table + PNG)")
     gw.add_argument("--freqs", default="3,5,13,25", help="MHz, comma separated")
     gw.add_argument("--distances-km", default="10,50,100,200,400")
@@ -564,6 +571,10 @@ def _ionosphere_from_args(args):
 
 
 def _run_hf_command(args) -> None:
+    if args.cmd == "hf-fading":
+        from ..hf import fading
+        fading.command(args)
+        return
     import numpy as np
 
     if args.cmd == "hf-bragg":
