@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The cyclic spectrum** (`ew-toolbox cyclic-spectrum`, `ew_toolbox/modclass/cyclo.py`,
+  `examples/42_cyclic_spectrum.py`, `docs/cyclic_spectrum.md`): non-conjugate and conjugate spectral coherence by the
+  FFT accumulation method, averaged in magnitude over blocks so fading does not wash it out; cycle-frequency
+  profiles; the symbol rate, twice the carrier and the side features a symbol rate either side.
+- The signal identifier checks its QPSK, 8PSK, QAM and OQPSK answers against the cyclic spectrum and drops a class
+  that fails (`identify(..., cyclic=True)` by default). White noise: unchanged, point for point. Good, moderate and
+  poor channels: confident wrong answers 638 to 533, right 954 to 972; faded MSK is no longer called OQPSK (115 wrong
+  to 45) nor faded 4FSK 8PSK in the moderate and poor channels (19 to 0). Faded QPSK is still called QAM.
+
 ## 0.10.0 (2027-01-01)
 
 - **VDSL2 leakage and the inverted sideband** (`ew-toolbox vdsl-check`, `ew_toolbox/modclass/vdsl.py`,
