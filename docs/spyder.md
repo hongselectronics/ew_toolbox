@@ -41,6 +41,7 @@ For a route through them in a sensible order, with something to try at each stop
 | `22_sar_wide_swath.py` | five receive channels let the PRF fall to a fifth: ghosts with one channel and after reconstruction, the noise cost of the PRF, channel mismatch | about 15 s |
 | `40_mode_id.py` | the HF mode named from public standards: proved, probable or unknown | seconds |
 | `41_vdsl_sideband.py` | VDSL2 leakage found by its cyclic extension, its tones and notches; a signal on the other sideband | seconds |
+| `42_cyclic_spectrum.py` | the cyclic spectrum of BPSK and QPSK, its features through fading, and the identifier's check | under a minute |
 | `39_bit_reader.py` | bits from an unknown signal: rate, frame, character code and text, found blind | seconds |
 | `38_hf_fading.py` | HF fading channels (Watterson, ITU-R F.1487): the presets, the taps, a signal through the poor channel | seconds, minutes for the table |
 | `37_antenna_rcs.py` | an antenna's echo against its load, a phased array's echo and its Bragg lobes, checkerboard cancellation | seconds |

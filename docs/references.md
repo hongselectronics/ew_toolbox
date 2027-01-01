@@ -79,4 +79,9 @@ The literature the toolbox is built from, across all its parts. Each guide also 
 - ETSI ES 201 980, *Digital Radio Mondiale (DRM); system specification*.
 - P. Martinez G3PLX, "PSK31: a new radio-teletype mode," *RadCom*, December 1998.
 - ITU-T G.993.2, *Very high speed digital subscriber line transceivers 2 (VDSL2)*, 2019.
+- W. A. Gardner, *Statistical Spectral Analysis: A Nonprobabilistic Theory*, Prentice Hall, 1988.
+- R. S. Roberts, W. A. Brown and H. H. Loomis, "Computationally efficient algorithms for cyclic spectral analysis,"
+  *IEEE Signal Processing Magazine*, 8(2), 1991.
+- W. A. Gardner, A. Napolitano and L. Paura, "Cyclostationarity: half a century of research," *Signal Processing*
+  86(4), 2006.
 - ITU-T G.997.1, *Physical layer management for digital subscriber line transceivers*.

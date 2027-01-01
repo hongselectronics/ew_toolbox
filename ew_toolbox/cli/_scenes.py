@@ -405,6 +405,20 @@ def _add_scene_commands(sub) -> None:
     mi.add_argument("--fading", default=None, help="Curves through an HF fading channel: good, moderate, poor...")
     mi.add_argument("--out", default="mode_id.png")
 
+    cy = sub.add_parser("cyclic-spectrum", help="Spectral correlation and coherence by the FFT accumulation method: "
+                                                "the non-conjugate and conjugate planes, their cycle-frequency "
+                                                "profiles, and the cyclic check the signal identifier makes")
+    cy.add_argument("--input", help="A box (SigMF, WAV or raw) to analyse instead of the demo")
+    cy.add_argument("--fmt", default=None)
+    cy.add_argument("--fs", type=float, default=None, help="Sample rate (Hz) if the file does not say it")
+    cy.add_argument("--channel", type=int, default=0)
+    cy.add_argument("--start", type=int, default=0, help="First sample")
+    cy.add_argument("--samples", type=int, default=None)
+    cy.add_argument("--nfft", type=int, default=64, help="Channels of the first transform (frequency resolution)")
+    cy.add_argument("--alpha-max-hz", type=float, default=None, help="Show cycle frequencies up to this")
+    cy.add_argument("--channel-model", default="poor", help="HF channel for the demo (good, moderate, poor...)")
+    cy.add_argument("--out", default="cyclic.png", help="Figure; the demo writes one per signal, _bpsk and _qpsk")
+
     vd = sub.add_parser("vdsl-check", help="VDSL2 leaking from telephone lines, by its DMT symbols' cyclic extension, "
                                            "with each tone's state and the notched amateur bands; and the "
                                            "inverted-sideband check of the mode namer")

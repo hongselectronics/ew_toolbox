@@ -72,6 +72,12 @@ keyed on and off, steady in frequency while on, and has a carrier line; 8PSK has
 fourth-power line, no square line and no carrier. The scores are normalised together with a small "none of these"
 term, and the best one's share is the confidence. Below 50 % the answer is Unknown, with the best guess beside it.
 
+An answer of QPSK, 8PSK, QAM or OQPSK is then checked against the [cyclic spectrum](cyclic_spectrum.md), which
+fading spares: a circular constellation has no conjugate cyclic feature, and OQPSK has one but none a symbol rate
+either side of twice the carrier. A class that fails drops out and the next is taken (`identify(..., cyclic=False)`
+turns this off). In white noise it changes nothing; through fading it turns a sixth of the confident wrong answers
+into unknown ones.
+
 ## Recognition curves
 
 ![Share named right and share given a confident wrong class against SNR, fifteen classes, twenty trials a

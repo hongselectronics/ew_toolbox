@@ -30,6 +30,9 @@ def test_script_runs(path, tmp_path):
     if path.name in SLOW and not os.environ.get("EW_TOOLBOX_SLOW_EXAMPLES"):
         pytest.skip("slow example: set EW_TOOLBOX_SLOW_EXAMPLES=1 to run it")
     env = dict(os.environ, MPLBACKEND="Agg")
-    run = subprocess.run([sys.executable, str(path)], cwd=tmp_path, env=env, capture_output=True, text=True,
-                         timeout=600)
-    assert run.returncode == 0, run.stderr[-2000:]
+    # a script still running after 540 s prints where it is and stops, so a timeout says what was slow
+    wrapper = ("import faulthandler, runpy, sys; faulthandler.dump_traceback_later(540, exit=True); "
+               "sys.argv = [sys.argv[1]]; runpy.run_path(sys.argv[0], run_name='__main__')")
+    run = subprocess.run([sys.executable, "-c", wrapper, str(path)], cwd=tmp_path, env=env, capture_output=True,
+                         text=True, timeout=600)
+    assert run.returncode == 0, run.stderr[-4000:]

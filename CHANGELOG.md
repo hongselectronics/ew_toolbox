@@ -10,13 +10,22 @@
   release; `docs/lab/lab_glue.py` is tested in CPython (`tests/test_lab.py`).
 - `recordings.read_wav` reads one-channel WAV (a receiver's audio, returned as its analytic signal) and 8, 24 and
   32-bit PCM as well as 16-bit.
+- **The cyclic spectrum** (`ew-toolbox cyclic-spectrum`, `ew_toolbox/modclass/cyclo.py`,
+  `examples/42_cyclic_spectrum.py`, `docs/cyclic_spectrum.md`): non-conjugate and conjugate spectral coherence by the
+  FFT accumulation method, averaged in magnitude over blocks so fading does not wash it out; cycle-frequency
+  profiles; the symbol rate, twice the carrier and the side features a symbol rate either side.
+- The signal identifier checks its QPSK, 8PSK, QAM and OQPSK answers against the cyclic spectrum and drops a class
+  that fails (`identify(..., cyclic=True)` by default). White noise: unchanged, point for point. Good, moderate and
+  poor channels: confident wrong answers 638 to 533, right 954 to 972; faded MSK is no longer called OQPSK (115 wrong
+  to 45) nor faded 4FSK 8PSK in the moderate and poor channels (19 to 0). Faded QPSK is still called QAM.
+  The mode namer, which uses the identifier, proves 34.2 % of its 4,560 test signals instead of 33.2 %.
 - **The mode namer, tested** ([live page](https://hongselectronics.github.io/ew_toolbox/recognition/),
   `docs/recognition/`, `tools/build_recognition.py`): 4,560 test signals (19 modes, 0 to 30 dB, white noise and three
   F.1487 channels) as a heatmap by mode and SNR, a confusion matrix, and a reliability diagram. `modes.trials()`
   returns one record per test signal.
 - **Calibrated confidence for the mode namer**: "proved" names were right 97.4 % of the time, "probable" ones 97.3 %
   (said at 75 %), the weakest probable ones 36 %. Each name now says so (`Naming.chance_right`,
-  `modes.CHANCE_RIGHT`); held out, the correction cut the expected calibration error from 6.1 to 1.4 points.
+  `modes.CHANCE_RIGHT`); held out, the correction cut the expected calibration error from 6.0 to 1.4 points.
 - **HF channel explorer** ([live page](https://hongselectronics.github.io/ew_toolbox/channel/), `docs/channel/`): the
   Watterson channel of `ew_toolbox.hf.fading` in the browser. Its response |H(f, t)| scrolls past across 3 kHz, the
   two FSK tones fade out of step, the scattering function shows the two paths, and a PSK constellation smears as the

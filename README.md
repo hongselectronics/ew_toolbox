@@ -82,6 +82,7 @@ Each part has a guide in [`docs/`](docs) with its method, results and limits, al
 |---|---|---|
 | Signal identifier: fifteen classes, measurements and evidence, Unknown rather than a guess | `signal-id` | [signal_id](docs/signal_id.md) |
 | The HF mode named from public standards (RTTY, SITOR, DSC, PSK31, FT8, ALE, MIL-STD-188-110, STANAG 4285, DRM...): proved, probable or unknown | `mode-id` | [mode_id](docs/mode_id.md) |
+| The cyclic spectrum: spectral coherence by the FFT accumulation method, conjugate and non-conjugate, and the check it lets the signal identifier make in fading | `cyclic-spectrum` | [cyclic_spectrum](docs/cyclic_spectrum.md) |
 | VDSL2 leaking from telephone lines, found by its symbols' cyclic extension, each tone on or off and the notched amateur bands; signals received on the other sideband | `vdsl-check` | [vdsl_sideband](docs/vdsl_sideband.md) |
 | Bits from an unknown FSK or PSK signal: rate, frame length, and the code (ITA2, ASCII, CCIR 476, DSC) found blind | `bit-reader` | [bit_reader](docs/bit_reader.md) |
 | The last minute of the band in memory, boxes found and named after the fact | `band-buffer` | [band_buffer](docs/band_buffer.md) |

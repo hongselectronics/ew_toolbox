@@ -62,6 +62,10 @@
      "title": "Naming the HF mode"
     },
     {
+     "page": "cyclic_spectrum",
+     "title": "The cyclic spectrum"
+    },
+    {
      "page": "vdsl_sideband",
      "title": "VDSL2 leakage and the inverted sideband"
     },
