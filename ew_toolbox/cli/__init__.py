@@ -287,6 +287,9 @@ def main() -> None:
     elif args.cmd.startswith("df-"):
         _run_df_command(args)
 
+    elif args.cmd == "cyclic-spectrum":
+        from ..modclass import cyclo
+        cyclo.command(args)
     elif args.cmd == "vdsl-check":
         from ..modclass import vdsl
         vdsl.command(args)

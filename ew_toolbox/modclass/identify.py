@@ -161,6 +161,7 @@ class Identification:
     features: Features
     evidence: str
     params: dict
+    cyclic: object = None               # the cyclic features (:mod:`.cyclo`), when the cyclic check ran
 
     def summary(self) -> str:
         p = ", ".join(f"{k} {v}" for k, v in self.params.items())
@@ -666,10 +667,51 @@ def _evidence(label: str, f: Features) -> str:
     return e.get(label, "")
 
 
-def identify(x, fs: float, threshold: float = 0.5) -> Identification:
-    """Name the signal in a box (see the module notes)."""
+CIRCULAR = ("QPSK", "8PSK", "QAM")      # constellations with no conjugate cyclic feature
+CYCLIC_MIN = 3.5                        # a conjugate feature this many times the floor is there (noise: 1.5 to 1.8)
+OQPSK_MIN = 2.4                         # OQPSK's own conjugate features reach 2 to 2.5 times at 0 dB, 3.6 at 5 dB
+
+
+def _cyclic_check(label: str, cf) -> str:
+    """Why the cyclic spectrum rules ``label`` out, or "" if it does not."""
+    if label in CIRCULAR and cf.conj_snr > CYCLIC_MIN:
+        return (f"not {label}: its constellation is circular, but the conjugate cyclic spectrum has a feature at "
+                f"{cf.conj_hz:.0f} Hz ({cf.conj_snr:.1f} times the floor)")
+    if label == "OQPSK" and cf.conj_snr < OQPSK_MIN:
+        return (f"not OQPSK: the conjugate cyclic spectrum is flat ({cf.conj_snr:.1f} times the floor), where "
+                f"OQPSK's offset leaves features half a symbol rate either side of twice the carrier")
+    if label == "OQPSK" and cf.conj_sides > CYCLIC_MIN:
+        return (f"not OQPSK: the conjugate cyclic spectrum has features a symbol rate either side of twice the "
+                f"carrier ({cf.conj_sides:.1f} times the floor), as MSK and FSK have and OQPSK does not")
+    return ""
+
+
+def identify(x, fs: float, threshold: float = 0.5, cyclic: bool = True) -> Identification:
+    """Name the signal in a box (see the module notes).
+
+    With ``cyclic``, an answer of QPSK, 8PSK, QAM or OQPSK is checked against the cyclic spectrum
+    (:mod:`.cyclo`), which fading spares: a circular constellation has no conjugate feature, and OQPSK none a symbol
+    rate either side of twice the carrier. A class ruled out that way drops out and the next is taken.
+    """
     f = features(x, fs)
     sc = scores(f)
+    notes, cf = [], None
+    for _ in range(3):
+        best = max(sc, key=sc.get)
+        if not cyclic or best not in CIRCULAR + ("OQPSK",) or sc[best] <= 0:
+            break
+        if cf is None:
+            from . import cyclo
+            try:
+                cf = cyclo.features(x, fs)
+            except ValueError:
+                break
+        why = _cyclic_check(best, cf)
+        if not why:
+            break
+        notes.append(why)
+        sc = dict(sc)
+        sc[best] = 0.0
     total = sum(sc.values()) + 0.05
     best = max(sc, key=sc.get)
     conf = sc[best] / total
@@ -677,8 +719,10 @@ def identify(x, fs: float, threshold: float = 0.5) -> Identification:
     ev = _evidence(best, f)
     if label == "Unknown":
         ev = f"no class is clear; closest is {best} ({conf:.0%}): {ev}"
+    if notes:
+        ev = (ev + "; " if ev else "") + "; ".join(notes)
     params = _params(best, f) if best != "Noise" else {}
-    return Identification(label, best, float(conf), sc, f, ev[0].upper() + ev[1:] if ev else ev, params)
+    return Identification(label, best, float(conf), sc, f, ev[0].upper() + ev[1:] if ev else ev, params, cf)
 
 
 # ------------------------------------------------------------------ boxes, curves, figures and the command
@@ -699,7 +743,7 @@ def cut(x, fs: float, centre_hz: float, width_hz: float, guard: float = 1.6) -> 
 
 
 def curves(snrs=(0, 3, 5, 7, 10, 15, 20, 30, 40), trials: int = 20, classes=CLASSES, seed: int = 1,
-           channel=None) -> dict:
+           channel=None, cyclic: bool = True) -> dict:
     """Recognition curves in white noise, after an HF fading ``channel`` if given (:mod:`ew_toolbox.hf.fading`):
     for each class and SNR (in the 99 % occupied bandwidth), how many of
     ``trials`` test signals (:mod:`.signals`) were named right, how many got a confident wrong class, and how many
@@ -713,7 +757,7 @@ def curves(snrs=(0, 3, 5, 7, 10, 15, 20, 30, 40), trials: int = 20, classes=CLAS
             for t in range(trials):
                 rng = np.random.default_rng([seed, ci, si, t])
                 x, fs, truth = S.make(c, snr, rng, channel=channel)
-                r = identify(x, fs)
+                r = identify(x, fs, cyclic=cyclic)
                 if r.label == truth["class"]:
                     right += 1
                 elif r.label in ("Unknown", "Noise"):
