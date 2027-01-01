@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The mode namer, tested** ([live page](https://hongselectronics.github.io/ew_toolbox/recognition/),
+  `docs/recognition/`, `tools/build_recognition.py`): 4,560 test signals (19 modes, 0 to 30 dB, white noise and three
+  F.1487 channels) as a heatmap by mode and SNR, a confusion matrix, and a reliability diagram. `modes.trials()`
+  returns one record per test signal.
+- **Calibrated confidence for the mode namer**: "proved" names were right 97.4 % of the time, "probable" ones 97.3 %
+  (said at 75 %), the weakest probable ones 36 %. Each name now says so (`Naming.chance_right`,
+  `modes.CHANCE_RIGHT`); held out, the correction cut the expected calibration error from 6.1 to 1.4 points.
+
 ## 0.10.0 (2027-01-01)
 
 - **VDSL2 leakage and the inverted sideband** (`ew-toolbox vdsl-check`, `ew_toolbox/modclass/vdsl.py`,
