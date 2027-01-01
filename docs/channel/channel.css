@@ -6,7 +6,7 @@
 .ch-lower .plot-wrap { display: flex; flex-direction: column; }
 .ch-lower canvas { flex: 1; min-height: 0; }
 .ch-lower .legend { padding-left: 12px; }
-.scale { position: absolute; right: 12px; top: 10px; font-size: 12px; color: var(--bone-2); display: flex; align-items: center; gap: 6px; }
+.legend .scale { margin-left: auto; padding-right: 12px; font-size: 12px; color: var(--bone-2); display: inline-flex; align-items: center; gap: 6px; }
 .scale i { display: inline-block; width: 90px; height: 8px; border-radius: 2px;
   background: linear-gradient(90deg, #030a1a, #0B1F3F, #1B4F7C, #BDEFFF, #EAE3D2); }
 .plain { background: var(--deep); border: 1px solid var(--rule); border-radius: 4px; padding: 4px 9px; cursor: pointer; color: var(--bone-2); font-size: 13px; }

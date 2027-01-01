@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **The toolbox in the browser** ([lab](https://hongselectronics.github.io/ew_toolbox/lab/), `docs/lab/`,
+  `docs/browser_lab.md`, `tools/build_lab.py`): the package on Pyodide (Python 3.14, NumPy, Matplotlib) in a Web
+  Worker. Make a test signal or open a recording, drag a band out of its spectrum, and name its mode, read its bits,
+  identify it or show its cyclic spectrum; run any offline `ew-toolbox` command or a Python snippet. The guides'
+  command blocks link to it ("Run in the browser"). The package comes as a reproducible zip rebuilt with each
+  release; `docs/lab/lab_glue.py` is tested in CPython (`tests/test_lab.py`).
+- The signal identifier's slow AGC and envelope use a running sum instead of a direct convolution: the same
+  answers (to 1e-14), in O(n) rather than O(n k). On some CI machines a 0.3 s window on a fast-sampled box took
+  minutes; `tests/test_examples.py` now runs each script under faulthandler, so a timeout prints where it was.
+- The bit reader refuses a symbol rate that does not fit the box (above half the sample rate).
+- `recordings.read_wav` reads one-channel WAV (a receiver's audio, returned as its analytic signal) and 8, 24 and
+  32-bit PCM as well as 16-bit.
 - **The cyclic spectrum** (`ew-toolbox cyclic-spectrum`, `ew_toolbox/modclass/cyclo.py`,
   `examples/42_cyclic_spectrum.py`, `docs/cyclic_spectrum.md`): non-conjugate and conjugate spectral coherence by the
   FFT accumulation method, averaged in magnitude over blocks so fading does not wash it out; cycle-frequency

@@ -70,7 +70,7 @@ function render(md, page) {
     },
     code(code, lang) {
       if ((lang || "").trim() === "mermaid") return `<pre class="mermaid">${esc(code)}</pre>`;
-      return `<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(code)}</code></pre>`;
+      return `<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(code)}</code></pre>${runLinks(code, lang)}`;
     },
   };
   marked.use({ renderer, gfm: true });
@@ -167,6 +167,22 @@ function scrollTo(anchor) {
     if (el) { el.scrollIntoView(); return; }
   }
   window.scrollTo(0, 0);
+}
+
+// "Run in the browser" links under code blocks: each ew-toolbox command that needs no file, network or radio opens the
+// lab and runs there; a Python block opens in the lab's editor.
+const OFFLINE_ONLY = /--input|--live|live-check|spyserver|kiwi|cmo-live|sar-rfi-scan|--device|--uhd|--pluto|--soapy|hardware|serve\b/;
+function runLinks(code, lang) {
+  const l = (lang || "").trim();
+  if (l === "python" || l === "py") {
+    if (!/ew_toolbox/.test(code) || code.length > 6000) return "";
+    return `<p class="run"><a href="../lab/#code=${encodeURIComponent(code)}">Open in the browser lab</a></p>`;
+  }
+  if (!/^(bash|sh|shell|console|text|)$/.test(l)) return "";
+  const cmds = code.split("\n").map((s) => s.replace(/\s+#.*$/, "").trim())
+    .filter((s) => /^ew-toolbox\s+[a-z]/.test(s) && !OFFLINE_ONLY.test(s)).slice(0, 6);
+  if (!cmds.length) return "";
+  return `<p class="run">Run in the browser: ${cmds.map((c) => `<a href="../lab/#cmd=${encodeURIComponent(c)}"><code>${esc(c.replace(/^ew-toolbox\s+/, ""))}</code></a>`).join(" ")}</p>`;
 }
 
 const docText = (s) => esc(s || "").replace(/``([^`]+)``/g, "<code>$1</code>").replace(/`([^`]+)`/g, "<code>$1</code>");

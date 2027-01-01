@@ -83,3 +83,7 @@ def test_command(tmp_path, monkeypatch, capsys):
     text = capsys.readouterr().out
     assert (tmp_path / "c_bpsk.png").exists() and (tmp_path / "c_qpsk.png").exists()
     assert "poor" in text and "conjugate" in text
+
+
+def test_summary_and_identifier_use_one_threshold():
+    assert C.FEATURE_MIN == I.CYCLIC_MIN

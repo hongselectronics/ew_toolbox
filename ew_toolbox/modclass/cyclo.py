@@ -32,6 +32,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+FEATURE_MIN = 3.5          # a feature this many times the profile's median is there (noise: 1.5 to 1.8)
+
 
 @dataclass
 class Cyclic:
@@ -152,10 +154,10 @@ class Features:
     def summary(self) -> str:
         s = (f"non-conjugate: strongest cycle frequency {abs(self.rate_hz):.1f} Hz, coherence {self.rate_coh:.2f} "
              f"({self.rate_snr:.1f} times the floor); conjugate: ")
-        if self.conj_snr > 4:
+        if self.conj_snr > FEATURE_MIN:
             s += (f"a feature at {self.conj_hz:.1f} Hz, coherence {self.conj_coh:.2f} ({self.conj_snr:.1f} times): "
                   f"a constellation that is not circular, carrier at {self.carrier_hz:+.1f} Hz")
-            if self.conj_sides > 4:
+            if self.conj_sides > FEATURE_MIN:
                 s += f", with side features a symbol rate either side ({self.conj_sides:.1f} times): BPSK-like"
         else:
             s += f"none above the floor ({self.conj_snr:.1f} times): a circular constellation (QPSK, 8PSK, QAM, FM, FSK)"
