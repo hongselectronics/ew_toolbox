@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · How well the mode namer does</title>
+<meta name="description" content="Every test signal the HF mode namer was given, by mode, SNR and fading channel: what it got right, what it named wrongly, and whether its confidence can be believed.">
+<link rel="icon" href="../demo/brand/ew-toolbox-logo.webp">
+<link rel="stylesheet" href="../echo/echo.css">
+<link rel="stylesheet" href="recognition.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><a href="../"><b>EW TOOLBOX</b></a><span>Mode namer, tested</span></div>
+  <p class="lede" id="lede">Every test signal the mode namer was given, and what it said.</p>
+</header>
+
+<main class="rec">
+  <section class="rec-body">
+    <div class="filters" role="group" aria-label="Filters">
+      <div class="row"><span class="lab">Channel</span><div class="seg" id="channel"></div></div>
+      <div class="row"><span class="lab">Show</span>
+        <div class="seg" id="metric"><button data-v="right">Named right</button><button data-v="proved">Proved</button><button data-v="wrong">Named wrongly</button><button data-v="unknown">Unknown</button></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>By mode and signal to noise</h2>
+      <p class="note" id="heatNote"></p>
+      <div class="scroll"><table id="heat" class="heat"></table></div>
+    </div>
+
+    <div class="panel">
+      <h2>What each mode was named</h2>
+      <div class="row"><span class="lab">From</span><input id="minSnr" type="range" min="0" max="30" step="5" value="0"><output id="minSnrOut"></output></div>
+      <p class="note">Rows are the mode sent, columns what came back; the diagonal is right. Hover a cell for the count.</p>
+      <div class="scroll"><table id="conf" class="conf"></table></div>
+    </div>
+  </section>
+
+  <aside class="side rec-side">
+    <h2>Can its confidence be believed?</h2>
+    <p class="note">Each named answer carries a confidence. If it means what it says, answers given at 80 % are right 80 % of the time, and the points sit on the diagonal.</p>
+    <div class="seg" id="calView"><button data-v="raw">As the namer says it</button><button data-v="cal">Corrected</button></div>
+    <svg id="rel" viewBox="0 0 360 360" role="img" aria-label="Reliability diagram: confidence against the share right"></svg>
+    <dl id="calFacts"></dl>
+    <p class="note" id="calNote"></p>
+    <h2>In numbers</h2>
+    <dl id="totals"></dl>
+  </aside>
+</main>
+
+<footer class="foot">19 modes from their published standards, 10 test signals each at 0 to 30 dB in the occupied bandwidth, in white noise and through
+  ITU-R F.1487's good, moderate and poor channels. Made by <code>tools/build_recognition.py</code> from <code>ew_toolbox.modclass.modes</code>; see
+  <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/mode_id.md">the guide</a>. Test signals are not a real band: a real band's mix of modes and SNRs gives other numbers.</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

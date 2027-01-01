@@ -587,6 +587,24 @@ def fit(m: Mode, ident) -> tuple:
     return float(s), reasons
 
 
+# How often a name was right, by what the namer said, over the test signals of tools/build_recognition.py (19 modes,
+# 0 to 30 dB, white noise and the good, moderate and poor F.1487 channels; docs/recognition). The namer's own
+# confidence undersells "probable" (it says 75 %, and such names were right 97 % of the time) and oversells the
+# weakest probable names. Held out (fitted on even trials, scored on odd ones) this correction cut the expected
+# calibration error from 0.061 to 0.014. It holds for signals like the test signals; a real band is not that mix.
+CHANCE_RIGHT = {"proved": 0.974, "probable": 0.973, "probable_weak": 0.361}
+PROBABLE_WEAK = 0.55                   # probable names below this confidence
+
+
+def chance_right(status: str, confidence: float) -> float | None:
+    """How often a name given with this status and confidence was right in the tests (None for unknown)."""
+    if status == "proved":
+        return CHANCE_RIGHT["proved"]
+    if status == "probable":
+        return CHANCE_RIGHT["probable" if confidence >= PROBABLE_WEAK else "probable_weak"]
+    return None
+
+
 @dataclass
 class Naming:
     name: str
@@ -598,10 +616,15 @@ class Naming:
     identification: object
     others: list = field(default_factory=list)   # [(name, status, score, reason)]
 
+    @property
+    def chance_right(self) -> float | None:
+        """How often names given like this one were right in the tests (see :data:`CHANCE_RIGHT`)."""
+        return chance_right(self.status, self.confidence)
+
     def summary(self) -> str:
         head = f"{self.name}: {self.status}"
         if self.status != "unknown":
-            head += f" ({self.confidence:.0%})"
+            head += f" ({self.confidence:.0%}; names like this were right {self.chance_right:.0%} of the time in tests)"
         lines = [head]
         if self.proof is not None:
             lines.append(("proof: " if self.proof.passed else "proof not passed: ") + self.proof.detail)
@@ -676,6 +699,26 @@ def curves(keys=None, snrs=(5, 10, 15, 20, 30), trials: int = 5, channel=None, s
                 else:
                     wr += 1
             out[k][snr] = (pr, pb, wr, un)
+    return out
+
+
+def trials(keys=None, snrs=(0, 5, 10, 15, 20, 30), n: int = 10, channels=(None,), seed: int = 1):
+    """One record per test signal named: the mode sent, the SNR, the channel, the trial number, and what came back.
+
+    Each record is ``(key, snr, channel, trial, named_key, status, confidence)``, with ``named_key`` None for
+    unknown. The random draws are those of :func:`curves` for the same seed, so the counts agree with it.
+    """
+    keys = keys or [m.key for m in LIBRARY]
+    index = {m.key: i for i, m in enumerate(LIBRARY)}
+    out = []
+    for ch in channels:
+        for k in keys:
+            ki = index[k]
+            for si, snr in enumerate(snrs):
+                for t in range(n):
+                    x, fs, _ = make(k, snr, np.random.default_rng([seed, ki, si, t]), channel=ch)
+                    r = name(x, fs)
+                    out.append((k, snr, ch or "awgn", t, r.key, r.status, round(float(r.confidence), 4)))
     return out
 
 
