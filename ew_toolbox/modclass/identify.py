@@ -668,7 +668,7 @@ def _evidence(label: str, f: Features) -> str:
 
 
 CIRCULAR = ("QPSK", "8PSK", "QAM")      # constellations with no conjugate cyclic feature
-CYCLIC_MIN = 3.5                        # a conjugate feature this many times the floor is there (noise: 1.5 to 1.8)
+CYCLIC_MIN = 3.5                        # a conjugate feature this many times the floor is there (cyclo.FEATURE_MIN)
 OQPSK_MIN = 2.4                         # OQPSK's own conjugate features reach 2 to 2.5 times at 0 dB, 3.6 at 5 dB
 
 
