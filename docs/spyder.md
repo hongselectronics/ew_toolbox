@@ -65,7 +65,7 @@ Set-Location "C:\Users\Jeremy Hong\Documents\ew_toolbox"
 python -m pip install -e .
 ```
 
-Expect `Successfully installed ew-toolbox-0.9.0` (or a later version) at the end. `-e` makes the install
+Expect `Successfully installed ew-toolbox-0.10.0` (or a later version) at the end. `-e` makes the install
 point at your clone, so a `git pull` is all an update needs. Restart Spyder's console (Consoles, Restart
 kernel), then:
 

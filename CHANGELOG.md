@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 (2027-01-01)
+
 - **VDSL2 leakage and the inverted sideband** (`ew-toolbox vdsl-check`, `ew_toolbox/modclass/vdsl.py`,
   `examples/41_vdsl_sideband.py`, `docs/vdsl_sideband.md`): VDSL2 (ITU-T G.993.2) found in a wide box by its DMT
   symbols' cyclic extension (fold contrast 49 to 78 for leakage 0 to 10 dB over the noise, 2 to 3.5 for noise), each
