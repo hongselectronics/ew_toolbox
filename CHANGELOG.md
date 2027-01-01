@@ -10,6 +10,20 @@
   release; `docs/lab/lab_glue.py` is tested in CPython (`tests/test_lab.py`).
 - `recordings.read_wav` reads one-channel WAV (a receiver's audio, returned as its analytic signal) and 8, 24 and
   32-bit PCM as well as 16-bit.
+- **The mode namer, tested** ([live page](https://hongselectronics.github.io/ew_toolbox/recognition/),
+  `docs/recognition/`, `tools/build_recognition.py`): 4,560 test signals (19 modes, 0 to 30 dB, white noise and three
+  F.1487 channels) as a heatmap by mode and SNR, a confusion matrix, and a reliability diagram. `modes.trials()`
+  returns one record per test signal.
+- **Calibrated confidence for the mode namer**: "proved" names were right 97.4 % of the time, "probable" ones 97.3 %
+  (said at 75 %), the weakest probable ones 36 %. Each name now says so (`Naming.chance_right`,
+  `modes.CHANCE_RIGHT`); held out, the correction cut the expected calibration error from 6.1 to 1.4 points.
+- **HF channel explorer** ([live page](https://hongselectronics.github.io/ew_toolbox/channel/), `docs/channel/`): the
+  Watterson channel of `ew_toolbox.hf.fading` in the browser. Its response |H(f, t)| scrolls past across 3 kHz, the
+  two FSK tones fade out of step, the scattering function shows the two paths, and a PSK constellation smears as the
+  echo grows past half a symbol; a receiver that follows the fading (AGC and carrier loop, 20 dB of gain) takes away
+  flat fading but not the smear. Presets from ITU-R F.1487 and CCIR 520. The page's model agrees with the Python
+  channel (`tests/test_channel_page.py`: presets, response, pulse, two-path PSK, and the taps' power, Rayleigh depth
+  and Doppler width).
 
 ## 0.10.0 (2027-01-01)
 

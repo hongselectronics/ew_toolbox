@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · HF channel explorer</title>
+<meta name="description" content="Watch an HF skywave channel fade: two ionospheric paths, their delay and Doppler spread, the notches they cut across a 3 kHz channel, and what that does to PSK and FSK.">
+<link rel="icon" href="../demo/brand/ew-toolbox-logo.webp">
+<link rel="stylesheet" href="../echo/echo.css">
+<link rel="stylesheet" href="channel.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><a href="../"><b>EW TOOLBOX</b></a><span>HF channel explorer</span></div>
+  <p class="lede">Two paths through the ionosphere, a few milliseconds apart, each fading on its own. What reaches the receiver?</p>
+</header>
+
+<main>
+  <section class="views ch-views">
+    <div class="plot-wrap wf-wrap">
+      <div class="legend">
+        <span class="title">Channel response |H(f, t)|, newest at the top</span>
+        <span><i style="background:#FFC53A"></i>the signal's band</span>
+        <span><i style="background:#FF3D9E"></i>FSK mark and space</span>
+        <span class="scale"><span>−24 dB</span><i></i><span>+9 dB</span></span>
+      </div>
+      <canvas id="wf" aria-label="Waterfall of the channel's response across 3 kHz over time: dark bands are notches"></canvas>
+    </div>
+    <div class="ch-lower">
+      <div class="plot-wrap"><div class="legend"><span class="title">Constellation at the symbol instants</span></div><canvas id="con" aria-label="Constellation of the PSK signal after the channel"></canvas></div>
+      <div class="plot-wrap"><div class="legend"><span class="title">FSK tones</span><span><i style="background:#FF3D9E"></i>mark</span><span><i style="background:#BDEFFF"></i>space</span><span><i style="background:rgba(234,227,210,.42)"></i>each path alone</span></div><canvas id="tones" aria-label="Power of the FSK mark and space tones over the last 20 seconds"></canvas></div>
+      <div class="plot-wrap"><div class="legend"><span class="title">Scattering function: delay against Doppler</span></div><canvas id="sf" aria-label="The channel's two paths in delay and Doppler"></canvas></div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <h2>Try</h2>
+    <div id="presets" class="grid"></div>
+    <p id="story" class="story"></p>
+
+    <h2>The channel</h2>
+    <label class="slide"><span>Second path arrives later by</span><input id="tau" type="range" min="0" max="8" step="0.1"><output></output></label>
+    <label class="slide"><span>Doppler spread of each path</span><input id="spreadLog" type="range" min="-2" max="1.5" step="0.05"><output></output></label>
+    <label class="slide"><span>Signal to noise</span><input id="snr" type="range" min="0" max="40" step="1"><output></output></label>
+
+    <h2>The signal</h2>
+    <div class="row"><span class="lab">Modulation</span>
+      <div class="seg" id="mod"><button data-v="BPSK">BPSK</button><button data-v="QPSK">QPSK</button><button data-v="8PSK">8PSK</button></div></div>
+    <div class="row"><span class="lab">Symbol rate</span>
+      <div class="seg" id="baud"><button data-v="75">75 Bd</button><button data-v="300">300</button><button data-v="1200">1200</button><button data-v="2400">2400</button></div></div>
+    <div class="row"><span class="lab">FSK shift</span>
+      <div class="seg" id="shift"><button data-v="170">170 Hz</button><button data-v="850">850 Hz</button></div></div>
+    <div class="row"><span class="lab">Receiver</span>
+      <div class="seg" id="track"><button data-v="0">As received</button><button data-v="1">Follows the fading</button></div></div>
+    <div class="row"><span class="lab">Time</span>
+      <div class="seg" id="run"><button data-v="1">Running</button><button data-v="0">Paused</button></div>
+      <button id="reroll" class="plain">New draw</button></div>
+
+    <h2>What it means</h2>
+    <dl id="facts"></dl>
+    <p id="verdict" class="verdict"></p>
+  </aside>
+</main>
+
+<footer class="foot">The Watterson model (ITU-R F.1487): two equal-power paths, each a complex Gaussian tap with a Gaussian Doppler spectrum; PSK with
+  raised-cosine pulses (roll-off 0.35), no equalizer. The same channel is <code>ew_toolbox.hf.fading</code>; see
+  <a href="https://github.com/hongselectronics/ew_toolbox/blob/main/docs/hf_fading.md">the guide</a>.</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

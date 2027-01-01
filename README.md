@@ -18,8 +18,12 @@ nothing leaves your computer ([how](docs/browser_lab.md)).
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to install), or
 **[play the three-minute film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**. It plays eleven scenes that
 the package computes from fixed seeds; [how the demo is built](docs/web_demo.md) lists them with their results.
+**[See how well the mode namer does](https://hongselectronics.github.io/ew_toolbox/recognition/)**: 4,560 test
+signals by mode, SNR and fading channel, what each was named, and whether the confidences can be believed.
 **[Drag a phased array's echo](https://hongselectronics.github.io/ew_toolbox/echo/)**: scan angle, spacing,
-phase-shifter bits and tilt, with the echo's Bragg lobes and the detection range updating live. The
+phase-shifter bits and tilt, with the echo's Bragg lobes and the detection range updating live.
+**[Watch an HF channel fade](https://hongselectronics.github.io/ew_toolbox/channel/)**: two skywave paths, their
+delay and Doppler spread, the notches they cut across 3 kHz, and what that does to PSK and FSK. The
 [project page](https://hongselectronics.github.io/ew_toolbox/) shows what the package computes and what it is checked
 against.
 
