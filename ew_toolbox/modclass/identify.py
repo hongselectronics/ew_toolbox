@@ -430,6 +430,17 @@ def _onoff(a):
 AGC_S = 0.3
 
 
+def _moving_mean(a, k: int) -> np.ndarray:
+    """``np.convolve(a, np.ones(k) / k, "same")`` by a running sum: O(n) where the convolution is O(n k), which for a
+    0.3 s window on a fast-sampled box is billions of steps."""
+    n = len(a)
+    c = np.concatenate(([0.0], np.cumsum(a, dtype=np.float64)))
+    i = np.arange(n)
+    hi = np.minimum(i + (k - 1) // 2, n - 1)
+    lo = np.maximum(i + (k - 1) // 2 - k + 1, 0)
+    return (c[hi + 1] - c[lo]) / k
+
+
 def _agc(y, fs: float, window_s: float | None = None, min_swing: float = 0.2):
     """Slow automatic gain control for fading: ``y`` divided by its RMS over ``window_s`` (0.3 s), with the mean power
     kept, so that fading slower than that leaves the envelope alone. It acts only when the power over such windows
@@ -441,7 +452,7 @@ def _agc(y, fs: float, window_s: float | None = None, min_swing: float = 0.2):
     if w <= 0 or k < 2 or len(y) < 4 * k:
         return y
     a2 = np.abs(y) ** 2
-    sm = np.convolve(a2, np.ones(k) / k, "same")
+    sm = _moving_mean(a2, k)
     core = sm[k:-k]
     if float(np.std(core) / (np.mean(core) + 1e-30)) < min_swing:
         return y
@@ -457,7 +468,7 @@ def features(x, fs: float) -> Features:
     y_raw = _filter(x, fs, centre, bw)
     k = max(1, int(fs / bw))
     # keying is read before the AGC: a long gap between words would otherwise be lifted to the noise's level
-    env = np.sqrt(np.convolve(np.abs(y_raw) ** 2, np.ones(k) / k, "same"))
+    env = np.sqrt(np.maximum(_moving_mean(np.abs(y_raw) ** 2, k), 0.0))
     onoff, duty, dit = _onoff(env)
     y = _agc(y_raw, fs) if onoff < 0.1 else y_raw
     n = len(y)
