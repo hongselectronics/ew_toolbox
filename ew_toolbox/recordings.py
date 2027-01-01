@@ -183,17 +183,59 @@ def read_raw(path, fmt: str | None = None, channels: int = 1, sample_rate: float
     return Recording(decode(raw, datatype, channels), sample_rate, center_freq, datatype, str(path))
 
 
+def _pcm(raw: bytes, width: int) -> np.ndarray:
+    """Little-endian PCM samples of 1 to 4 bytes as floats in -1..1 (8-bit WAV is unsigned)."""
+    if width == 1:
+        return (np.frombuffer(raw, np.uint8).astype(np.float64) - 128.0) / 128.0
+    if width == 2:
+        return np.frombuffer(raw, "<i2").astype(np.float64) / 32768.0
+    if width == 3:
+        b = np.frombuffer(raw, np.uint8).reshape(-1, 3).astype(np.int32)
+        v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+        return np.where(v >= 1 << 23, v - (1 << 24), v).astype(np.float64) / float(1 << 23)
+    if width == 4:
+        return np.frombuffer(raw, "<i4").astype(np.float64) / float(1 << 31)
+    raise ValueError(f"{width}-byte WAV samples are not supported")
+
+
+def analytic(x) -> np.ndarray:
+    """The analytic signal of a real one: its positive frequencies doubled, its negative ones removed. A receiver's
+    audio (USB, say) becomes a complex box with the signal at its audio frequency."""
+    x = np.asarray(x, dtype=np.float64)
+    n = len(x)
+    X = np.fft.fft(x)
+    h = np.zeros(n)
+    h[0] = 1.0
+    if n % 2 == 0:
+        h[n // 2] = 1.0
+        h[1:n // 2] = 2.0
+    else:
+        h[1:(n + 1) // 2] = 2.0
+    return np.fft.ifft(X * h)
+
+
 def read_wav(path, samples: int | None = None, offset: int = 0) -> Recording:
-    """Two-channel 16-bit PCM WAV, I left and Q right. The WAV rate is the IQ sample rate."""
+    """PCM WAV, 8 to 32 bits. Two channels are IQ (I left, Q right) and the WAV rate is the IQ sample rate. One
+    channel is a receiver's audio, real, and is returned as its analytic signal (see :func:`analytic`), so a signal
+    at 1500 Hz in the audio sits at +1500 Hz in the box."""
     path = Path(path)
     with wave.open(str(path), "rb") as w:
-        if w.getnchannels() != 2 or w.getsampwidth() != 2:
-            raise ValueError(f"{path}: expected 2 channels of 16-bit PCM, found {w.getnchannels()} of "
-                             f"{8 * w.getsampwidth()}-bit")
+        ch, width = w.getnchannels(), w.getsampwidth()
+        if ch not in (1, 2):
+            raise ValueError(f"{path}: expected 1 channel (audio) or 2 (IQ), found {ch}")
         rate = w.getframerate()
         w.setpos(offset)
         raw = w.readframes(w.getnframes() - offset if samples is None else samples)
-    return Recording(decode(raw, "ci16_le"), float(rate), None, "ci16_le (wav)", str(path))
+    if ch == 2 and width == 2:
+        return Recording(decode(raw, "ci16_le"), float(rate), None, "ci16_le (wav)", str(path))
+    v = _pcm(raw, width)
+    if ch == 2:
+        v = v.reshape(-1, 2)
+        return Recording(np.atleast_2d(v[:, 0] + 1j * v[:, 1]).astype(np.complex64), float(rate), None,
+                         f"ci{8 * width}_le (wav)",
+                         str(path))
+    return Recording(np.atleast_2d(analytic(v)).astype(np.complex64), float(rate), None,
+                     f"real {8 * width}-bit audio (wav)", str(path))
 
 
 def write_wav(path, x, sample_rate: float) -> Path:

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The toolbox in the browser** ([lab](https://hongselectronics.github.io/ew_toolbox/lab/), `docs/lab/`,
+  `docs/browser_lab.md`, `tools/build_lab.py`): the package on Pyodide (Python 3.14, NumPy, Matplotlib) in a Web
+  Worker. Make a test signal or open a recording, drag a band out of its spectrum, and name its mode, read its bits,
+  identify it or show its cyclic spectrum; run any offline `ew-toolbox` command or a Python snippet. The guides'
+  command blocks link to it ("Run in the browser"). The package comes as a reproducible zip rebuilt with each
+  release; `docs/lab/lab_glue.py` is tested in CPython (`tests/test_lab.py`).
+- `recordings.read_wav` reads one-channel WAV (a receiver's audio, returned as its analytic signal) and 8, 24 and
+  32-bit PCM as well as 16-bit.
+
 ## 0.10.0 (2027-01-01)
 
 - **VDSL2 leakage and the inverted sideband** (`ew-toolbox vdsl-check`, `ew_toolbox/modclass/vdsl.py`,

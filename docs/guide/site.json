@@ -227,6 +227,10 @@
    "name": "More",
    "pages": [
     {
+     "page": "browser_lab",
+     "title": "The toolbox in the browser"
+    },
+    {
      "page": "layout",
      "title": "How the package is laid out"
     },

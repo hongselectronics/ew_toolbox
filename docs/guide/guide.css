@@ -80,6 +80,9 @@ main { padding: 28px 44px 80px; min-width: 0; outline: none; }
 .doc code { font-family: var(--mono); font-size: .84em; background: rgba(11, 31, 63, .06); padding: .08em .32em; border-radius: 3px; }
 .doc pre { background: var(--abyss); color: var(--bone); padding: 14px 16px; border-radius: 4px; overflow-x: auto; line-height: 1.45; }
 .doc pre code { background: none; padding: 0; color: inherit; font-size: 13.5px; }
+.doc p.run { margin: -6px 0 16px; font-size: 14px; color: var(--ink-2); }
+.doc p.run a { margin-right: 6px; }
+.doc p.run code { font-size: 12.5px; white-space: nowrap; }
 .doc blockquote { margin: 16px 0; padding: 4px 16px; border-left: 3px solid var(--sodium); color: var(--ink-2); }
 .doc table { border-collapse: collapse; margin: 18px 0; font-size: 15px; display: block; overflow-x: auto; max-width: 100%;
   font-variant-numeric: tabular-nums; }

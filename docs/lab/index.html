@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · Lab</title>
+<meta name="description" content="Run EW Toolbox in your browser: drop in a recording or make a test signal, name its HF mode, read its bits, look at its cyclic spectrum, or run any ew-toolbox command or Python snippet. Nothing to install; nothing leaves your computer.">
+<link rel="icon" href="../demo/brand/ew-toolbox-logo.webp">
+<link rel="stylesheet" href="../echo/echo.css">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><a href="../"><b>EW TOOLBOX</b></a><span>Lab</span></div>
+  <p class="lede">The toolbox itself, running in your browser. Your recordings stay on your computer.</p>
+  <p id="status" class="status" role="status">Starting…</p>
+</header>
+
+<main class="lab">
+  <section class="lab-main">
+    <div class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabMake" aria-selected="true">Make a test signal</button>
+        <button role="tab" id="tabFile" aria-selected="false">Open a recording</button>
+      </div>
+      <div id="paneMake" class="pane">
+        <label>Mode <select id="mode"></select></label>
+        <label>SNR <input id="snr" type="range" min="0" max="30" step="1" value="15"><output id="snrOut">15 dB</output></label>
+        <label>Channel <select id="channel"><option value="">white noise</option><option>good</option><option>moderate</option><option>poor</option><option>flutter</option></select></label>
+        <button id="make" class="go" disabled>Make it</button>
+      </div>
+      <div id="paneFile" class="pane" hidden>
+        <label class="drop" id="drop">
+          <input id="file" type="file" multiple accept=".wav,.sigmf-meta,.sigmf-data">
+          <span>Drop a WAV here, or click to choose. Two channels are read as I and Q; one channel as a receiver's audio
+            (USB, say), so a signal at 1500 Hz in the audio sits at +1500 Hz. For SigMF choose both the
+            <code>.sigmf-meta</code> and <code>.sigmf-data</code>.</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="spec-head">
+        <h2 id="specTitle">Spectrum</h2>
+        <span class="hint" id="bandNote">Drag across the spectrum to pick one signal; the tools then work on that band.</span>
+        <button id="whole" class="plain" hidden>Use the whole box</button>
+      </div>
+      <canvas id="spec" aria-label="Power spectrum of the signal; drag to choose a band"></canvas>
+      <div class="actions">
+        <button class="go" data-act="mode" disabled>Name the mode</button>
+        <button class="go" data-act="bits" disabled>Read the bits</button>
+        <button class="go" data-act="identify" disabled>Identify the modulation</button>
+        <button class="go" data-act="cyclic" disabled>Cyclic spectrum</button>
+      </div>
+      <div id="out" class="out" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <aside class="side lab-side">
+    <h2>Run a command</h2>
+    <form id="cmdForm" class="cmd"><span>ew-toolbox</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="mode-id --list"><button class="go" disabled>Run</button></form>
+    <div id="cmdEx" class="ex"></div>
+    <div id="cmdOut" class="out" aria-live="polite"></div>
+
+    <h2>Run Python</h2>
+    <p class="hint">The current signal is <code>x</code> (complex samples) at <code>fs</code> Hz. Variables stay between runs; figures are shown.</p>
+    <textarea id="code" spellcheck="false" rows="9"></textarea>
+    <button id="runCode" class="go" disabled>Run</button>
+    <div id="codeOut" class="out" aria-live="polite"></div>
+    <p class="hint small" id="versions"></p>
+  </aside>
+</main>
+
+<footer class="foot">Python 3.14, NumPy and Matplotlib come from <a href="https://pyodide.org">Pyodide</a> (loaded from jsDelivr, once); the toolbox
+  comes from this site, as of its latest release. Commands that need the internet or a radio (live receivers, SpyServer, KiwiSDR) do not work here.
+  Everything runs on your computer.</footer>
+
+<script type="module" src="js/lab.js"></script>
+</body>
+</html>

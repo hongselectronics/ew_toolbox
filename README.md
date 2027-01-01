@@ -12,6 +12,9 @@ Electronic warfare, worked out in Python and drawn on a chart: pulse deinterleav
 finding, signal identification, HF propagation and radar, SAR and ISAR, jamming, and whole scenarios, each checked
 against the literature or an independent reference.
 
+**[Run it in your browser](https://hongselectronics.github.io/ew_toolbox/lab/)**: the package itself on Pyodide. Make
+or open a signal, name its mode, read its bits, or run any offline `ew-toolbox` command; nothing to install and
+nothing leaves your computer ([how](docs/browser_lab.md)).
 **[Open the live 3D demo](https://hongselectronics.github.io/ew_toolbox/demo/)** in a browser (nothing to install), or
 **[play the three-minute film](https://hongselectronics.github.io/ew_toolbox/demo/#film)**. It plays eleven scenes that
 the package computes from fixed seeds; [how the demo is built](docs/web_demo.md) lists them with their results.
