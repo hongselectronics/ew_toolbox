@@ -679,6 +679,26 @@ def curves(keys=None, snrs=(5, 10, 15, 20, 30), trials: int = 5, channel=None, s
     return out
 
 
+def trials(keys=None, snrs=(0, 5, 10, 15, 20, 30), n: int = 10, channels=(None,), seed: int = 1):
+    """One record per test signal named: the mode sent, the SNR, the channel, the trial number, and what came back.
+
+    Each record is ``(key, snr, channel, trial, named_key, status, confidence)``, with ``named_key`` None for
+    unknown. The random draws are those of :func:`curves` for the same seed, so the counts agree with it.
+    """
+    keys = keys or [m.key for m in LIBRARY]
+    index = {m.key: i for i, m in enumerate(LIBRARY)}
+    out = []
+    for ch in channels:
+        for k in keys:
+            ki = index[k]
+            for si, snr in enumerate(snrs):
+                for t in range(n):
+                    x, fs, _ = make(k, snr, np.random.default_rng([seed, ki, si, t]), channel=ch)
+                    r = name(x, fs)
+                    out.append((k, snr, ch or "awgn", t, r.key, r.status, round(float(r.confidence), 4)))
+    return out
+
+
 def run(plots: bool = True, snr_db: float = 15.0, seed: int = 3):
     """Name one test signal of every mode. Returns (lines, figures, data)."""
     rng = np.random.default_rng(seed)
