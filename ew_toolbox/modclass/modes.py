@@ -591,8 +591,8 @@ def fit(m: Mode, ident) -> tuple:
 # 0 to 30 dB, white noise and the good, moderate and poor F.1487 channels; docs/recognition). The namer's own
 # confidence undersells "probable" (it says 75 %, and such names were right 97 % of the time) and oversells the
 # weakest probable names. Held out (fitted on even trials, scored on odd ones) this correction cut the expected
-# calibration error from 0.061 to 0.014. It holds for signals like the test signals; a real band is not that mix.
-CHANCE_RIGHT = {"proved": 0.974, "probable": 0.973, "probable_weak": 0.361}
+# calibration error from 0.060 to 0.014. It holds for signals like the test signals; a real band is not that mix.
+CHANCE_RIGHT = {"proved": 0.974, "probable": 0.973, "probable_weak": 0.359}
 PROBABLE_WEAK = 0.55                   # probable names below this confidence
 
 

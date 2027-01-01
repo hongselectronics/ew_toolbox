@@ -515,6 +515,8 @@ def read(x, fs: float, kind: str | None = None, baud: float | None = None) -> Re
             raise ValueError("no symbol rate found; give one with baud=")
     if not given:
         baud = refine_baud(y, fs, kind, baud)
+    if not (0.5 <= baud <= fs / 2):                                 # resampling to 8 samples a bit must stay sane
+        raise ValueError(f"a symbol rate of {baud:g} Bd does not fit a box sampled at {fs:g} Hz")
     dm = demod(y, fs, kind, baud)
     ds = decodes(dm)
     best = next((d for d in ds if d.valid > chance(d.code) + 0.25 and d.valid > 0.8), None)
