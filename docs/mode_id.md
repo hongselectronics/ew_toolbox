@@ -89,6 +89,32 @@ fax) fall to unknown in fading, because neither the identifier nor the bit reade
 for one known mode, which does, would decode many of them. FT8 is proved in 5 of 5 at 20 dB and 4 of 5 at 10 dB in
 white noise, and 2 or 3 of 5 at 20 dB through fading.
 
+**[Every test signal on one page](https://hongselectronics.github.io/ew_toolbox/recognition/)**: a larger run, 10
+test signals per mode and SNR from 0 to 30 dB in each of the four channels (4,560 in all, made by
+`tools/build_recognition.py`), as a heatmap by mode and SNR, a confusion matrix of what each mode was named, and
+the reliability diagram below. Over all of them 45.9 % were named right (34.2 % proved), 2.1 % wrongly, and 52.0 %
+left unknown. It shows the patterns the table above cannot: AM broadcast at 30 dB often reads as a time signal (a
+strong carrier's steady envelope folds into marks a second apart), and HFDL, the one PSK mode with no proof test, is
+the one most often called SSB voice.
+
+### Can its confidence be believed?
+
+If a confidence means what it says, names given at 80 % are right 80 % of the time. Over the 2,191 named answers:
+
+| What the namer said | Answers | Its confidence | Share right |
+|---|---|---|---|
+| proved | 1,599 | 96.5 % on average | 97.4 % |
+| probable, 55 % or more | 528 | 75 % | 97.3 % |
+| probable, under 55 % | 64 | 45 % | 35.9 % |
+
+"Proved" is about right; "probable" undersells itself, and the weakest probable names oversell themselves. Each name
+now also says how often names like it were right in the tests (`Naming.chance_right`, from `modes.CHANCE_RIGHT`), for
+example "SSB voice: probable (75 %; names like this were right 97 % of the time in tests)". Fitted on the even trials
+and scored on the odd ones, this correction cut the expected calibration error from 6.0 to 1.4 points and the Brier
+score from 0.051 to 0.039. It holds for signals drawn like the test signals, evenly over modes, SNRs and channels; a
+real band, with its own mix of modes and levels, would give other shares. Run `python tools/build_recognition.py`
+after changing the namer; `tests/test_recognition_page.py` fails when the page's data no longer matches the code.
+
 ## What is simplified
 
 The library has 19 modes; DecSIG names 93. There is no decoding beyond the bit reader's character codes and nothing

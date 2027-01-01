@@ -11,6 +11,11 @@ ew-toolbox hf-fading --no-curves            # the figure and the check only
 ew-toolbox signal-id --curves c.png --fading poor   # full recognition curves through one channel
 ```
 
+**[Watch it live](https://hongselectronics.github.io/ew_toolbox/channel/)**: the same channel in the browser
+(`docs/channel/js/model.js`, checked against this module by `tests/test_channel_page.py`), with its response
+scrolling past, the FSK tones fading out of step, PSK smearing as the echo grows, and what a receiver that follows the
+fading can and cannot take away.
+
 In Python, `watterson(x, fs, "poor")` passes any signal through a channel, and the identifier's test signals take
 one too: `signals.make("QPSK", 20, rng, channel="moderate")`. In Spyder, `examples/38_hf_fading.py` runs the same.
 
