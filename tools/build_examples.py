@@ -36,6 +36,10 @@ NOT_IN_BROWSER = {
 }
 
 
+# a saved output that shows the build machine's network setup is replaced by a plain note
+PRIVATE = re.compile(r"agent proxy|Tunnel connection failed|proxy|/home/|/root/|/Users/|[A-Z]:\\Users", re.I)
+
+
 def _slow() -> set:
     src = (ROOT / "tests" / "test_examples.py").read_text()
     m = re.search(r"SLOW = \{(.*?)\}", src, re.S)
@@ -197,7 +201,10 @@ def main():
                     fn = f"{name}-{i:02d}-{k}.webp"
                     webp(png, IMG / fn)
                     figs.append(fn)
-                c.update(out=r["out"][-6000:], figs=figs, ok=r["ok"], seconds=r["seconds"])
+                out = re.sub(r"(?:/private)?/(?:tmp|var/folders/[^/\s]+/[^/\s]+/T)/tmp\w+/", "", r["out"][-6000:])
+                if PRIVATE.search(out):                      # nothing about the machine that built the page
+                    out = "(needs the internet; run it in Colab or your own Python to see this cell's output)\n"
+                c.update(out=out, figs=figs, ok=r["ok"], seconds=r["seconds"])
             elif c["key"] in prev_cells:
                 p = prev_cells[c["key"]]
                 for k in ("out", "figs", "ok", "seconds"):

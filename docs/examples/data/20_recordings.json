@@ -26,7 +26,7 @@
    "title": "Read one back and describe it",
    "code": "rec = recordings.read(HERE / \"test_burst.sigmf-meta\")\nprint(rec.describe())",
    "key": "458fb51ac5f1fb59",
-   "out": "/tmp/tmpkek0pttq/test_burst.sigmf-data: 1 channel x 21200 samples (ci16_le), 1 MS/s, centre 446 MHz, 0.0212 s; mean power -20.4 dBFS\n",
+   "out": "test_burst.sigmf-data: 1 channel x 21200 samples (ci16_le), 1 MS/s, centre 446 MHz, 0.0212 s; mean power -20.4 dBFS\n",
    "figs": [],
    "ok": true,
    "seconds": 0.0

@@ -35,7 +35,7 @@
    "title": "A Tacview recording of two aircraft, written next to this script",
    "code": "rec = Recording(\"Two aircraft\", ref_lat=35, ref_lon=-107)\nlead = rec.put(rec.new_id(), 35.2, -106.9, 9000.0, heading=90.0, Type=\"Air+FixedWing\", Name=\"Receiver\")\nwing = rec.put(rec.new_id(), 35.18, -106.9, 9000.0, heading=90.0, Type=\"Air+FixedWing\", Name=\"Wingman\")\nfor t in range(1, 60):\n    rec.at(t)\n    rec.put(lead, 35.2, -106.9 + 0.0024 * t, 9000.0, heading=90.0)\n    rec.put(wing, 35.18, -106.9 + 0.0024 * t, 9000.0, heading=90.0)\nrec.message(\"Half way\", lead)\nout = Path.cwd() / \"two_aircraft.acmi\"\nrec.save(out)\nprint(f\"open {out} in Tacview\")",
    "key": "e3051756b037605a",
-   "out": "open /tmp/tmp52congvz/two_aircraft.acmi in Tacview\n",
+   "out": "open two_aircraft.acmi in Tacview\n",
    "figs": [],
    "ok": true,
    "seconds": 0.02

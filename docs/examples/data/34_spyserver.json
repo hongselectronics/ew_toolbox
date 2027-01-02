@@ -28,7 +28,7 @@
    "title": "The public directory and a real server (needs the internet; be kind to shared servers)",
    "code": "try:\n    servers = S.fetch_directory()\n    pick = S.choose(servers, 7.1e6, n=5)\n    for r in pick:\n        print(r.address, r.extra[\"device\"], r.mhz, f\"{r.users}/{r.users_max} users\")\n    if pick:\n        with S.SpyServerClient(pick[0].host, pick[0].port, receiver=pick[0]) as real:\n            cap = real.capture(5.0, freq_hz=7.1e6, rate_hz=250e3)\n        print(f\"recorded {len(cap.x) / cap.fs:.1f} s at {cap.fs / 1e3:.0f} kS/s from {pick[0].address}\")\nexcept OSError as e:\n    print(\"no internet here:\", e)",
    "key": "9ae3b2f9eb9b0351",
-   "out": "no internet here: <urlopen error Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)>\n",
+   "out": "(needs the internet; run it in Colab or your own Python to see this cell's output)\n",
    "figs": [],
    "ok": true,
    "seconds": 0.78
