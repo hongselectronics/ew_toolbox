@@ -1,0 +1,59 @@
+{
+ "name": "01_calculators",
+ "file": "01_calculators.py",
+ "title": "EW calculators: J/S, burn-through, radar horizon, pulse arithmetic",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import calculators as calc",
+   "key": "2df3eacb80b7bcaa",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Jammer-to-signal ratio for a self-screening jammer",
+   "code": "# A 1 kW, 10 dBi jammer on a 5 m^2 target, against a 1 MW, 35 dBi radar at 10 GHz, 50 km away.\njammer_eirp_dbw = calc.effective_isotropic_radiated_power(1e3, 10.0)\nradar_eirp_dbw = calc.effective_isotropic_radiated_power(1e6, 35.0)\njs_db = calc.jammer_to_signal_ratio_db(jammer_eirp_dbw, radar_eirp_dbw, 5.0, 10e9, 50e3, 50e3)\nprint(f\"J/S at 50 km: {js_db:.1f} dB\")",
+   "key": "fb09aa32d7443749",
+   "out": "J/S at 50 km: 43.0 dB\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Burn-through with the jammer standing off at 50 km while the target closes",
+   "code": "# The radar range at which J/S falls to the given value: inside it, the echo wins.\nfor need in (0.0, 10.0):\n    r = calc.burn_through_range(jammer_eirp_dbw, radar_eirp_dbw, 5.0, 10e9, 50e3, required_js_db=need)\n    print(f\"target range where J/S = {need:g} dB: {r / 1e3:.1f} km\")",
+   "key": "a5854f8ef43c6899",
+   "out": "target range where J/S = 0 dB: 4.2 km\ntarget range where J/S = 10 dB: 7.5 km\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "J/S against range (self-screening: the jammer rides on the target)",
+   "code": "ranges_km = np.linspace(1, 150, 300)\njs = [calc.jammer_to_signal_ratio_db(jammer_eirp_dbw, radar_eirp_dbw, 5.0, 10e9, r * 1e3, r * 1e3) for r in ranges_km]\nfig, ax = plt.subplots(figsize=(7, 4), layout=\"constrained\")\nax.plot(ranges_km, js)\nax.axhline(0, color=\"0.5\", lw=0.8)\nax.set_xlabel(\"range (km)\")\nax.set_ylabel(\"J/S (dB)\")\nax.set_title(\"Self-screening jammer: J/S falls 20 dB per decade as the target closes\")\nax.grid(alpha=0.3)",
+   "key": "0558d42319ac7208",
+   "out": "",
+   "figs": [
+    "01_calculators-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.12
+  },
+  {
+   "title": "Radar horizon and pulse arithmetic",
+   "code": "print(f\"radar at 30 m, target at 10 m: horizon {calc.radar_horizon_m(30.0, 10.0) / 1e3:.1f} km (4/3 Earth)\")\nprf = 1000.0\nprint(f\"PRF {prf:g} Hz: PRI {calc.pulse_repetition_interval(prf) * 1e6:.0f} us, \"\n      f\"unambiguous range {calc.unambiguous_range_m(prf) / 1e3:.0f} km, \"\n      f\"duty cycle with 1 us pulses {calc.duty_cycle(1e-6, prf) * 100:.2f} %\")",
+   "key": "214e8abb6a046ee5",
+   "out": "radar at 30 m, target at 10 m: horizon 30.8 km (4/3 Earth)\nPRF 1000 Hz: PRI 1000 us, unambiguous range 150 km, duty cycle with 1 us pulses 0.10 %\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

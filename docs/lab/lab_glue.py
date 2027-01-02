@@ -183,8 +183,22 @@ def command(argv: list) -> dict:
     return {"ok": code == 0, "text": out.getvalue() + err.getvalue(), "images": images, "figures": _figures()}
 
 
+def reset() -> dict:
+    """Forget every variable the snippets made, close their figures, and start them in a fresh folder."""
+    NS.clear()
+    plt = _mpl()
+    if plt is not None:
+        plt.close("all")
+    os.chdir(tempfile.mkdtemp(dir=WORK))
+    return {"ok": True}
+
+
 def run(code: str) -> dict:
     """Run a snippet in a namespace kept between runs; return what it printed and its open figures."""
+    import warnings
+    warnings.filterwarnings("ignore", message=".*non-interactive.*")     # plt.show() under Agg
+    warnings.filterwarnings("ignore", message=".*FigureCanvasAgg.*")
+    NS.setdefault("__name__", "__main__")
     NS.setdefault("np", np)
     if STATE["x"] is not None:
         NS["x"], NS["fs"] = STATE["x"], STATE["fs"]

@@ -1,0 +1,96 @@
+{
+ "name": "23_sar_interference",
+ "file": "23_sar_interference.py",
+ "title": "Interference stripes in radar satellite images: why they happen, what they take, and where they come from",
+ "about": "A C-band emitter on the ground (a noise jammer, or a search radar that just happens to share the band) shows up in a radar satellite's image as a bright stripe across the whole swath. One pass fixes where the emitter is along the track; a pass the other way crosses it. Everything here is notional: invented sites, a satellite with dimensions like the published ones of current C-band missions.",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.sar import rfi\n\nsat = rfi.Satellite()\nprint(f\"{sat.wavelength_m * 100:.2f} cm, antenna {sat.antenna_az_m} x {sat.antenna_el_m} m ({sat.gain_db:.1f} dBi), \"\n      f\"{sat.range_m / 1e3:.0f} km slant range, {sat.pulses_per_aperture} pulses per {sat.footprint_m / 1e3:.2f} km aperture\")",
+   "key": "a75acee0e40f8f83",
+   "out": "5.55 cm, antenna 12.3 x 0.82 m (44.6 dBi), 835 km slant range, 928 pulses per 3.77 km aperture\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "How little power it takes",
+   "code": "# The echo comes back two ways (1/R^4) and gains from pulse compression and from adding pulses in phase;\n# an emitter arrives one way (1/R^2) and gains nothing. This is the ERP toward the satellite that matches the\n# echo of one image cell, by how far along the track the emitter is from the beam centre.\noffsets = np.linspace(0, 15, 601) * sat.footprint_m\nerp = np.array([rfi.blanking_erp_w(sat, offset_m=x) for x in offsets])\nfig, ax = plt.subplots(figsize=(8, 4))\nax.semilogy(offsets / 1e3, erp)\nax.set_xlabel(\"emitter's distance along the track from the beam centre, km\")\nax.set_ylabel(\"ERP toward the satellite to match the echo, W\")\nax.set_title(\"main beam, then the antenna's sidelobes (nulls between them)\")\nax.grid(alpha=0.3, which=\"both\")\nprint(f\"main beam {rfi.blanking_erp_w(sat):.0f} W; second sidelobe \"\n      f\"{rfi.blanking_erp_w(sat, offset_m=2.5 * sat.footprint_m) / 1e3:.1f} kW\")",
+   "key": "1c157caf8419f655",
+   "out": "main beam 72 W; second sidelobe 4.4 kW\n",
+   "figs": [
+    "23_sar_interference-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.24
+  },
+  {
+   "title": "A noise jammer, one pass each way",
+   "code": "# 10 kW toward the satellite: one smooth band, centred where the jammer is broadside.\nsc = rfi.run(emitter=rfi.Emitter(kind=\"noise\", erp_w=1e4), seed=1)\nprint(\"\\n\".join(rfi.summary_lines(sc)))\nrfi.plot(sc, \"noise jammer\")",
+   "key": "4b99cc77ef48507f",
+   "out": "C-band satellite: 5.55 cm, antenna 12.3 x 0.82 m (44.6 dBi), 835 km slant range, 50 MHz, 928 pulses per 3.77 km aperture\n  ERP toward it that matches the echo of one cell (sigma0 -12 dB): 72 W in the main beam, 4.4 kW in the second sidelobe, 78 kW ten apertures off\n  noise jammer, 10000 W toward the satellite: J/S 20.7 dB in the main beam\n  pass 1 (ascending, heading 344.4 deg): 10 % of the image under the interference, stripe centre 80.75 km along the track (true 80.76)\n  pass 2 (descending, heading 195.6 deg): 10 % of the image under the interference, stripe centre 108.71 km along the track (true 108.71)\n  stripes cross at 31 deg; 2 passes; located 0.02 km from the emitter; 1-sigma ellipse 0.02 x 0.01 km for 7 m per stripe\n",
+   "figs": [
+    "23_sar_interference-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.54
+  },
+  {
+   "title": "A scanning search radar",
+   "code": "# 10 MW toward the satellite when its beam sweeps by (100 kW, 35 dBi, satellite 15 dB down its elevation pattern),\n# 20 dB less the rest of each 4 s turn. A steady band from its sidelobes, plus a burst wherever the beam met the\n# satellite. Bursts near broadside pull the stripe's centre, so one pass each way misses by kilometres.\nradar = rfi.Emitter(**rfi.RADAR)\nsc1 = rfi.run(emitter=radar, seed=1)\nprint(\"\\n\".join(rfi.summary_lines(sc1)[-3:]))\nrfi.plot(sc1, \"scanning radar, one pass each way\")",
+   "key": "d412d065f5b6e001",
+   "out": "  pass 1 (ascending, heading 344.4 deg): 5 % of the image under the interference, stripe centre 80.66 km along the track (true 80.76)\n  pass 2 (descending, heading 195.6 deg): 7 % of the image under the interference, stripe centre 110.62 km along the track (true 108.71)\n  stripes cross at 31 deg; 2 passes; located 3.54 km from the emitter; 1-sigma ellipse 1.79 x 0.50 km for 678 m per stripe\n",
+   "figs": [
+    "23_sar_interference-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.88
+  },
+  {
+   "title": "Watching for months: repeat passes average the bursts out",
+   "code": "for n in (1, 3, 6):\n    miss = [np.hypot(*rfi.run(emitter=radar, passes_each=n, seed=s).estimate) for s in range(6)]\n    print(f\"{n} pass(es) each way: median miss {np.median(miss) / 1e3:.2f} km\")\nsc6 = rfi.run(emitter=radar, passes_each=6, seed=1)\nrfi.plot(sc6, \"scanning radar, six passes each way\")",
+   "key": "fc49ac90250e32ec",
+   "out": "1 pass(es) each way: median miss 1.20 km\n3 pass(es) each way: median miss 0.83 km\n6 pass(es) each way: median miss 0.40 km\n",
+   "figs": [
+    "23_sar_interference-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 28.37
+  },
+  {
+   "title": "Why the ellipse is long: the two tracks are nearly opposite",
+   "code": "# A near-polar orbit flies north and south at almost the same heading, so the stripes cross at a shallow angle.\nfor lat in (0, 30, 45, 58, 70):\n    up, down = rfi.track_heading_deg(lat, True), rfi.track_heading_deg(lat, False)\n    cross = abs(((up - down + 180) % 360) - 180)\n    print(f\"latitude {lat:2d}: headings {up:5.1f} / {down:5.1f} deg, stripes cross at {min(cross, 180 - cross):4.1f} deg\")",
+   "key": "d38d88cc5ac03a06",
+   "out": "latitude  0: headings 351.8 / 188.2 deg, stripes cross at 16.4 deg\nlatitude 30: headings 350.5 / 189.5 deg, stripes cross at 18.9 deg\nlatitude 45: headings 348.4 / 191.6 deg, stripes cross at 23.2 deg\nlatitude 58: headings 344.4 / 195.6 deg, stripes cross at 31.2 deg\nlatitude 70: headings 335.4 / 204.6 deg, stripes cross at 49.2 deg\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Finding stripes in products: two synthetic Sentinel-1-style products, then the same on real ones",
+   "code": "# sar-rfi-detect reads .SAFE folders or .zip files as they come from the Copernicus Data Space; here it makes\n# a synthetic pair from the model above (an invented site at 50 N, 100 W) and crosses their stripes.\nimport tempfile\n\nfrom ew_toolbox.sar import products\n\nsafes = products.synthetic_safe(tempfile.mkdtemp())\nprods = [products.read_product(s, decimate=2) for s in safes]\nfound = [products.find_stripes(p) for p in prods]\nprint(\"\\n\".join(products.lines(prods, found)))\npicks = [f[0][0] for f in found]\nlocated = products.cross(picks)\nprint(f\"located at {located[0]:.4f}, {located[1]:.4f} (the site is at 50, -100)\")\nproducts.plot(prods, found, located, picks)\n# for real products, replace safes with your own paths, e.g. [r\"C:\\data\\S1A_IW_GRDH_...zip\", ...]",
+   "key": "6a0e5003910b0ced",
+   "out": "S1X_IW_GRDH_1SDV_SYNTHETIC_ASC0.SAFE: 1600 x 800, ascending, heading 344.4 deg, 2026-12-01T05:00:00.000000\n  stripe 0: row 808, +15.8 dB, 8.8 km wide, in blocks [0, 1, 2, 3, 4, 5]; mid-swath point 49.9396, -100.3409\nS1X_IW_GRDH_1SDV_SYNTHETIC_DSC1.SAFE: 1600 x 800, descending, heading 195.6 deg, 2026-12-02T05:00:00.000000\n  stripe 0: row 1087, +16.7 dB, 9.4 km wide, in blocks [0, 1, 2, 3, 4, 5]; mid-swath point 50.0250, -100.1415\nlocated at 50.0002, -100.0028 (the site is at 50, -100)\n",
+   "figs": [
+    "23_sar_interference-06-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.9
+  },
+  {
+   "title": "Try: a weaker jammer, or your own satellite and emitter",
+   "code": "weak = rfi.run(emitter=rfi.Emitter(kind=\"noise\", erp_w=300.0), seed=2)\nprint(\"\\n\".join(rfi.summary_lines(weak)[-3:]))\nrfi.plot(weak, \"300 W jammer\")\nplt.show()",
+   "key": "216e228631361c25",
+   "out": "  pass 1 (ascending, heading 344.4 deg): 3 % of the image under the interference, stripe centre 64.70 km along the track (true 64.74)\n  pass 2 (descending, heading 195.6 deg): 3 % of the image under the interference, stripe centre 54.11 km along the track (true 53.88)\n  stripes cross at 31 deg; 2 passes; located 0.37 km from the emitter; 1-sigma ellipse 0.35 x 0.10 km for 132 m per stripe\n",
+   "figs": [
+    "23_sar_interference-07-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.5
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

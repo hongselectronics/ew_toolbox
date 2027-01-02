@@ -1,0 +1,63 @@
+{
+ "name": "13_phased_arrays",
+ "file": "13_phased_arrays.py",
+ "title": "Phased arrays: tapers, grating lobes, squint, errors, phase-shifter bits, and adaptive nulls on jammers",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import array as A\nfrom ew_toolbox.array import demos",
+   "key": "83cfb16b45985c09",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "A 32-element line and its pattern with three tapers",
+   "code": "pos = A.positions_linear(32)\nth = np.radians(np.linspace(-90, 90, 3601))\nfig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")\nfor name, w in ((\"uniform\", np.ones(32)), (\"Taylor 30 dB\", A.taylor(32, 30)), (\"Chebyshev 30 dB\", A.chebyshev(32, 30))):\n    ax.plot(np.degrees(th), A.db(A.pattern(w, pos, th)), lw=1, label=f\"{name}: {A.peak_sidelobe_db(w, pos):.1f} dB\")\nax.set_ylim(-60, 2)\nax.set_xlabel(\"angle off broadside (deg)\")\nax.legend(fontsize=8)",
+   "key": "44619c2c1685ce0f",
+   "out": "",
+   "figs": [
+    "13_phased_arrays-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.18
+  },
+  {
+   "title": "Two jammers in the sidelobes, and the adaptive weights that null them",
+   "code": "n = 16\npos = A.positions_linear(n)\nv = A.steering(pos, 0.0)\njammers = [(np.radians(-33), 40.0), (np.radians(21), 35.0)]\nR = A.covariance(pos, jammers)\nw = A.mvdr(R, v)\nprint(f\"SINR conventional {10 * np.log10(A.sinr(v / n, v, R)):.1f} dB, adaptive {10 * np.log10(A.sinr(w, v, R)):.1f} dB\")",
+   "key": "a7235d1e56fb69ff",
+   "out": "SINR conventional -18.0 dB, adaptive 12.0 dB\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The same from 32 snapshots (sample-matrix inversion)",
+   "code": "x = A.snapshots(pos, jammers, 2 * n, seed=1)\nw_smi = A.mvdr(x @ x.conj().T / (2 * n), v)\nprint(f\"from {2 * n} snapshots: {10 * np.log10(A.sinr(w_smi, v, R) / A.sinr(w, v, R)):.1f} dB of the optimum \"\n      f\"(Reed-Mallett-Brennan expects {10 * np.log10(A.rmb_loss(n, 2 * n)):.1f} dB on average)\")",
+   "key": "de29cb6d370159ea",
+   "out": "from 32 snapshots: -3.5 dB of the optimum (Reed-Mallett-Brennan expects -2.6 dB on average)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "The worked scenes from docs/array.md",
+   "code": "for run in (demos.run_patterns, demos.run_errors, demos.run_adaptive):\n    lines, figs, data = run()\n    print(\"\\n\".join(lines))",
+   "key": "4d7fb78adb59b2f0",
+   "out": "32-element line, half-wavelength spacing (uniform beamwidth 0.886 / (N d) = 3.17 deg)\n  uniform          peak sidelobe  -13.2 dB, beamwidth 3.18 deg, taper efficiency 1.000\n  Taylor 30 dB     peak sidelobe  -30.2 dB, beamwidth 4.02 deg, taper efficiency 0.855\n  Chebyshev 30 dB  peak sidelobe  -30.0 dB, beamwidth 3.90 deg, taper efficiency 0.876\n  Taylor 40 dB     peak sidelobe  -40.1 dB, beamwidth 4.48 deg, taper efficiency 0.767\n  spaced 0.8 wavelengths and scanned to 40 deg, a grating lobe stands at -37.4 deg (grating-lobe-free spacing at that scan: 0.609)\n  phase-steered to 45 deg, the beam points at 48.1 deg 5 % below the design frequency and 42.3 deg 5 % above; with true time delay it stays at 45\n64-element line, Taylor 40 dB taper (efficiency 0.767); errors averaged over 200 draws\n  0.5 dB and 3 deg rms: sidelobe floor -39.3 dB measured, -39.1 from (sigma_a^2 + sigma_phi^2) / (N eta)\n  1 dB and 6 deg rms: sidelobe floor -33.2 dB measured, -33.1 from (sigma_a^2 + sigma_phi^2) / (N eta)\n  2 dB and 11.5 deg rms: sidelobe floor -27.1 dB measured, -27.2 from (sigma_a^2 + sigma_phi^2) / (N eta)\n  phase shifters, beam at 10.3 deg (peak sidelobe; the design is -40 dB):\n    3 bits: -16.9 dB rounded plainly (about -6 per bit: -18), -25.3 dB with a random offset per element\n    4 bits: -22.9 dB rounded plainly (about -6 per bit: -24), -30.2 dB with a random offset per element\n    5 bits: -29.2 dB rounded plainly (about -6 per bit: -30), -33.0 dB with a random offset per element\n    6 bits: -34.5 dB rounded plainly (about -6 per bit: -36), -36.6 dB with a random offset per element\n16-element line looking at broadside; noise jammers at -33 deg (40 dB per element) and +21 deg (35 dB)\n  conventional beam: SINR -18.0 dB for a unit signal; adaptive (MVDR): 12.0 dB, all the array gain back (12.0 dB); nulls -126 and -120 dB deep\n  sample-matrix inversion from K snapshots, mean SINR over the optimum (Reed, Mallett and Brennan in brackets):\n    K =   16: 0.116 (0.118)\n    K =   24: 0.386 (0.400)\n    K =   32: 0.553 (0.545)\n    K =   64: 0.773 (0.769)\n    K =  160: 0.907 (0.907)\n  sidelobe canceller, 1 auxiliary channel: jamming in the main channel 17.9 -> 15.0 dB over element noise (its own noise floor -12.0)\n  sidelobe canceller, 2 auxiliary channels: jamming in the main channel 17.9 -> -11.9 dB over element noise (its own noise floor -12.0)\n",
+   "figs": [
+    "13_phased_arrays-04-0.webp",
+    "13_phased_arrays-04-1.webp",
+    "13_phased_arrays-04-2.webp"
+   ],
+   "ok": true,
+   "seconds": 3.83
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

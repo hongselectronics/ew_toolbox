@@ -8,6 +8,10 @@ pane, and every result stays in the Variable Explorer to open and poke at.
 For a route through them in a sensible order, with something to try at each stop, see
 [`tour.md`](tour.md).
 
+**[Try them in the browser first](https://hongselectronics.github.io/ew_toolbox/examples/)**: every script, cell by
+cell, with its saved output; press Run to run it there (Pyodide), change the code and run it again, or open it in
+Colab. Nothing to install.
+
 | Script | What it does | Time |
 | --- | --- | --- |
 | `01_calculators.py` | J/S, burn-through, radar horizon, pulse arithmetic | instant |

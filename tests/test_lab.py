@@ -101,3 +101,13 @@ def test_command_and_snippet(glue):
     assert r["ok"] and str(len(glue.STATE["x"])) in r["text"] and len(r["images"]) == 1
     r = glue.run("1/0")
     assert not r["ok"] and "ZeroDivisionError" in r["text"]
+
+
+def test_reset_forgets_variables(glue):
+    glue.run("a_variable = 41")
+    assert glue.run("print(a_variable + 1)")["text"].strip() == "42"
+    glue.reset()
+    r = glue.run("print(a_variable)")
+    assert not r["ok"] and "NameError" in r["text"]
+    r = glue.run("import matplotlib.pyplot as plt\nplt.plot([1, 2])\nplt.show()")
+    assert r["ok"] and "non-interactive" not in r["text"] and len(r["images"]) == 1

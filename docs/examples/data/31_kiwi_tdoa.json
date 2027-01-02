@@ -1,0 +1,52 @@
+{
+ "name": "31_kiwi_tdoa",
+ "file": "31_kiwi_tdoa.py",
+ "title": "Locate an HF transmitter from GNSS-timed recordings at receivers far apart (KiwiSDRs), two ways",
+ "about": "",
+ "cells": [
+  {
+   "title": "Simulated recordings of one transmitter at eight receivers (one with a stale GNSS time)",
+   "code": "import matplotlib.pyplot as plt\n\nfrom ew_toolbox.geoloc import hf_tdoa as H\n\nsc = H.scene(50.0, 8.0, seed=2)\nfor c in sc.captures:\n    t = sc.truth[c.receiver.name]\n    print(f\"{c.receiver.name:11s} {t['distance_km']:6.0f} km, Doppler {t['doppler_hz']:+.2f} Hz, \"\n          f\"SNR {t['snr_db']:4.1f} dB\" + (\"   stale GNSS time\" if t[\"stamp_error_s\"] else \"\"))",
+   "key": "db3814a1ae842b61",
+   "out": "Utrecht        309 km, Doppler +0.53 Hz, SNR 16.8 dB\nMunich         337 km, Doppler +0.47 Hz, SNR 15.3 dB\nPrague         457 km, Doppler -0.24 Hz, SNR  9.1 dB\nTurin          545 km, Doppler -0.27 Hz, SNR  9.8 dB\nVienna         643 km, Doppler -0.19 Hz, SNR 15.9 dB\nCopenhagen     705 km, Doppler +0.43 Hz, SNR  4.1 dB\nCardiff        805 km, Doppler +1.22 Hz, SNR  3.1 dB\nBudapest       852 km, Doppler -0.22 Hz, SNR 10.6 dB   stale GNSS time\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.16
+  },
+  {
+   "title": "Both methods",
+   "code": "fixes = {m: H.locate_captures(sc.captures, m) for m in (\"single\", \"searched\")}\nfor m, fx in fixes.items():\n    print(f\"{m:9s} {fx.miss_km(sc.lat, sc.lon):5.0f} km off, CEP50 {fx.cep50_km:.0f} km, CEP90 {fx.cep90_km:.0f} km, \"\n          f\"dropped {[sc.captures[k].receiver.name for k in fx.dropped_rx]}\")",
+   "key": "ad5e61bda7db0919",
+   "out": "single      792 km off, CEP50 66 km, CEP90 3051 km, dropped []\nsearched     23 km off, CEP50 25 km, CEP90 46 km, dropped ['Budapest']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.41
+  },
+  {
+   "title": "One pair's correlation surface: delay against frequency difference",
+   "code": "X, _, fs = H.align(sc.captures)\nrx = [c.receiver for c in sc.captures]\ntau, nu, snr, sigma, (lags, freqs, P) = H.pair_delay(X[0], X[1], fs, H.max_lag_s(rx[0], rx[1]))\nprint(f\"{rx[0].name} after {rx[1].name}: {tau * 1e3:.3f} ms, {nu:+.2f} Hz, peak {snr:.0f} dB over the floor\")\nplt.figure()\nplt.imshow(P, aspect=\"auto\", origin=\"lower\", extent=[lags[0] * 1e3, lags[-1] * 1e3, freqs[0], freqs[-1]])\nplt.xlabel(\"delay, ms\")\nplt.ylabel(\"frequency difference, Hz\")\nplt.show()",
+   "key": "d35069d54341d366",
+   "out": "Utrecht after Munich: 0.121 ms, -0.12 Hz, peak 39 dB over the floor\n",
+   "figs": [
+    "31_kiwi_tdoa-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.52
+  },
+  {
+   "title": "The figure, with the comparison over eight captures (about a minute)",
+   "code": "cmp = H.compare(8, seed=2)\nprint(cmp[\"median\"])\nH.figure(sc, fixes, cmp)\nplt.show()",
+   "key": "1323f0e475e80a42",
+   "out": "{'single': 814.6249802543239, 'searched': 48.32474957944246}\n",
+   "figs": [
+    "31_kiwi_tdoa-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 22.01
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

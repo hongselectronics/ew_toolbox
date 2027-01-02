@@ -1,0 +1,62 @@
+{
+ "name": "36_array_shapes",
+ "file": "36_array_shapes.py",
+ "title": "Arrays on curves and thinned arrays: convex and concave arcs, a ring round a mast, leaving elements out",
+ "about": "",
+ "cells": [
+  {
+   "title": "Flat, convex and concave arcs of 8 patches, steered to 40 degrees",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.array import shaped as S\n\naz = np.linspace(-90, 90, 1801)\nw = S.chebyshev(8, 25.0)\nfor kind in (\"flat\", \"convex\", \"concave\"):\n    pos, nrm = S.arc_array(8, 0.5, 2.5, kind)        # half a wavelength apart on an arc of radius 2.5 wavelengths\n    p = 20 * np.log10(np.abs(S.far_pattern(pos, nrm, w, S.steer(pos, 40.0), az)) + 1e-12)\n    plt.plot(az, p - p.max(), label=kind, ls=\"--\" if kind == \"concave\" else \"-\")\nplt.ylim(-40, 1)\nplt.legend()\nplt.xlabel(\"azimuth, deg\")\nplt.show()",
+   "key": "680b55a0df353f12",
+   "out": "",
+   "figs": [
+    "36_array_shapes-00-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.1
+  },
+  {
+   "title": "A concave arc focuses at its centre with no phase shifts at all",
+   "code": "pos, nrm = S.arc_array(16, 0.5, 5.0, \"concave\")\nfor y in (3.0, 4.0, 5.0, 6.0, 7.0):\n    e = S.near_field_normals(np.array([[0.0, y, 0.0]]), pos, nrm, np.ones(16), np.zeros(16))[0]\n    print(f\"on axis {y:.0f} wl from the arc's middle: |E| = {abs(e):.3f}\")",
+   "key": "a70e279718fda9c4",
+   "out": "on axis 3 wl from the arc's middle: |E| = 1.394\non axis 4 wl from the arc's middle: |E| = 3.044\non axis 5 wl from the arc's middle: |E| = 3.200\non axis 6 wl from the arc's middle: |E| = 2.396\non axis 7 wl from the arc's middle: |E| = 1.600\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Round a mast: a ring with the facing sector switched on, against four flat faces",
+   "code": "cov = S.ring_coverage(64, az_step=2.0)\nprint(f\"ring varies by {cov['ring_ripple_db']:.2f} dB, a flat face loses {cov['face_loss_db']:.2f} dB at 45 deg\")",
+   "key": "c7ade07664fc5efb",
+   "out": "ring varies by 0.12 dB, a flat face loses 1.52 dB at 45 deg\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.43
+  },
+  {
+   "title": "Thinning: half of 100 elements kept at random and by density tapering",
+   "code": "rng = np.random.default_rng(7)\nx = (np.arange(100) - 49.5) * 0.5\nfor keep, label in ((S.thin_random(100, 0.5, rng), \"random\"), (S.thin_density(100, 0.5, rng), \"density-tapered\")):\n    print(f\"{label:16s} {keep.sum()} kept, highest sidelobe {S.peak_sidelobe(x[keep], np.ones(keep.sum())):.1f} dB\")",
+   "key": "96b7638a059862d2",
+   "out": "random           51 kept, highest sidelobe -12.2 dB\ndensity-tapered  51 kept, highest sidelobe -13.7 dB\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.03
+  },
+  {
+   "title": "Both figures (the thinning statistics take about 15 s)",
+   "code": "lines, figs, _ = S.run_conformal()\nlines2, figs2, _ = S.run_thinned()\nprint(\"\\n\".join(lines + lines2))\nplt.show()",
+   "key": "b5949697d80299f4",
+   "out": "8 patches half a wavelength apart, Chebyshev 25 dB; arcs of radius 2.5 wavelengths; far field\n  shape     scan   peak     highest sidelobe   beamwidth   directivity (azimuth plane)\n  flat        0    +0.0      -25.8 dB         15.0 deg    13.56 dB\n  flat       30   +28.9      -23.8 dB         17.0 deg    12.95 dB\n  flat       60   +53.6      -10.9 dB         22.1 deg    10.67 dB\n  convex      0    +0.0      -23.4 dB         16.6 deg    13.11 dB\n  convex     30   +28.7      -18.1 dB         18.5 deg    12.45 dB\n  convex     60   +54.0       -8.4 dB         23.7 deg     9.82 dB\n  concave     0    +0.0      -23.4 dB         16.6 deg    13.11 dB\n  concave    30   +28.7      -18.1 dB         18.5 deg    12.45 dB\n  concave    60   +54.0       -8.4 dB         23.7 deg     9.82 dB\n\n16 patches on a concave arc of radius 5 wavelengths: every element is 5.000 to 5.000 wavelengths from the centre, so equal phases focus there (|E| = 3.200, the sum of magnitudes 3.200)\n\nA ring of 64 patches half a wavelength apart round a mast 10.2 wavelengths across, the facing 120 degrees switched on: directivity 17.1 dB, varying by 0.12 dB over a quarter turn. Four flat faces of 16 each: 16.7 dB at broadside, 1.52 dB less at 45 degrees, where the next face takes over.\nChen and Schmiedel's layouts (Fig. 7.1), patch elements (cos), uniform amplitudes:\n  layout            aperture   highest sidelobe   directivity   (isotropic elements)\n  8 at lambda/2       3.5 wl       -13.4 dB       15.21 dB      ( 9.02 dB)\n  8 at lambda         7.0 wl       -12.5 dB       17.68 dB      ( 9.02 dB)\n  8 uneven            6.5 wl        -9.4 dB       16.04 dB      ( 9.02 dB)\n  15 at lambda/2      7.0 wl       -13.3 dB       17.86 dB      (11.75 dB)\n\n100 elements half a wavelength apart, thinned at random and by density tapering, 200 arrays a fill (highest sidelobe: median, 10th to 90th percentile):\n  kept   random                       density-tapered               average sidelobe  (1-f)/(f N)\n   30%     -8.8 dB ( -10.4 to   -6.9)    -10.0 dB ( -11.5 to   -8.1)     -16.2 dB          -16.3 dB\n   50%    -11.7 dB ( -13.1 to   -9.5)    -14.0 dB ( -15.5 to  -12.3)     -19.9 dB          -20.0 dB\n   70%    -12.9 dB ( -14.9 to  -11.0)    -18.0 dB ( -19.3 to  -16.7)     -23.4 dB          -23.7 dB\n   90%    -13.2 dB ( -14.4 to  -12.0)    -18.8 dB ( -20.0 to  -17.2)     -28.5 dB          -29.5 dB\n",
+   "figs": [
+    "36_array_shapes-04-0.webp",
+    "36_array_shapes-04-1.webp"
+   ],
+   "ok": true,
+   "seconds": 21.81
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

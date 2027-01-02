@@ -1,0 +1,63 @@
+{
+ "name": "18_stap",
+ "file": "18_stap.py",
+ "title": "Space-time adaptive processing for an airborne GMTI radar: clutter ridge, SINR loss, a range-Doppler map",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "from dataclasses import replace\n\nimport matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import stap\nfrom ew_toolbox.stap import demos",
+   "key": "a3c24c0fa562ad38",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The radar, and how many dimensions its clutter fills",
+   "code": "r = stap.Radar()                                      # 8 channels, 10 pulses, beta 1\nprint(f\"beta {r.beta:.2f}; Brennan's rule {stap.brennan_rank(r):.0f}; computed {stap.clutter_rank(r, 0.0)}\")",
+   "key": "45942ab9666a5dab",
+   "out": "beta 1.00; Brennan's rule 17; computed 17\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "SINR loss of the optimum and of three-bin post-Doppler STAP, with a jammer at 40 degrees",
+   "code": "rj = replace(r, jammers_deg=(40.0,), jnr_db=30.0)\ndop = stap.dopplers(rj)\nfig, ax = plt.subplots(figsize=(7, 4), layout=\"constrained\")\nfor name, fn in ((\"optimum\", None), (\"post-Doppler, 3 bins\", stap.post_doppler_weights(rj, 3))):\n    loss = 10 * np.log10(stap.sinr_loss(rj, fn, dop=dop))\n    ax.plot(dop, loss, label=f\"{name}: MDV {stap.mdv(rj, loss, dop):.1f} m/s\")\nax.set_ylim(-50, 2)\nax.set_xlabel(\"Doppler (Hz)\")\nax.set_ylabel(\"SINR loss (dB)\")\nax.legend()",
+   "key": "79c37382cf3ff0ef",
+   "out": "",
+   "figs": [
+    "18_stap-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.16
+  },
+  {
+   "title": "A mover at 8 m/s among clutter, found by post-Doppler STAP",
+   "code": "x = stap.cube(r, 120, targets=[(40, 0.0, 8.0, 0.0)], rng=1)\npower, d = stap.range_doppler(r, x, \"post-doppler\")\ncell, j = np.unravel_index(np.argmax(10 * np.log10(power[:, np.abs(d) > 10])), power[:, np.abs(d) > 10].shape)\nprint(f\"strongest cell away from the clutter notch: range cell {cell}, {d[np.abs(d) > 10][j]:.1f} Hz\")",
+   "key": "aea4cd6b0f0eeba3",
+   "out": "strongest cell away from the clutter notch: range cell 40, 30.0 Hz\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.76
+  },
+  {
+   "title": "The worked scenes from docs/stap.md",
+   "code": "for run in (demos.run_clutter, demos.run_loss, demos.run_map):\n    lines, figs, data = run()\n    print(\"\\n\".join(lines))",
+   "key": "ea8df2121e715c4a",
+   "out": "Clutter of a side-looking radar: 8 channels, 10 pulses, 450 MHz, 50 m/s, clutter 40 dB over noise per element and pulse\n  beta 1                         Brennan's rule N + (M - 1) beta =  17.0; eigenvalues over the noise: 17 (10 dB over: 17) of 80\n  beta 2 (half the PRF)          Brennan's rule N + (M - 1) beta =  26.0; eigenvalues over the noise: 26 (10 dB over: 26) of 80\n  beta 1, ground moving 0.5 m/s  Brennan's rule N + (M - 1) beta =  17.0; eigenvalues over the noise: 32 (10 dB over: 30) of 80\n  the ground's own motion widens the ridge in Doppler and spreads the clutter over more eigenvalues\nSINR loss at broadside for five processors (8 channels x 10 pulses = 80 degrees of freedom); minimum detectable velocity where the loss first beats -5 dB\n  beta 1:\n    optimum                MDV   5.8 m/s, mean loss   -2.1 dB\n    post-Doppler, 3 bins   MDV   6.7 m/s, mean loss   -3.1 dB\n    factored, 1 bin        MDV  35.0 m/s, mean loss  -20.5 dB\n    DPCA                   MDV   8.7 m/s, mean loss   -3.5 dB\n    no adaptation          MDV     never, mean loss  -29.1 dB\n  beta 1.25:\n    optimum                MDV   5.3 m/s, mean loss   -2.4 dB\n    post-Doppler, 3 bins   MDV   6.0 m/s, mean loss   -3.5 dB\n    factored, 1 bin        MDV  34.3 m/s, mean loss  -21.5 dB\n    DPCA                   MDV     never, mean loss  -24.5 dB\n    no adaptation          MDV     never, mean loss  -31.8 dB\n  beta 1, jammer at 40 deg, 30 dB:\n    optimum                MDV   5.8 m/s, mean loss   -2.2 dB\n    post-Doppler, 3 bins   MDV   6.7 m/s, mean loss   -3.2 dB\n    factored, 1 bin        MDV  35.0 m/s, mean loss  -20.7 dB\n    DPCA                   MDV     never, mean loss  -22.9 dB\n    no adaptation          MDV     never, mean loss  -29.2 dB\n  sample-matrix inversion, average SINR against optimum (Reed-Mallett-Brennan in brackets): K 100: 0.218 (0.218), K 160: 0.507 (0.509), K 400: 0.803 (0.803)\nRange-Doppler map, 120 range cells, covariance trained on up to 160 cells round each; movers at 8 m/s, 25 m/s, 0 dB per element and pulse\n  no adaptation             8 m/s: -17.0 dB over its Doppler column's median, -24.5 dB over the next strongest cell\n  no adaptation            25 m/s:  -2.5 dB over its Doppler column's median, -11.5 dB over the next strongest cell\n  post-Doppler, 3 bins      8 m/s: +18.0 dB over its Doppler column's median, +10.4 dB over the next strongest cell\n  post-Doppler, 3 bins     25 m/s: +18.4 dB over its Doppler column's median,  +7.9 dB over the next strongest cell\n  full STAP                 8 m/s: +19.0 dB over its Doppler column's median,  +9.7 dB over the next strongest cell\n  full STAP                25 m/s: +17.6 dB over its Doppler column's median,  +4.5 dB over the next strongest cell\n  with about 115 training cells, estimation costs the full 80-weight processor 5.0 dB and the 24-weight post-Doppler one 1.0 dB (Reed-Mallett-Brennan), which is why the smaller one can come out ahead\n",
+   "figs": [
+    "18_stap-04-0.webp",
+    "18_stap-04-1.webp",
+    "18_stap-04-2.webp"
+   ],
+   "ok": true,
+   "seconds": 3.09
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

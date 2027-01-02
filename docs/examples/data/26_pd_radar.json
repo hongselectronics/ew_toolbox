@@ -1,0 +1,72 @@
+{
+ "name": "26_pd_radar",
+ "file": "26_pd_radar.py",
+ "title": "An airborne pulse-Doppler radar from its own side: blind zones of a PRF set, the folded ground clutter,",
+ "about": "detection over the ground, one simulated dwell with ambiguity resolution, and the pulse train as ESM hears it.",
+ "cells": [
+  {
+   "title": "The radar and its PRFs",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.deinterleave.analysis import classify_pri\nfrom ew_toolbox.pdradar import core as P\nfrom ew_toolbox.pdradar import sim as S\n\nradar, prfs, m = P.preset(\"medium\")          # or \"low\", \"high\"\nradar = radar.but(speed_ms=250, alt_m=6000, look_az_deg=0, look_el_deg=-4)\nfor p in prfs:\n    print(f\"{p / 1e3:6.2f} kHz  {P.prf_class(radar, p):6s}  range folds every {float(P.unambiguous_range(p)) / 1e3:5.1f} km,\"\n          f\" speed every {float(P.blind_speed(radar, p)):6.1f} m/s\")",
+   "key": "0bf99d64f563df92",
+   "out": "  8.15 kHz  medium  range folds every  18.4 km, speed every  122.2 m/s\n  8.45 kHz  medium  range folds every  17.7 km, speed every  126.7 m/s\n  8.90 kHz  medium  range folds every  16.8 km, speed every  133.4 m/s\n 11.15 kHz  medium  range folds every  13.4 km, speed every  167.1 m/s\n 11.65 kHz  medium  range folds every  12.9 km, speed every  174.6 m/s\n 14.00 kHz  medium  range folds every  10.7 km, speed every  209.9 m/s\n 15.45 kHz  medium  range folds every   9.7 km, speed every  231.6 m/s\n 17.95 kHz  medium  range folds every   8.4 km, speed every  269.1 m/s\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.02
+  },
+  {
+   "title": "Blind zones: how many PRFs see each range and closing speed",
+   "code": "R = np.linspace(2e3, 150e3, 300)\nV = np.linspace(-400, 1000, 281)\nvis = P.visibility(radar, prfs, R, V)\nplt.imshow(vis.T, origin=\"lower\", aspect=\"auto\", extent=[R[0] / 1e3, R[-1] / 1e3, V[0], V[-1]], cmap=\"cividis\")\nplt.colorbar(label=\"PRFs that see it\")\nplt.xlabel(\"range (km)\")\nplt.ylabel(\"closing speed (m/s)\")\nplt.title(f\"seen by {m} or more: {100 * (vis >= m).mean():.1f} %\")\nplt.show()",
+   "key": "a22bfa1a0e9fc6ea",
+   "out": "",
+   "figs": [
+    "26_pd_radar-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.15
+  },
+  {
+   "title": "Ground clutter folded into the first PRF",
+   "code": "fm = P.clutter_map(radar, prfs[0])\nplt.imshow(10 * np.log10(np.maximum(fm.cnr, 1e-3)), origin=\"lower\", aspect=\"auto\", cmap=\"magma\", vmin=-10,\n           extent=[0, fm.prf / 1e3, 0, fm.cnr.shape[0] * fm.gate_m / 1e3])\nplt.colorbar(label=\"clutter-to-noise (dB)\")\nplt.xlabel(\"Doppler (kHz, folded)\")\nplt.ylabel(\"range (km, folded)\")\nplt.show()",
+   "key": "bb24503637c6b3b8",
+   "out": "",
+   "figs": [
+    "26_pd_radar-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.13
+  },
+  {
+   "title": "Detection over the ground, 5 m2, 3 of 8",
+   "code": "det = P.detection(radar, prfs, R, V, rcs_m2=5.0, m=m)\nplt.imshow(det.pd.T, origin=\"lower\", aspect=\"auto\", extent=[R[0] / 1e3, R[-1] / 1e3, V[0], V[-1]], vmin=0, vmax=1)\nplt.colorbar(label=\"probability of detection\")\nplt.xlabel(\"range (km)\")\nplt.ylabel(\"closing speed (m/s)\")\nplt.show()",
+   "key": "e96daeb20f952ea9",
+   "out": "",
+   "figs": [
+    "26_pd_radar-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.39
+  },
+  {
+   "title": "One dwell: detect in each PRF, resolve across them",
+   "code": "targets = [S.Target(35e3, 600, 5), S.Target(22e3, 120, 3), S.Target(48e3, -150, 10)]\nres = S.run(radar, prfs, targets, m, seed=0)\nprint(\"\\n\".join(res.lines()))",
+   "key": "0e774b25f5d40e5c",
+   "out": "  target  35.00 km   +600 m/s  5.0 m2: found at  35.00 km,   +600 m/s (3 PRFs)\n  target  22.00 km   +120 m/s  3.0 m2: found at  22.03 km,   +120 m/s (5 PRFs)\n  target  48.00 km   -150 m/s 10.0 m2: found at  47.97 km,   -149 m/s (3 PRFs)\n  ghost    5.25 km   -148 m/s (3 PRFs)\n  ghost   22.11 km   -148 m/s (3 PRFs)\n  11 detections over 8 PRFs, 5 resolved points, 2 ghosts\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.24
+  },
+  {
+   "title": "The pulse train, as an ESM receiver would classify it",
+   "code": "pdws = S.pulse_train(radar, prfs, dwells=2)\nprint(classify_pri(pdws.toa, toa_noise_s=10e-9).describe())",
+   "key": "025ea1722ae30505",
+   "out": "dwell & switch: PRIs 56, 123, 118, 112, 90, 86, 71, 65 us, about 76 pulses per dwell\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

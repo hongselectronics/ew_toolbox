@@ -1,0 +1,62 @@
+{
+ "name": "16_sea_clutter_cfar",
+ "file": "16_sea_clutter_cfar.py",
+ "title": "Ships in sea clutter: K-distributed sea, CFAR false alarms, a generalized-gamma fit, and the double threshold",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import cfar\nfrom ew_toolbox.cfar import demos",
+   "key": "485dac47f388217f",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "A spiky sea, and a cell-averaging CFAR run along it",
+   "code": "rng = np.random.default_rng(1)\nx = cfar.k_clutter(shape=0.5, size=20_000, rng=rng)\nhits, thr = cfar.ca_cfar(x, guard=2, train=16, pfa=1e-4)\nfig, ax = plt.subplots(figsize=(9, 3.5), layout=\"constrained\")\nax.semilogy(x[:2000], lw=0.5, label=\"clutter power\")\nax.semilogy(thr[:2000], lw=1, label=\"CA-CFAR threshold\")\nax.axhline(cfar.k_threshold(1e-4, 0.5), color=\"k\", ls=\"--\", lw=0.8, label=\"K-law threshold\")\nax.legend(fontsize=8)\nprint(f\"CA-CFAR false alarms {hits.mean():.1e} for a design of 1e-4\")",
+   "key": "e5c91b2a78e2dce6",
+   "out": "CA-CFAR false alarms 1.6e-02 for a design of 1e-4\n",
+   "figs": [
+    "16_sea_clutter_cfar-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.3
+  },
+  {
+   "title": "Fit a generalized gamma to amplitudes and read its threshold",
+   "code": "g = cfar.ggd_fit(np.sqrt(x))\nprint(g, \"threshold for 1e-4:\", round(g.threshold(1e-4), 2))",
+   "key": "0c20fae78bfaab05",
+   "out": "GGD(nu=1.0343632946810524, kappa=0.9464401374374429, sigma=0.7114959031839723) threshold for 1e-4: 6.31\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "A weak ship along 64 pulses of one range cell, among 200 clutter-only cells",
+   "code": "L, K = 64, 200\namps = cfar.GGD(2.0, 1.0, 1.0).sample((L, K), rng) * np.exp(2j * np.pi * rng.uniform(size=(L, K)))\namps[:, 100] += 1.6                                  # about 4 dB per pulse over the clutter\nhits, det = cfar.edt_detect(np.abs(amps), pfa=1e-4, pfa1=0.2)\nprint(\"range cells declared:\", np.where(hits)[0])",
+   "key": "073c7ebd8b9992cc",
+   "out": "range cells declared: [100]\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 3.94
+  },
+  {
+   "title": "The worked scenes from docs/cfar.md",
+   "code": "for run in (demos.run_clutter, demos.run_edt):\n    lines, figs, data = run()\n    print(\"\\n\".join(lines))",
+   "key": "d8269f1ca1d8557c",
+   "out": "CFAR in K-distributed sea clutter, designed for Pfa 0.0001 (32 training cells, 2 guard cells each side)\n  Gaussian       texture over    1 cell : CA 9.2e-05, OS 1.1e-04, K-law threshold (9.6 dB over the mean) 9.3e-05\n  Gaussian       texture over 1000 cells: CA 9.1e-05, OS 1.1e-04, K-law threshold (9.6 dB over the mean) 8.1e-05\n  K, shape 4     texture over    1 cell : CA 1.4e-03, OS 1.6e-03, K-law threshold (11.9 dB over the mean) 8.8e-05\n  K, shape 4     texture over 1000 cells: CA 9.8e-05, OS 1.1e-04, K-law threshold (11.9 dB over the mean) 1.2e-04\n  K, shape 1     texture over    1 cell : CA 7.6e-03, OS 1.1e-02, K-law threshold (14.5 dB over the mean) 9.6e-05\n  K, shape 1     texture over 1000 cells: CA 1.2e-04, OS 1.3e-04, K-law threshold (14.5 dB over the mean) 1.3e-04\n  K, shape 0.5   texture over    1 cell : CA 1.5e-02, OS 2.7e-02, K-law threshold (16.3 dB over the mean) 9.6e-05\n  K, shape 0.5   texture over 1000 cells: CA 1.4e-04, OS 1.5e-04, K-law threshold (16.3 dB over the mean) 1.5e-04\n  spikes that change from cell to cell defeat the averaging; a sea whose texture changes slowly is followed by the training cells\nA ship trace in one range cell of 64 pulses, clutter amplitude GGD(nu=2.0, kappa=1.0, sigma=1.0), Pfa 1e-06 per range cell\n  the double threshold's false-alarm rate, designed for 1e-4: measured 9.40e-05\n  signal-to-clutter per pulse needed for Pd 0.5:\n    trace on 64 of 64 pulses: double threshold   5.2 dB (Pfa1 0.005),   1.5 dB (Pfa1 0.2); one threshold per cell   8.0; whole-window sum  -1.5\n    trace on 16 of 64 pulses: double threshold   7.2 dB (Pfa1 0.005),   5.2 dB (Pfa1 0.2); one threshold per cell   9.4; whole-window sum   4.6\n    trace on  4 of 64 pulses: double threshold   9.6 dB (Pfa1 0.005),   9.2 dB (Pfa1 0.2); one threshold per cell  10.8; whole-window sum  10.6\n  when the trace fills the window, summing every cell wins; the double threshold wins when the trace is short\n",
+   "figs": [
+    "16_sea_clutter_cfar-04-0.webp",
+    "16_sea_clutter_cfar-04-1.webp"
+   ],
+   "ok": true,
+   "seconds": 22.47
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

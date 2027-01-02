@@ -1,0 +1,59 @@
+{
+ "name": "02_deinterleaving",
+ "file": "02_deinterleaving.py",
+ "title": "Pulse deinterleaving: build an interleaved pulse stream, sort it, score the result",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.deinterleave import DeinterleaveConfig, Emitter, Receiver, Scenario, deinterleave, score",
+   "key": "7e49b41c2abdda7f",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.38
+  },
+  {
+   "title": "Three emitters: constant, staggered and jittered PRI",
+   "code": "sc = Scenario(\n    emitters=[\n        Emitter(\"A\", \"constant\", [313e-6], 9.0e9, 1e-6),\n        Emitter(\"B\", \"stagger\", [410e-6, 470e-6, 530e-6], 5.6e9, 1e-6),\n        Emitter(\"C\", \"jitter\", [829e-6], 11.7e9, 14e-6, jitter_frac=0.05),\n    ],\n    receiver=Receiver(miss_prob=0.05, spurious_rate_hz=1000),\n    duration_s=0.2, seed=1,\n)\npdws = sc.generate()\nprint(f\"{len(pdws.toa)} pulses, {np.sum(pdws.label < 0)} of them spurious\")",
+   "key": "b51b97e974a4c715",
+   "out": "1419 pulses, 187 of them spurious\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "Sort with SDIF and score against the truth",
+   "code": "result = deinterleave(pdws, \"sdif\", DeinterleaveConfig(presort=True))\nprint(score(sc, pdws.label, result))",
+   "key": "acaad9f687efaa6c",
+   "out": "Score(ari=0.9994648449609125, pulse_accuracy=np.float64(0.9991883116883117), recovery=1.0, n_true=3, n_pred=3, n_recovered=3, n_false=0, pri_rel_err=6.065142616494397e-08, assigned_frac=0.9991883116883117)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 3.92
+  },
+  {
+   "title": "Time of arrival against frequency, coloured by the sorted label",
+   "code": "fig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")\nax.scatter(pdws.toa * 1e3, pdws.freq / 1e9, c=result.labels, s=4, cmap=\"tab10\")\nax.set_xlabel(\"time of arrival (ms)\")\nax.set_ylabel(\"frequency (GHz)\")\nax.set_title(\"Pulses coloured by the deinterleaver's label (-1: not assigned)\")",
+   "key": "54b3357b6ce21bd5",
+   "out": "",
+   "figs": [
+    "02_deinterleaving-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.15
+  },
+  {
+   "title": "Try the other methods on the same pulses",
+   "code": "from ew_toolbox.deinterleave import METHODS  # noqa: E402\n\nfor method in METHODS:\n    print(method, score(sc, pdws.label, deinterleave(pdws, method, DeinterleaveConfig(presort=True))))",
+   "key": "833964991b95cab2",
+   "out": "cdif Score(ari=0.9994648449609125, pulse_accuracy=np.float64(0.9991883116883117), recovery=1.0, n_true=3, n_pred=3, n_recovered=3, n_false=0, pri_rel_err=6.065142616494397e-08, assigned_frac=0.9991883116883117)\nsdif Score(ari=0.9994648449609125, pulse_accuracy=np.float64(0.9991883116883117), recovery=1.0, n_true=3, n_pred=3, n_recovered=3, n_false=0, pri_rel_err=6.065142616494397e-08, assigned_frac=0.9991883116883117)\npri_transform Score(ari=0.9390811171331549, pulse_accuracy=np.float64(0.8198051948051948), recovery=0.6666666666666666, n_true=3, n_pred=2, n_recovered=2, n_false=0, pri_rel_err=7.326906134122483e-08, assigned_frac=0.8198051948051948)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 10.94
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

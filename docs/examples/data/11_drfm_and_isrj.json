@@ -1,0 +1,63 @@
+{
+ "name": "11_drfm_and_isrj",
+ "file": "11_drfm_and_isrj.py",
+ "title": "DRFM spurs and interrupted-sampling repeater jamming against a linear-FM radar",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import drfm\nfrom ew_toolbox.drfm import demos",
+   "key": "ce51586914ac6055",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Spurs of a phase DRFM: the k-th harmonic 20 log10|k| down",
+   "code": "for bits in (2, 3, 4):\n    worst = list(drfm.phase_spurs_dbc(bits).items())[0]\n    print(f\"{bits} bits: worst spur at harmonic {worst[0]:+d}, {worst[1]:.1f} dBc\")\nlines, figs, spurs = demos.run_spurs()\nprint(\"\\n\".join(lines))",
+   "key": "75b04f0731736754",
+   "out": "2 bits: worst spur at harmonic -3, -9.5 dBc\n3 bits: worst spur at harmonic -7, -16.9 dBc\n4 bits: worst spur at harmonic -15, -23.5 dBc\nPhase DRFM on a tone: spurs at (1 + m 2^n) times its frequency, the k-th 20 log10|k| dB down (Pace, eq. 2.1)\n  1 bit : strongest spur harmonic +3, -9.5 dBc expected, -9.8 measured; signal over quantisation error 1.4 dB\n  2 bits: strongest spur harmonic -3, -9.5 dBc expected, -9.7 measured; signal over quantisation error 7.0 dB\n  3 bits: strongest spur harmonic -7, -16.9 dBc expected, -17.3 measured; signal over quantisation error 12.9 dB\n  4 bits: strongest spur harmonic -15, -23.5 dBc expected, -24.2 measured; signal over quantisation error 18.9 dB\n  (one bit also mirrors the tone at -f at full strength: a binary phase cannot tell up from down)\n",
+   "figs": [
+    "11_drfm_and_isrj-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.3
+  },
+  {
+   "title": "A radar's chirp and what an interrupted-sampling repeater sends back",
+   "code": "chirp = drfm.Chirp(bandwidth_hz=10e6, width_s=50e-6, fs_hz=40e6)\npulse = chirp.samples()\njam = drfm.isrj(pulse, chirp.fs_hz, period_s=5e-6, width_s=1e-6)\nt_us = np.arange(chirp.n) / chirp.fs_hz * 1e6\nfig, ax = plt.subplots(figsize=(9, 3), layout=\"constrained\")\nax.plot(t_us, pulse.real, lw=0.6, label=\"radar pulse\")\nax.plot(t_us, jam.real, lw=0.8, label=\"repeater: each 1 us slice sent back 1 us later\")\nax.set_xlim(0, 15)\nax.set_xlabel(\"time (us)\")\nax.legend(fontsize=8)",
+   "key": "c4231ef4e751020f",
+   "out": "",
+   "figs": [
+    "11_drfm_and_isrj-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.09
+  },
+  {
+   "title": "The radar's matched filter turns it into a row of false targets",
+   "code": "for t in drfm.false_targets(chirp, 5e-6, 1e-6):\n    print(f\"order {t['order']:+d}: {t['range_m']:+6.0f} m, {t['db']:6.1f} dB re a full repeat\")",
+   "key": "9d5dfd783c407424",
+   "out": "order -3:   +600 m,  -19.9 dB re a full repeat\norder -2:   +450 m,  -16.4 dB re a full repeat\norder -1:   +300 m,  -14.6 dB re a full repeat\norder +0:   +150 m,  -14.0 dB re a full repeat\norder +1:     +0 m,  -14.6 dB re a full repeat\norder +2:   -150 m,  -16.4 dB re a full repeat\norder +3:   -300 m,  -19.9 dB re a full repeat\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The worked scene: jamming 20 dB over the echo, then the slices blanked",
+   "code": "lines, figs, isrj = demos.run_isrj(js_db=20.0)\nprint(\"\\n\".join(lines))",
+   "key": "f9774ea3e19ce94e",
+   "out": "Linear-FM pulse: 10 MHz in 50 us (15 m); repeater samples 1 us of every 5 us and sends it back once\n  false targets every 1.00 us = 150 m; the strongest 1 us (150 m) behind the target, 14.0 dB below a full repeat\n  echo 5 dB over noise per sample, jamming 20 dB over the echo per sample:\n    order -3:    +600 m, expected   +0.1 dB re the echo, measured   -0.8\n    order -2:    +450 m, expected   +3.6 dB re the echo, measured   +2.6\n    order -1:    +300 m, expected   +5.4 dB re the echo, measured   +4.5\n    order +0:    +150 m, expected   +6.0 dB re the echo, measured   +6.0\n    order +1:      -0 m, expected   +5.4 dB re the echo, measured   +7.5  (on the echo itself)\n    order +2:    -150 m, expected   +3.6 dB re the echo, measured   +3.7\n    order +3:    -300 m, expected   +0.1 dB re the echo, measured   -0.0\n  blanking where the envelope jumps keeps 75 % of the pulse: the echo loses 2.5 dB\n  at the strongest false target (+150 m): +6.0 dB before, -13.4 after; of that, the jamming left -180.0 and the blanking's own comb on the echo -13.3\n",
+   "figs": [
+    "11_drfm_and_isrj-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.19
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

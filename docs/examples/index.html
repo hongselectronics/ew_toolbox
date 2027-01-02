@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EW Toolbox · Examples</title>
+<meta name="description" content="Run EW Toolbox's example scripts in your browser, cell by cell, before you install anything: calculators, deinterleaving, HF propagation, geolocation, direction finding, radar, SAR, signal identification and more.">
+<link rel="icon" href="../demo/brand/ew-toolbox-logo.webp">
+<link rel="stylesheet" href="../echo/echo.css">
+<link rel="stylesheet" href="../lab/lab.css">
+<link rel="stylesheet" href="examples.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><a href="../"><b>EW TOOLBOX</b></a><span>Examples</span></div>
+  <p class="lede">The example scripts, cell by cell. Read the saved output, or press Run to run it here, then change the code and run it again.</p>
+  <p id="status" class="status" role="status">Python loads on your first Run</p>
+</header>
+
+<main class="exg">
+  <nav class="side ex-list" aria-label="Examples">
+    <input id="filter" type="search" placeholder="Filter examples" aria-label="Filter examples">
+    <ol id="list"></ol>
+  </nav>
+  <section class="ex-main">
+    <div id="head"></div>
+    <div id="cells"></div>
+  </section>
+</main>
+
+<footer class="foot">Each script is the one in <a href="https://github.com/hongselectronics/ew_toolbox/tree/main/examples"><code>examples/</code></a>, run here with
+  <a href="https://pyodide.org">Pyodide</a> (Python 3.14 in the browser) and the toolbox from its latest release. Saved outputs come from desktop Python.
+  <code>pip install "git+https://github.com/hongselectronics/ew_toolbox"</code> and open the scripts in Spyder to run them at full speed.</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+{
+ "name": "38_hf_fading",
+ "file": "38_hf_fading.py",
+ "title": "HF fading channels: the Watterson model of ITU-R F.1487, and what it does to the signal identifier",
+ "about": "",
+ "cells": [
+  {
+   "title": "The presets: two paths, a delay apart, each fading with a Gaussian Doppler spectrum",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.hf import fading as F\n\nfor name in (\"good\", \"moderate\", \"poor\", \"flutter\", \"mid-disturbed\"):\n    d, s = F.CHANNELS[name]\n    print(f\"{name:14s} delay {d * 1e3:4.1f} ms, spread {s:5.1f} Hz: notches every {1 / d:5.0f} Hz\")",
+   "key": "1f5fe79b643c11af",
+   "out": "good           delay  0.5 ms, spread   0.1 Hz: notches every  2000 Hz\nmoderate       delay  1.0 ms, spread   0.5 Hz: notches every  1000 Hz\npoor           delay  2.0 ms, spread   1.0 Hz: notches every   500 Hz\nflutter        delay  0.5 ms, spread  10.0 Hz: notches every  2000 Hz\nmid-disturbed  delay  2.0 ms, spread   1.0 Hz: notches every   500 Hz\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "One path's tap: Rayleigh in amplitude, with the spectrum's width set by the spread",
+   "code": "g = F.tap(int(120 * 200), 200.0, 1.0, rng=1)\nplt.plot(np.arange(len(g)) / 200, 20 * np.log10(np.abs(g)))\nplt.ylim(-30, 10)\nplt.xlabel(\"time, s\")\nplt.ylabel(\"|tap|, dB\")\nplt.show()",
+   "key": "0a72f6b322a0bf12",
+   "out": "",
+   "figs": [
+    "38_hf_fading-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.09
+  },
+  {
+   "title": "A signal through the poor channel (2 ms, 1 Hz)",
+   "code": "from ew_toolbox.modclass import identify as I\nfrom ew_toolbox.modclass import signals as S\n\nx, fs, truth = S.make(\"QPSK\", 20, np.random.default_rng(2), channel=\"poor\")\nprint(I.identify(x, fs).summary())",
+   "key": "7233d7fdc194f2da",
+   "out": "QAM 92%: bandwidth 1409 Hz, symbol rate 1201 Bd. The fourth power has a line 43 dB up; the symbols' C42 is -0.59 (16QAM -0.68, QPSK -1)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.0
+  },
+  {
+   "title": "The channel's response over time: notches 500 Hz apart, moving",
+   "code": "t, f, H = F.response(8000.0, \"poor\", seconds=20.0, rng=3)\nplt.imshow(H.T, origin=\"lower\", aspect=\"auto\", extent=[t[0], t[-1], f[0], f[-1]], vmin=-25, vmax=5)\nplt.xlabel(\"time, s\")\nplt.ylabel(\"Hz\")\nplt.show()",
+   "key": "60374617dd44562b",
+   "out": "",
+   "figs": [
+    "38_hf_fading-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.08
+  },
+  {
+   "title": "The figure, and a short recognition table (a few minutes; pass curves=False to skip it)",
+   "code": "lines, figs, _ = F.run(trials=4)\nprint(\"\\n\".join(lines))\nplt.show()",
+   "key": "974b18a7bf5d0fc0",
+   "out": "Watterson two-path channels (ITU-R F.1487 Table 1, CCIR 520 names):\n  name                  delay     spread    notches every   fades about every\n  good                   0.5 ms     0.1 Hz      2000 Hz        10.00 s\n  moderate               1.0 ms     0.5 Hz      1000 Hz         2.00 s\n  poor                   2.0 ms     1.0 Hz       500 Hz         1.00 s\n  flutter                0.5 ms    10.0 Hz      2000 Hz         0.10 s\n  low-disturbed          6.0 ms    10.0 Hz       167 Hz         0.10 s\n  high-disturbed         7.0 ms    30.0 Hz       143 Hz         0.03 s\n\nCheck: a tap with a 1 Hz spread has a Doppler spectrum of standard deviation 0.513 Hz (0.5 expected); mean power 0.997; |g| below -10 dB 9.0% of the time (Rayleigh: 9.5%)\n\nSignal identifier, share named right (4 trials a point, SNR in the occupied bandwidth):\n  class              white noise            good        moderate            poor\n                   at 10 / 30 dB   at 10 / 30 dB   at 10 / 30 dB   at 10 / 30 dB\n  BPSK              100 / 100 %     75 /  75 %    100 /  75 %    100 / 100 %\n  QPSK              100 / 100 %      0 /   0 %      0 /   0 %      0 /   0 %\n  OQPSK             100 / 100 %     50 / 100 %    100 /  25 %     75 /  75 %\n  8PSK              100 / 100 %      0 /   0 %     75 /  25 %     75 /  75 %\n  QAM               100 / 100 %     50 /  50 %      0 /  25 %      0 /  75 %\n  MSK               100 / 100 %      0 /   0 %      0 /   0 %      0 /   0 %\n  2FSK              100 / 100 %      0 /   0 %      0 /   0 %      0 /   0 %\n  4FSK              100 / 100 %      0 /   0 %      0 /   0 %      0 /   0 %\n  MFSK              100 / 100 %      0 /   0 %      0 /   0 %      0 /   0 %\n  Multicarrier      100 / 100 %     25 /  75 %    100 / 100 %    100 / 100 %\n  CW                100 / 100 %     75 / 100 %    100 / 100 %    100 / 100 %\n  SSB               100 / 100 %    100 / 100 %    100 / 100 %    100 / 100 %\n  AM                 75 / 100 %    100 / 100 %     75 /  25 %     25 /  50 %\n  FM                100 / 100 %     25 /   0 %      0 /   0 %      0 /   0 %\n  Chirp             100 / 100 %    100 / 100 %    100 / 100 %    100 / 100 %\n",
+   "figs": [
+    "38_hf_fading-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 479.18
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

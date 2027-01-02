@@ -1,0 +1,50 @@
+{
+ "name": "29_stagger_dsr",
+ "file": "29_stagger_dsr.py",
+ "title": "Separate staggered emitters that share frequency and pulse width by their frames, from times of arrival alone",
+ "about": "",
+ "cells": [
+  {
+   "title": "Three staggered emitters, interleaved, with misses and false pulses",
+   "code": "import matplotlib.pyplot as plt\n\nfrom ew_toolbox.deinterleave import sparse as S\n\nscene = S.staggered_scene(n_emitters=3, miss=0.1, spurious=0.1, seed=1)\nfor f, p in zip(scene.frames_s, scene.patterns_s):\n    print(f\"true frame {f * 1e6:7.2f} us, cycle\", [round(v * 1e6, 2) for v in p])",
+   "key": "0e9344f33b5aaad4",
+   "out": "true frame  442.61 us, cycle [154.06, 57.3, 153.84, 77.42]\ntrue frame  367.66 us, cycle [100.23, 67.11, 51.32, 148.99]\ntrue frame  224.89 us, cycle [117.27, 107.63]\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.02
+  },
+  {
+   "title": "Separate them",
+   "code": "res = S.deinterleave_dsr(scene.toa, S.DSRConfig(frame_min_s=100e-6, frame_max_s=1e-3))\nfor f, p in zip(res.frames_s, res.patterns_s):\n    print(f\"found frame {f * 1e6:7.2f} us, cycle\", [round(v * 1e6, 2) for v in p])\nprint(S.score_labels(scene.labels, res.labels))",
+   "key": "50b1262401c13b2f",
+   "out": "found frame  224.89 us, cycle [117.28, 107.61]\nfound frame  367.66 us, cycle [67.13, 51.34, 148.96, 100.24]\nfound frame  442.61 us, cycle [154.09, 57.3, 153.83, 77.39]\n{'ari': 0.8725278011413732, 'f1': [np.float64(0.9500531349628055), np.float64(0.9614740368509213), np.float64(0.9418960244648318)], 'recovered': 3, 'emitters': 3}\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.0
+  },
+  {
+   "title": "The picture: autocovariance fit, coefficients, each emitter folded on its frame",
+   "code": "S.figure(scene, res)\nplt.show()",
+   "key": "68eb9c0df789af9b",
+   "out": "",
+   "figs": [
+    "29_stagger_dsr-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.34
+  },
+  {
+   "title": "Against the histogram methods (a few scenes; slower)",
+   "code": "print(S.compare(n_emitters=3, miss=0.1, spurious=0.1, trials=3))",
+   "key": "e71971ec8c3b65e2",
+   "out": "{'dsr': {'recovered': 8, 'emitters': 9, 'ari': 0.7817088363025664, 'share': 0.8888888888888888}, 'sdif': {'recovered': 0, 'emitters': 9, 'ari': 0.017323113985300276, 'share': 0.0}, 'pri_transform': {'recovered': 0, 'emitters': 9, 'ari': 0.002390883311629942, 'share': 0.0}}\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 5.22
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

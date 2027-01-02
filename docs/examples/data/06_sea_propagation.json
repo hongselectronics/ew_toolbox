@@ -1,0 +1,54 @@
+{
+ "name": "06_sea_propagation",
+ "file": "06_sea_propagation.py",
+ "title": "Propagation over the sea: two rays on a rough curved sea, ducts, the parabolic equation, fading",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import sea\nfrom ew_toolbox.sea import demos",
+   "key": "ad34aa3c396c4ffb",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.19
+  },
+  {
+   "title": "One link: 5.8 GHz from a 25 m mast to a 4 m deck, 7.7 m/s wind",
+   "code": "path = sea.SeaPath(5.8e9, 25.0, 4.0, pol=\"H\", wind_ms=7.7)\nd = np.linspace(200.0, 40e3, 2000)\nloss = sea.path_loss_db(path, d)\nfree = 20 * np.log10(4 * np.pi * d * 5.8e9 / 299_792_458.0)\nfig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")\nax.plot(d / 1e3, free, color=\"0.5\", lw=1, label=\"free space\")\nax.plot(d / 1e3, loss, label=\"two rays over the sea, then diffraction\")\nax.invert_yaxis()\nax.set_xlabel(\"range (km)\")\nax.set_ylabel(\"path loss (dB)\")\nax.legend()\nax.grid(alpha=0.3)\nprint(f\"radio horizon {sea.horizon_m(25.0, 4.0) / 1e3:.1f} km\")",
+   "key": "c84ebcefc3bf6312",
+   "out": "radio horizon 28.9 km\n",
+   "figs": [
+    "06_sea_propagation-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.33
+  },
+  {
+   "title": "The same link in a 15 m evaporation duct",
+   "code": "ducted = sea.SeaPath(5.8e9, 25.0, 4.0, pol=\"H\", wind_ms=7.7, duct_m=15.0)\nax.plot(d / 1e3, sea.path_loss_db(ducted, d), label=\"with a 15 m evaporation duct\")\nax.legend()\nfig",
+   "key": "aded4f183beb1bc4",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.31
+  },
+  {
+   "title": "The worked scenes from docs/sea.md: each returns (lines, figures, data)",
+   "code": "for run in (demos.run_link, demos.run_coverage, demos.run_fading):\n    lines, figs, data = run()\n    print(\"\\n\".join(lines))",
+   "key": "1e282d72b2f1a2e7",
+   "out": "Over-sea link at 5800 MHz, antennas 25 m and 4 m, H polarization, wind 7.7 m/s\n  wavelength 5.17 cm; sea wave height (1 sigma) 0.30 m\n  outermost null                  3.87 km\n  break distance                  7.74 km\n  0.6 Fresnel clearance lost     13.73 km\n  radio horizon                  28.85 km\n  deepest null inside the break distance: 3.76 km (flat sea: 3.87 km)\n\n  range km   free space   two rays flat   ray model   parabolic eq.\n         1        107.7           110.6       109.4            110.9\n         2        113.7           121.4       118.8            119.5\n         5        121.7           119.4       118.7            118.5\n        10        127.7           122.3       123.7            123.6\n        15        131.2           128.0       132.7            132.1\n        20        133.7           132.6       141.1            140.5\n        25        135.7           136.3       149.0            148.9\n        30        137.3           139.3       156.9            157.4\n        40        139.8           144.2       174.8            174.8\n  (basic transmission loss in dB between isotropic antennas)\nCoverage at 10000 MHz from an antenna 10 m above the sea (parabolic equation, horizontal polarization, smooth sea)\n  propagation factor in dB at the antenna's own height:\n  range km       standard     duct 15 m\n        10            5.5         -10.0\n        20           -6.0           2.4\n        30          -23.0           4.0\n        40          -41.4           4.9\n        60          -79.6           6.3\n        80         -118.3           7.5\n  a 15 m evaporation duct traps frequencies above roughly 1.8 GHz\n  radio horizon for a target at the antenna's height: 26.1 km\nSmall-scale fading over the sea: two rays with the path difference jittered by 0.39 cm (Dahman et al. 2019), 4 h at 10 samples/s, SNR 20 dB\n  band        within 1 dB   2 dB   5 dB    (measured)\n  1.39 GHz          86 %    96 %   100 %    (83 / 96 / 99 %)\n  4.50 GHz          57 %    77 %    96 %    (32 / 61 / 93 %)\n",
+   "figs": [
+    "06_sea_propagation-03-0.webp",
+    "06_sea_propagation-03-1.webp",
+    "06_sea_propagation-03-2.webp"
+   ],
+   "ok": true,
+   "seconds": 20.96
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

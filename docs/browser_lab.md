@@ -11,6 +11,21 @@ Nothing is installed and nothing leaves your computer: [Pyodide](https://pyodide
 WebAssembly, with NumPy and Matplotlib) comes from jsDelivr, once, and the package comes from this site as a zip
 (`docs/lab/ew_toolbox.zip`). Python runs in a Web Worker, so the page stays live while it computes.
 
+## The examples
+
+**[The examples gallery](https://hongselectronics.github.io/ew_toolbox/examples/)** shows every script in
+`examples/` as its `# %%` cells, with the output each cell gave in desktop Python. Run runs a cell here, in the same
+Pyodide worker as the lab, after any cells before it that have not run yet; the variables stay between cells, as in
+Spyder, until Reset. The code can be changed before running it. Each script also opens in Colab (a notebook made from
+it, whose first cell installs the toolbox) and downloads as the `.py`.
+
+One script cannot run in a tab: `34_spyserver.py` starts a local SpyServer on a socket in a thread. The slow ones
+(HF propagation, SAR, ISAR, fading curves) run, but slower than on your own Python; they are marked.
+
+`tools/build_examples.py` makes `docs/examples/` from the scripts; `tests/test_examples_gallery.py` fails if the code
+shown differs from the scripts. Saved outputs (small WebP figures) are refreshed with each release, with
+`python tools/build_examples.py --outputs`; a cell whose code changed in between shows no saved output until then.
+
 ## Recordings
 
 - **WAV, two channels**: I and Q, the WAV's rate being the IQ sample rate (8, 16, 24 or 32-bit PCM).
@@ -29,7 +44,8 @@ no run link. Long runs (`--curves` with many trials) work, but slower than on yo
 
 ## Which version
 
-The zip is rebuilt with each release (`python tools/build_lab.py`), not with every change, so the repository does
+The zip is rebuilt with each release (`python tools/build_lab.py`, and the gallery's outputs with
+`python tools/build_examples.py --outputs`), not with every change, so the repository does
 not grow by a megabyte a commit. The lab shows the version it runs; `tests/test_lab.py` fails when the zip's version
 is not the package's. The Python the page calls is `docs/lab/lab_glue.py`, tested in CPython by the same file.
 

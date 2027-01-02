@@ -1,0 +1,63 @@
+{
+ "name": "04_geolocation",
+ "file": "04_geolocation.py",
+ "title": "Emitter geolocation: TDOA and AOA fixes on a WGS-84 Earth, error ellipses, GDOP",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.geoloc import aoa_scene, locate, monte_carlo_coverage, tdoa_scene\nfrom ew_toolbox.geoloc import plots as gp\n\nrng = np.random.default_rng(0)",
+   "key": "6118f7a1b504417a",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.13
+  },
+  {
+   "title": "TDOA: four ground receivers, 30 ns timing error each",
+   "code": "sc = tdoa_scene(emitter_km=(9, 9), sigma_ns=30)\nz = sc.problem.measure(sc.x_true, rng)\nfix = locate(sc.problem, z, sc.frame)\nmajor, minor, orient = fix.summary()\nprint(f\"fix at {fix.lla[0]:.5f}, {fix.lla[1]:.5f}; 95 % ellipse {major:.0f} x {minor:.0f} m, major axis {orient:.0f} deg\")\nprint(f\"miss: {np.hypot(*fix.offset_en(sc.x_true)):.0f} m\")\ngp.plot_tdoa(sc, z, fix)",
+   "key": "0f842b48602743d2",
+   "out": "fix at 35.08103, -106.40133; 95 % ellipse 18 x 15 m, major axis 28 deg\nmiss: 3 m\n",
+   "figs": [
+    "04_geolocation-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.21
+  },
+  {
+   "title": "Does the 95 % ellipse hold 95 % of the time?",
+   "code": "inside, errors = monte_carlo_coverage(sc.problem, sc.x_true, sc.frame, trials=200, rng=rng)\nprint(f\"truth inside the ellipse in {100 * inside:.0f} % of 200 trials\")",
+   "key": "24436b84a61cfceb",
+   "out": "truth inside the ellipse in 95 % of 200 trials\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.18
+  },
+  {
+   "title": "Geometry: how big the ellipse is for an emitter anywhere on the map",
+   "code": "gp.plot_gdop(sc)",
+   "key": "f5fea091cc4151f9",
+   "out": "",
+   "figs": [
+    "04_geolocation-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.12
+  },
+  {
+   "title": "AOA: three direction-finding sites with 2 degree bearings",
+   "code": "sa = aoa_scene(emitter_km=(15, 12), sigma_deg=2.0)\nza = sa.problem.measure(sa.x_true, rng)\nfa = locate(sa.problem, za, sa.frame)\nprint(f\"AOA fix {np.hypot(*fa.offset_en(sa.x_true)):.0f} m from the emitter; ellipse {fa.summary()[0]:.0f} x {fa.summary()[1]:.0f} m\")\nfig, ax = plt.subplots(figsize=(6, 6), layout=\"constrained\")\ngp.plot_aoa(sa, za, fa, ax=ax)",
+   "key": "2b80e61881a4d302",
+   "out": "AOA fix 289 m from the emitter; ellipse 1549 x 899 m\n",
+   "figs": [
+    "04_geolocation-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.13
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

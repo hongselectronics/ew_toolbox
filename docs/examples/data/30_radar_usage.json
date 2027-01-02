@@ -1,0 +1,41 @@
+{
+ "name": "30_radar_usage",
+ "file": "30_radar_usage.py",
+ "title": "What is a radar for? Infer its usage from its pulses: fuzzy membership, grey relational grades, evidence fusion",
+ "about": "",
+ "cells": [
+  {
+   "title": "Six generic emitters and what the pulses say about each",
+   "code": "import matplotlib.pyplot as plt\n\nfrom ew_toolbox.esm import usage as U\n\nresults = []\nfor name, pdws in U.demo_emitters():\n    inf = U.infer(pdws, toa_noise_s=20e-9)\n    print(name)\n    print(\"\\n\".join(inf.features.lines()))\n    print(\"\\n\".join(inf.lines(3)))\n    results.append((inf.best, name, inf))\nU.figure(results)\nplt.show()",
+   "key": "66e474bcd06abf85",
+   "out": "maritime navigation\n  RF 9.410-9.410 GHz (fixed), mean 9.410\n  PRF 1.5-1.5 kHz (constant), typical 1.5\n  PW 0.25-0.25 us (fixed), typical 0.25\n  scan: mechanical\n  maritime navigation 30 %; weather 24 %; ground surveillance (battlefield) 20 %  (unlike the whole library: 0 %)\nair traffic control (terminal)\n  RF 2.800-2.800 GHz (fixed), mean 2.800\n  PRF 1-1.21 kHz (stagger), typical 1, 1.08, 1.15, 1.21\n  PW 1-1 us (fixed), typical 1\n  scan: mechanical\n  air traffic control (terminal) 43 %; weather 20 %; maritime navigation 20 %  (unlike the whole library: 0 %)\nweather\n  RF 5.600-5.600 GHz (fixed), mean 5.600\n  PRF 0.75-1 kHz (dwell_switch), typical 0.75, 1\n  PW 0.8-0.8 us (fixed), typical 0.8\n  scan: mechanical\n  weather 64 %; maritime navigation 11 %; air traffic control (terminal) 10 %  (unlike the whole library: 0 %)\nairborne ground mapping (SAR)\n  RF 9.600-9.600 GHz (fixed), mean 9.600\n  PRF 2.5-2.5 kHz (constant), typical 2.5\n  PW 20-20 us (fixed), typical 20\n  scan: steady\n  airborne ground mapping (SAR) 50 %; ground-based fire control (tracking) 15 %; ground surveillance (battlefield) 9 %  (unlike the whole library: 0 %)\nmissile seeker (terminal)\n  RF 15.200-15.200 GHz (fixed), mean 15.200\n  PRF 40-55 kHz (dwell_switch), typical 40, 55\n  PW 0.4-0.4 us (fixed), typical 0.4\n  scan: steady\n  missile seeker (terminal) 70 %; airborne fire control (pulse-Doppler) 13 %; ground-based fire control (tracking) 10 %  (unlike the whole library: 0 %)\nairborne fire control (pulse-Doppler)\n  RF 9.580-9.820 GHz (dwell), mean 9.697\n  PRF 8.15-17.9 kHz (dwell_switch), typical 8.15, 8.45, 8.9, 11.2, 11.6, 14\n  PW 4-4 us (fixed), typical 4\n  scan: mechanical\n  airborne fire control (pulse-Doppler) 59 %; ground-based fire control (tracking) 24 %; missile seeker (terminal) 7 %  (unlike the whole library: 0 %)\n",
+   "figs": [
+    "30_radar_usage-00-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.29
+  },
+  {
+   "title": "Your own emitter: features by hand (no pulses needed)",
+   "code": "f = U.Features(rf_ghz=(9.38, 9.42), rf_mean_ghz=9.40, prf_khz=(1.0, 1.0), prf_typical_khz=[1.0],\n               pw_us=(0.5, 0.5), pw_typical_us=[0.5], rf_mode=\"fixed\", prf_mode=\"constant\", pw_mode=\"fixed\",\n               scan=\"mechanical\")\nprint(\"\\n\".join(U.infer(None, feats=f).lines(4)))",
+   "key": "d09702aaa6216e81",
+   "out": "  maritime navigation 34 %; weather 34 %; ground surveillance (battlefield) 10 %; airborne ground mapping (SAR) 7 %  (unlike the whole library: 0 %)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "How often it is right on emitters drawn from the library, against a plain lookup",
+   "code": "print(U.accuracy(trials=300, spill=0.15))",
+   "key": "1f55259b35cd5594",
+   "out": "{'fusion': 0.91, 'lookup': 0.69}\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.21
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

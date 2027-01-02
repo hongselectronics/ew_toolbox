@@ -198,7 +198,7 @@ def image(sat: Satellite, emitter: Emitter, emitter_a_m: float, emitter_r_m: flo
         np.add.at(js_line, row, w[:, None] * np.ones(nr))
     else:
         # each radar pulse in a receive window: its in-band energy spread over (tau_sar + tau_e) of range
-        k = rng.poisson(sat.window_s / emitter.pri_s, npulse)
+        k = rng.poisson(sat.window_s / emitter.pri_s, npulse).astype(np.intp)   # repeat counts: intp on 32-bit too
         idx = np.repeat(np.arange(npulse), k)
         seg_s = sat.pulse_s + emitter.pulse_s
         seg_px = max(1, int(round(seg_s * C / 2 / np.sin(sat.incidence_rad) / pixel_m)))

@@ -1,0 +1,52 @@
+{
+ "name": "12_lpi_intercept",
+ "file": "12_lpi_intercept.py",
+ "title": "LPI radar interception: FMCW and polyphase codes in noise, and who sees whom first",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import lpi\nfrom ew_toolbox.lpi import demos\n\nfs = 100e6",
+   "key": "01956cb7df34e832",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "An FMCW sweep at 0 dB, and its pseudo-Wigner-Ville distribution",
+   "code": "x = lpi.awgn(lpi.fmcw(fs, 20e6, 20e-6, periods=3), snr_db=0.0)\nt, f, p = lpi.pwvd(x[:6000], fs, window=255, step=8)\nfig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")\nax.pcolormesh(t * 1e6, f / 1e6, 10 * np.log10(p / p.max() + 1e-6), vmin=-25, vmax=0, cmap=\"magma\", shading=\"auto\")\nax.set_ylim(-20, 20)\nax.set_xlabel(\"time (us)\")\nax.set_ylabel(\"frequency (MHz)\")\nprint(lpi.estimate_fmcw(x, fs))",
+   "key": "873183ad50a3bf6a",
+   "out": "FmcwEstimate(bandwidth_hz=19422743.055555556, period_s=1.944000000000002e-05, rate_hz_s=1998224594192.9563)\n",
+   "figs": [
+    "12_lpi_intercept-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.29
+  },
+  {
+   "title": "A P4 code: chip rate and length from the cycle lines",
+   "code": "x = lpi.awgn(lpi.phase_code(lpi.p4_phases(100), fs, chip_s=0.2e-6, repeats=24, f0_hz=3e6), snr_db=-5.0)\nprint(lpi.estimate_code(x, fs))",
+   "key": "8334dc919709c75c",
+   "out": "CodeEstimate(chip_rate_hz=5001667.222407469, code_rate_hz=50016.67222407469, chips=100)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.09
+  },
+  {
+   "title": "The worked scenes from docs/lpi.md",
+   "code": "lines, figs, data = demos.run_intercept(snr_db=0.0)\nprint(\"\\n\".join(lines))\nlines, _, budget = demos.run_budget()\nprint(\"\\n\".join(lines))",
+   "key": "f1ec1dc152a2d7df",
+   "out": "Signals 0 dB over the noise per sample, sampled at 100 MHz\n  FMCW triangle, 20 MHz every 20 us: the Wigner-Ville ridge gives 19.42 MHz, 19.44 us, 2.00 MHz/us (true rate 2)\n  Frank, 64 chips, 0.2 us chips, sent 24 times: cycle lines give a chip rate of 5.003 MHz (true 5) and 64 chips\n  P4, 100 chips, 0.2 us chips, sent 24 times: cycle lines give a chip rate of 5.002 MHz (true 5) and 100 chips\nFMCW radar at 9.4 GHz, 30 dBi, sweeping 50 MHz in 1 ms, 1 W:\n  detects a 1 m^2 target at 6.7 km (13 dB in one range bin, 1/T = 1000 Hz wide)\n  a wideband intercept receiver (2 GHz, 0 dBi, 15 dB needed) hears it at 1.6 km: intercept factor 0.24\n  one matched to its 50 MHz sweep (10 dBi) hears it at 63.6 km: intercept factor 9.48\n  a pulsed radar of the same reach (6.7 km) needs 1 kW peak; the wideband receiver hears it at 50 km: intercept factor 7.5\n  the radar's range grows as the fourth root of its power, the intercept range as the square root: turning the power down favours the radar\n",
+   "figs": [
+    "12_lpi_intercept-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.1
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}
