@@ -1,0 +1,74 @@
+{
+ "name": "03_hf",
+ "file": "03_hf.py",
+ "title": "HF propagation: an ionosphere, a ray fan, skip distance, MUF and ionograms",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.hf import Ionosphere, muf, skip_distance, vertical_ionogram\nfrom ew_toolbox.hf import plots as hfp",
+   "key": "f36bf727cf986b78",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.19
+  },
+  {
+   "title": "A daytime ionosphere: quasi-parabolic E and F2 layers",
+   "code": "day = Ionosphere.simple(foF2=9.0, foE=3.5)\nprint(f\"peak plasma frequency (foF2) {day.fmax_mhz:.1f} MHz\")\nhfp.plot_profile(day)",
+   "key": "b2b80d76187803fb",
+   "out": "peak plasma frequency (foF2) 9.0 MHz\n",
+   "figs": [
+    "03_hf-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.12
+  },
+  {
+   "title": "Rays at 14 MHz over a curved Earth",
+   "code": "hfp.plot_ray_fan(day, 14.0, title=\"14 MHz, daytime\")",
+   "key": "6349f357c5183723",
+   "out": "",
+   "figs": [
+    "03_hf-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.56
+  },
+  {
+   "title": "Skip distance and the MUF for a 2000 km path",
+   "code": "for f in (10.0, 14.0, 18.0, 22.0):\n    print(f\"{f:4.0f} MHz: skip distance {skip_distance(day, f):6.0f} km\")\nprint(f\"MUF for 2000 km: {muf(day, 2000.0):.1f} MHz\")",
+   "key": "3d4d278b01965287",
+   "out": "  10 MHz: skip distance    451 km\n  14 MHz: skip distance    978 km\n  18 MHz: skip distance   1440 km\n  22 MHz: skip distance   1970 km\nMUF for 2000 km: 22.2 MHz\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 6.12
+  },
+  {
+   "title": "Vertical ionogram: virtual height against frequency",
+   "code": "freqs = np.arange(1.0, 9.5, 0.05)\nh_virtual = vertical_ionogram(day, freqs)\nfig, ax = plt.subplots(figsize=(6, 4), layout=\"constrained\")\nax.plot(freqs, h_virtual)\nax.set_xlabel(\"frequency (MHz)\")\nax.set_ylabel(\"virtual height (km)\")\nax.set_title(\"Vertical ionogram: the E and F2 cusps\")\nax.grid(alpha=0.3)",
+   "key": "9dbc08ab8ecf6b10",
+   "out": "",
+   "figs": [
+    "03_hf-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.11
+  },
+  {
+   "title": "Oblique ionogram for a 1500 km path",
+   "code": "hfp.plot_oblique_ionogram(day, 1500.0)",
+   "key": "08a5b49f0e51ee31",
+   "out": "",
+   "figs": [
+    "03_hf-05-0.webp"
+   ],
+   "ok": true,
+   "seconds": 16.26
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

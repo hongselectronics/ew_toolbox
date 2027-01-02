@@ -1,0 +1,59 @@
+{
+ "name": "20_recordings",
+ "file": "20_recordings.py",
+ "title": "Your own recordings: SigMF and raw IQ files, bearings from a multichannel capture, a modulation named blind",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "from pathlib import Path\n\nimport matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import df, recordings\nfrom ew_toolbox.modclass import blind\n\nHERE = Path.cwd()                                  # Spyder runs a script in its own folder by default",
+   "key": "9f3c15e44b1b80ff",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "Write two test recordings as SigMF (stand-ins for real captures)",
+   "code": "x = blind._resample(blind.waveform(\"16QAM\", 4000, 8, 0.35, esn0_db=15.0, rng=1), 5.3 / 8)\nx = 0.25 * x * np.exp(2j * np.pi * 0.01 * np.arange(len(x)))\nrecordings.write_sigmf(HERE / \"test_burst\", x, 1e6, 446e6, \"ci16_le\", \"16QAM test burst\")\n\nf = 446e6\narr = df.uca(5, df.uca_radius_for(f))\ncap = 0.05 * df.snapshots(arr, f, [df.Source(95, 15), df.Source(140, 15)], 4000, seed=1)\nrecordings.write_sigmf(HERE / \"test_kraken\", cap, 1e6, f, \"ci16_le\", \"five-channel DF test\")",
+   "key": "13f84357455464cf",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.02
+  },
+  {
+   "title": "Read one back and describe it",
+   "code": "rec = recordings.read(HERE / \"test_burst.sigmf-meta\")\nprint(rec.describe())",
+   "key": "458fb51ac5f1fb59",
+   "out": "/tmp/tmpkek0pttq/test_burst.sigmf-data: 1 channel x 21200 samples (ci16_le), 1 MS/s, centre 446 MHz, 0.0212 s; mean power -20.4 dBFS\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Name its modulation knowing only the sample rate",
+   "code": "a = blind.analyse(rec.x[0])\nprint(f\"symbol rate {a.symbol_rate * rec.sample_rate / 1e3:.2f} kBd, Es/N0 {a.esn0_db:.1f} dB -> {a.label}\")\nfig, ax = plt.subplots(figsize=(4.5, 4.5), layout=\"constrained\")\ns = a.symbols / np.sqrt(np.mean(np.abs(a.symbols) ** 2))\nax.plot(s.real, s.imag, \".\", ms=2, alpha=0.5)\nax.set_aspect(\"equal\")\nax.set_title(f\"recovered symbols: {a.label}\")",
+   "key": "6282c208cff6733b",
+   "out": "symbol rate 188.68 kBd, Es/N0 15.0 dB -> 16QAM\n",
+   "figs": [
+    "20_recordings-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.15
+  },
+  {
+   "title": "Bearings from the five-channel capture",
+   "code": "kr = recordings.read(HERE / \"test_kraken.sigmf-meta\")\nbearings, _, _ = df.bearing(kr.x, arr, kr.center_freq, \"music\", sources=2)\nprint(\"MUSIC bearings:\", np.round(np.sort(np.degrees(bearings)), 1))",
+   "key": "5fc8fe9fac6a5a49",
+   "out": "MUSIC bearings: [ 95. 140.]\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

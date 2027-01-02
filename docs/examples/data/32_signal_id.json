@@ -1,0 +1,52 @@
+{
+ "name": "32_signal_id",
+ "file": "32_signal_id.py",
+ "title": "Name a signal's modulation among fifteen classes, with its measurements and the evidence, or say Unknown",
+ "about": "",
+ "cells": [
+  {
+   "title": "One test signal of each class at 10 dB in its occupied bandwidth",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.modclass import identify as I\nfrom ew_toolbox.modclass import signals as S\n\nrng = np.random.default_rng(1)\nfor cls in S.CLASSES:\n    x, fs, truth = S.make(cls, 10.0, rng)\n    r = I.identify(x, fs)\n    print(f\"{cls:12s} -> {r.summary()}\")",
+   "key": "3de0eccdc833b74c",
+   "out": "BPSK         -> BPSK 92%: bandwidth 1385 Hz, symbol rate 1200 Bd. The square of the signal has a line 47 dB over its spectrum: two-phase keying\nQPSK         -> QPSK 88%: bandwidth 1399 Hz, symbol rate 1200 Bd. The fourth power has a line 46 dB up and the square none; I and Q change together; the symbols' C42 is -1.01 (QPSK -1)\nOQPSK        -> OQPSK 83%: bandwidth 1413 Hz, symbol rate 1200 Bd. The fourth power has a line 43 dB up, and I and Q change half a symbol apart\n8PSK         -> 8PSK 76%: bandwidth 1392 Hz, symbol rate 1200 Bd. Only the eighth power has a line (24 dB, the fourth 27 dB): eight phases\nQAM          -> QAM 90%: bandwidth 1383 Hz, symbol rate 1200 Bd. The fourth power has a line 41 dB up; the symbols' C42 is -0.69 (16QAM -0.68, QPSK -1)\nMSK          -> MSK 93%: bandwidth 1310 Hz, symbol rate 1200 Bd. Constant envelope; the square has two lines 1200 Hz apart and no carrier line\n2FSK         -> 2FSK 93%: bandwidth 2604 Hz, tones 2, spacing 1250 Hz, symbol rate 1200 Bd. Constant envelope; the frequency sits on 2 levels 1250 Hz apart, changing at 1200 Bd\n4FSK         -> 4FSK 94%: bandwidth 4946 Hz, tones 4, spacing 1261 Hz, symbol rate 1200 Bd. Constant envelope; the frequency sits on 4 levels 1261 Hz apart, changing at 1200 Bd\nMFSK         -> MFSK 90%: bandwidth 9659 Hz, tones 8, spacing 1207 Hz, symbol rate 1200 Bd. Constant envelope; one tone at a time on 8 levels 1207 Hz apart\nMulticarrier -> Multicarrier 95%: bandwidth 9399 Hz, carrier spacing 41.7 Hz, carriers about 226. Gaussian-like envelope (kurtosis 2.00), a flat spectrum with steep edges, no lines; the signal repeats itself 24.00 ms on (a cyclic prefix)\nCW           -> CW 95%: bandwidth 74 Hz, speed 20 wpm, dit 60 ms. A 74 Hz carrier keyed on and off in Morse timing: dits of 60 ms\nSSB          -> SSB 93%: bandwidth 2332 Hz, sideband USB. A peaky envelope (kurtosis 11.7) like speech, no carrier, 2332 Hz wide with the power toward its low edge\nAM           -> AM 93%: bandwidth 2774 Hz, carrier 99% of the power, envelope varies 11 % (RMS). A carrier holding 99% of the power with its envelope varying (0.11)\nFM           -> FM 86%: bandwidth 4539 Hz, peak deviation about 1689 Hz. Constant envelope; the frequency wanders continuously (0.12 of the bandwidth), no discrete levels\nChirp        -> Chirp 95%: bandwidth 19702 Hz, sweeps 9.9 a second, sweep rate +195 kHz/s. The frequency climbs in a straight line (97% of steps) and starts again 9.9 times a second\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 5.31
+  },
+  {
+   "title": "One signal's evidence: band, lines in powers of the signal, frequency levels, spectrogram",
+   "code": "x, fs, truth = S.make(\"4FSK\", 10.0, rng)\nr = I.identify(x, fs)\nprint(r.summary())\nI.figure_evidence(x, fs, r, truth[\"class\"])\nplt.show()",
+   "key": "6070817b275ab7a2",
+   "out": "4FSK 93%: bandwidth 4938 Hz, tones 4, spacing 1210 Hz, symbol rate 1200 Bd. Constant envelope; the frequency sits on 4 levels 1210 Hz apart, changing at 1200 Bd\n",
+   "figs": [
+    "32_signal_id-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.58
+  },
+  {
+   "title": "Your own box: Gaussian-shaped 4FSK (as DMR and P25 use) and RTTY, by hand",
+   "code": "x, fs, _ = S.cpfsk(4, baud=4800, spacing=0.75, bt=0.5, rng=rng)\nprint(\"4FSK, BT 0.5:\", I.identify(S.add_noise(x, fs, 20, rng), fs).summary())\nx, fs, _ = S.cpfsk(2, baud=45.45, spacing=170 / 45.45, seconds=6, rng=rng)\nprint(\"RTTY:\", I.identify(S.add_noise(x, fs, 15, rng), fs).summary())",
+   "key": "6ffef669eccef686",
+   "out": "4FSK, BT 0.5: 4FSK 85%: bandwidth 13307 Hz, tones 4, spacing 3260 Hz, symbol rate 4800 Bd. Constant envelope; the frequency sits on 4 levels 3260 Hz apart, changing at 4800 Bd\nRTTY: 2FSK 94%: bandwidth 245 Hz, tones 2, spacing 174 Hz, symbol rate 45 Bd. Constant envelope; the frequency sits on 2 levels 174 Hz apart, changing at 45 Bd\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.43
+  },
+  {
+   "title": "Recognition curves for a few classes (a minute or so; the docs have all fifteen)",
+   "code": "cv = I.curves(snrs=(0, 3, 5, 7, 10, 15), trials=10, classes=(\"BPSK\", \"8PSK\", \"2FSK\", \"CW\", \"AM\"))\nI.figure_curves(cv, 10)\nplt.show()",
+   "key": "9f09214ceea65dc1",
+   "out": "",
+   "figs": [
+    "32_signal_id-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 54.4
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

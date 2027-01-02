@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Examples gallery** ([live](https://hongselectronics.github.io/ew_toolbox/examples/), `docs/examples/`,
+  `tools/build_examples.py`): all 42 Spyder scripts as their cells, with each cell's saved output from desktop Python.
+  Run runs a cell in the browser (the lab's Pyodide worker), after any earlier cells not yet run; the code can be
+  edited; Reset clears the variables. Each script opens in Colab (a generated notebook that installs the toolbox
+  first) and downloads as its `.py`. `tests/test_examples_gallery.py` keeps the code shown equal to the scripts;
+  outputs are refreshed with each release. The lab's Python gained `reset()`, and `plt.show()` no longer prints
+  Matplotlib's non-interactive warning there.
+
 - **The toolbox in the browser** ([lab](https://hongselectronics.github.io/ew_toolbox/lab/), `docs/lab/`,
   `docs/browser_lab.md`, `tools/build_lab.py`): the package on Pyodide (Python 3.14, NumPy, Matplotlib) in a Web
   Worker. Make a test signal or open a recording, drag a band out of its spectrum, and name its mode, read its bits,

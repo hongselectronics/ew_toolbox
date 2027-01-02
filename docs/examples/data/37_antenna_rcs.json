@@ -1,0 +1,73 @@
+{
+ "name": "37_antenna_rcs",
+ "file": "37_antenna_rcs.py",
+ "title": "Radar cross section of antennas: one antenna and its load, a phased array's echo, checkerboard cancellation",
+ "about": "",
+ "cells": [
+  {
+   "title": "One patch at 10 GHz: what the load on its port does to the echo",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.array import rcs as R\n\nlam = R.C / 10e9\nsa = R.antenna_mode_rcs(7.0, lam)                      # antenna mode alone, fully reflecting load\nprint(f\"antenna mode G^2 lambda^2 / (4 pi): {R.dbsm(sa):.1f} dBsm\")\nfor name, z in ((\"matched\", 50.0), (\"short\", 0.0), (\"open\", np.inf)):\n    print(f\"{name:8s} {R.dbsm(R.load_rcs(R.reflection(z), 0.6 * sa, 150.0, 7.0, lam)):.1f} dBsm\")",
+   "key": "0728e34882e6ff15",
+   "out": "antenna mode G^2 lambda^2 / (4 pi): -27.5 dBsm\nmatched  -29.7 dBsm\nshort    -22.8 dBsm\nopen     -33.3 dBsm\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "A 32 by 32 array steered to 30 degrees: the plate, the reflection term and the phased term",
+   "code": "th = np.linspace(-89.9, 89.9, 3597)\nr = R.array_rcs(th, scan_deg=30.0)\nfor key in (\"structural\", \"reflection\", \"phased\", \"total\"):\n    plt.plot(th, R.dbsm(r[key]), lw=0.9, label=key)\nplt.ylim(-40, 32)\nplt.xlabel(\"radar angle from the normal, deg\")\nplt.ylabel(\"dBsm\")\nplt.legend()\nplt.show()",
+   "key": "4247d3f78760ede9",
+   "out": "",
+   "figs": [
+    "37_antenna_rcs-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.11
+  },
+  {
+   "title": "Where the echo's Bragg lobes are, for any spacing and scan",
+   "code": "for d in (0.5, 0.6, 0.8):\n    print(f\"d = {d} wl, beam at 30 deg: phased-term peaks at {[round(a, 1) for a in R.bragg_angles(d, 30.0)]} deg\")",
+   "key": "1f2200c371001d4d",
+   "out": "d = 0.5 wl, beam at 30 deg: phased-term peaks at [-30.0, 30.0] deg\nd = 0.6 wl, beam at 30 deg: phased-term peaks at [-19.5, 30.0] deg\nd = 0.8 wl, beam at 30 deg: phased-term peaks at [-48.6, -7.2, 30.0] deg\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Checkerboards: the phase window, and two AMCs against one AMC and metal",
+   "code": "print(f\"10 dB needs 180 +- {R.phase_window_deg(10.0):.1f} deg\")\nf = np.linspace(3e9, 20e9, 1701)\nprint(\"AMC pair 10 dB band:\", [round(x / 1e9, 2) for x in R.checkerboard_band(f, 7e9, 13e9, 0.5)[\"widest\"]], \"GHz\")",
+   "key": "7119134f5e52d800",
+   "out": "10 dB needs 180 +- 36.9 deg\nAMC pair 10 dB band: [7.09, 12.84] GHz\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "How far away a generic X-band radar detects 1 square metre, and the array face-on and tilted",
+   "code": "print(f\"1 m^2: {R.radar_range_m(1.0) / 1e3:.1f} km\")\nfor name, kw in ((\"face-on\", {}), (\"tilted 20 deg\", {\"tilt_deg\": 20.0})):\n    sigma = R.array_rcs(np.array([0.0]), **kw)[\"total\"][0]\n    print(f\"{name:14s} {R.dbsm(sigma):6.1f} dBsm -> {R.radar_range_m(sigma) / 1e3:6.1f} km\")",
+   "key": "652f2e61d4ce7581",
+   "out": "1 m^2: 26.5 km\nface-on          22.7 dBsm ->   97.8 km\ntilted 20 deg   -25.2 dBsm ->    6.2 km\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "All four figures",
+   "code": "for run in (R.run_load, R.run_array, R.run_checkerboard, R.run_range):\n    lines, figs, _ = run()\n    print(\"\\n\".join(lines), \"\\n\")\nplt.show()",
+   "key": "dae81c2d1a754672",
+   "out": "A patch of 7 dBi at 10 GHz: antenna mode with a fully reflecting load G^2 lambda^2 / (4 pi) = -27.5 dBsm; structural mode taken as -29.7 dBsm, 150 deg from it\n  matched (50 ohm)  Gamma = +0.00+0.00j   RCS  -29.7 dBsm\n  short             Gamma = -1.00+0.00j   RCS  -22.8 dBsm\n  open              Gamma = +1.00+0.00j   RCS  -33.3 dBsm\n  75 ohm            Gamma = +0.20+0.00j   RCS  -31.8 dBsm\n  a lossless reactive load (|Gamma| = 1): from -40.4 dBsm at -30 deg of Gamma to -22.5 dBsm at +150 deg\n  a lossy load can cancel it exactly: Gamma_l = 0.77 at -30 deg: the antenna mode then equals the structural mode and opposes it, at this angle and frequency only\n  with the antenna itself mismatched (Gamma_a = 0.3): -32.1 to -23.3 dBsm, the multiple reflections shifting the best load \n\n32 by 32 patches half a wavelength apart at 10 GHz (0.48 m square), beam steered to 30 deg; radiator reflection 0.2, T/R module reflection 0.3 behind the phase shifters:\n  structural (the face as a metal plate)   peak  28.7 dBsm at  +0.0 deg\n  reflection term                          peak  14.7 dBsm at  +0.0 deg\n  phased term                              peak  15.7 dBsm at +30.0 deg\n  a plate of the same size: 4 pi A^2 / lambda^2 = 28.7 dBsm\n\nCells 0.8 wavelength apart (the beam has no grating lobe until 14 deg of scan): Bragg angles of the echo -38.7, +0.0, +38.7 deg (reflection term) and -48.6, -7.2, +30.0 deg (phased term)\n  reflection peaks above -6 dB of its highest: -38.7, +0.0, +38.7 deg\n  phased     peaks above -6 dB of its highest: -7.2, +30.0 deg\n\nHalf a wavelength apart, the phased term has a Bragg lobe at -41.1 deg whenever the beam is at 20 deg (-3.8 dB, held down only by the elements' pattern)\n  beam at 10 deg: -56 deg at -9.7 dB; 20 deg: -41 deg at -3.8 dB; 30 deg: -30 deg at +0.0 dB; 40 deg: -21 deg at +3.4 dB; 50 deg: -14 deg at +7.2 dB against the echo at the beam: past 30 deg the Bragg lobe is the bigger\nPhase-shifter bits, phased term alone, beam at 20 deg: highest echo lobe away from the beam and its Bragg lobe -20.0 dB with continuous phases, -7.8 dB with 3 bits\n\nTilted 20 deg back (an oblique installation), beam at the face's broadside; highest echo to a radar within 5 deg of the platform's normal (face-on it would be 22.7 dBsm):\n  weights                  face reflects as metal   face hidden (structural mode removed)\n  uniform                    -7.0 dBsm                -5.5 dBsm\n  Taylor 35 dB               -2.4 dBsm               -13.1 dBsm\n  density-tapered, 66% kept    5.1 dBsm                 3.8 dBsm \n\nTwo equal reflectors in a checkerboard reach 10 dB below the plate while their phases differ by 180 +- 36.9 deg (20 dB: +- 11.5 deg)\n  amplitudes 1 and 0.9: at most -26.0 dB, at 180 deg exactly\n  amplitudes 1 and 0.7: at most -16.5 dB, at 180 deg exactly\n  AMCs resonant at 7 and 13 GHz (sqrt(L/C) = eta0 / 2): 10 dB from 7.08 to 12.84 GHz (58 %)\n  one AMC at 10 GHz against metal: 10 dB from 9.21 to 10.87 GHz (17 %), in the AMC's own band\n  polarization-rotating checkerboard, PCR 80%: -7.0 dB\n  polarization-rotating checkerboard, PCR 90%: -10.0 dB\n  polarization-rotating checkerboard, PCR 99%: -20.0 dB \n\nA generic X-band pulse radar: 10 GHz, 10 kW peak, 35 dB antenna, 1 us pulse (1 MHz), noise figure 4 dB, losses 6 dB, 16 pulses integrated; Pd 0.9 at Pfa 1e-6 needs 3.6 dB a pulse (Albersheim)\n  a 1 square metre target is detected at 26.5 km; range goes as RCS^(1/4), so every 12 dB of RCS halves it\n\nDetection range of the 32 by 32 array (beam at the face's broadside) to the radar at the platform's normal, and the worst case within 5 deg of it:\n  face-on, metal face                          22.7 dBsm:   97.8 km; worst in the sector   97.8 km\n  tilted 20 deg, metal face                   -25.2 dBsm:    6.2 km; worst in the sector   17.8 km\n  tilted 20 deg, face hidden, Taylor 35 dB    -30.3 dBsm:    4.6 km; worst in the sector   12.5 km\n\nFor scale: a ship's radar 25 m up sees an array 20 m up on another ship out to 39 km, its horizon. Face-on, the horizon sets the range; tilted, the radar has to close to 46% of it at worst, 16% on the normal \n\n",
+   "figs": [
+    "37_antenna_rcs-05-0.webp",
+    "37_antenna_rcs-05-1.webp",
+    "37_antenna_rcs-05-2.webp",
+    "37_antenna_rcs-05-3.webp"
+   ],
+   "ok": true,
+   "seconds": 1.27
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

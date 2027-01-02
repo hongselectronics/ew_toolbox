@@ -47,6 +47,7 @@ async function handle(m) {
     case "analyse": return toJs(glue.analyse(m.action, m.centre ?? null, m.width ?? null));
     case "command": return toJs(glue.command(py.toPy(m.argv)));
     case "run": return toJs(glue.run(m.code));
+    case "reset": return toJs(glue.reset());
     default: throw new Error(`unknown request ${m.op}`);
   }
 }

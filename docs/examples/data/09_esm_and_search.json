@@ -1,0 +1,48 @@
+{
+ "name": "09_esm_and_search",
+ "file": "09_esm_and_search.py",
+ "title": "ESM: interleaved pulses at several receivers to emitter positions; a wideband search receiver",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "from ew_toolbox.esm import demo_scene, report_lines, run_chain\nfrom ew_toolbox.esm.scanloc import demo_scene as scan_scene\nfrom ew_toolbox.esm.scanloc import report_lines as scan_report\nfrom ew_toolbox.esm.scanloc import run_scanloc\nfrom ew_toolbox.search import Lockout, run_search\nfrom ew_toolbox.search import demo_scene as search_scene\nfrom ew_toolbox.search import report_lines as search_report",
+   "key": "b256d5ca5db97ccd",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.23
+  },
+  {
+   "title": "Deinterleave at every receiver, associate the emitters, then locate each by TDOA",
+   "code": "res = run_chain(demo_scene(seed=7))\nprint(\"\\n\".join(report_lines(res)))",
+   "key": "ffcdb4ff7210396e",
+   "out": "4 receivers, 4 emitters, 100 ms; TOA noise 30 ns per pulse, clock offsets 10 ns\npulses per receiver: 1497, 1513, 1507, 1512; trains found: 4, 4, 4, 4\nemitter               f GHz   PRI us  rx  pairs  ambig  error m   95% ellipse m  in   chi2\nconstant 1 ms         3.050   1000.0   4     87     no      1.9      6.3 x  5.2 yes   0.37\n3-position stagger    5.600   2470.0   4    110     no     84.7    221.0 x 12.2 yes   0.05\nhigh PRF 90 µs        9.400     90.0   4    991   2 ok      2.2      8.3 x  4.8 yes   0.04\n5% jitter             9.200    499.4   4    180     no     62.5    170.6 x 14.2 yes   0.17\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.22
+  },
+  {
+   "title": "Rotating radars located from the times their beams sweep two receivers",
+   "code": "scan = run_scanloc(scan_scene(seed=1))\nprint(\"\\n\".join(scan_report(scan)))",
+   "key": "ccdd5794de20838d",
+   "out": "2 receivers, 3 rotating emitters, 20 s; clock offsets 10 ns, amplitude noise 1.0 dB\npulses per receiver: 70648, 70616\nemitter                    period s turns                           scan angle deg   TDOA pairs         method  error m   95% ellipse m  in\nA: 9.410 GHz, 2.5 s turn    2.49996     8                        339.367 +/- 0.015        20001 scan + TDOA(1)      2.6     48.6 x 28.4 yes\nB: 9.375 GHz, 2.0 s turn    1.99999    10                        340.024 +/- 0.010        33328 scan + TDOA(1)      3.9     42.1 x 19.8 yes\nC: 3.050 GHz, 4.0 s turn    3.99998     5                        348.183 +/- 0.023        13329 scan + TDOA(1)     54.0    207.1 x 51.1 yes\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.54
+  },
+  {
+   "title": "Wideband search: find the signals, lock one out, demodulate the rest",
+   "code": "x, fs, truth = search_scene()\nfound = run_search(x, fs, lockouts=[Lockout(-222e3, -218e3, \"discard\")])\nprint(\"\\n\".join(search_report(found, truth)))",
+   "key": "2ee551200be6c2ad",
+   "out": "RBW 489 Hz, floor-estimate bias +1.15 dB, 6 events detected, 5 kept after lockouts\n #   t1 s   t2 s   fc kHz  BW kHz prio chan  demodulation\n 0   0.80   4.63    150.0     4.6    1  ch0  CTCSS 100.0 Hz (100% of windows), reverse burst at 4.40 s\n 1   1.50   2.21    -49.8    53.7    1  ch1  too short for CTCSS\n 2   2.00   5.52    330.0     2.2    1    -  not leased\n 3   3.00   3.41    -50.0    54.7    1  ch1  too short for CTCSS\n 4   5.00   5.61    -50.0    54.2    1  ch1  too short for CTCSS\n  discard  fc= -219.97 kHz  ()\n  t= 0.80  lease   ch0  fc=  150.0 kHz  prio=1\n  t= 1.50  lease   ch1  fc=  -49.8 kHz  prio=1\n  t= 2.00  DENIED        fc=  330.0 kHz  (all 2 channels in use)\n  t= 2.21  return  ch1  fc=  -49.8 kHz\n  t= 3.00  lease   ch1  fc=  -50.0 kHz  prio=1\n  t= 3.41  return  ch1  fc=  -50.0 kHz\n  t= 4.63  return  ch0  fc=  150.0 kHz\n  t= 5.00  lease   ch1  fc=  -50.0 kHz  prio=1\n  t= 5.61  return  ch1  fc=  -50.0 kHz\ntruth:\n  A NFM     150.0 kHz 0.80-4.60 s  -> detected 0.80-4.63 s at 150.0 kHz\n  B CW     -220.0 kHz 0.00-6.00 s  -> detected 0.05-6.00 s at -220.0 kHz\n  C QPSK    -50.0 kHz 1.50-2.20 s  -> detected 1.50-2.21 s at -49.8 kHz\n  C QPSK    -50.0 kHz 3.00-3.40 s  -> detected 3.00-3.41 s at -50.0 kHz\n  C QPSK    -50.0 kHz 5.00-5.60 s  -> detected 5.00-5.61 s at -50.0 kHz\n  D NFM     330.0 kHz 2.00-5.50 s  -> detected 2.00-5.52 s at 330.0 kHz\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 2.62
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

@@ -12,6 +12,8 @@ Electronic warfare, worked out in Python and drawn on a chart: pulse deinterleav
 finding, signal identification, HF propagation and radar, SAR and ISAR, jamming, and whole scenarios, each checked
 against the literature or an independent reference.
 
+**[Try the examples in your browser](https://hongselectronics.github.io/ew_toolbox/examples/)**: all 42 Spyder
+scripts cell by cell, with their saved output; press Run to run them there, edit and rerun, or open one in Colab.
 **[Run it in your browser](https://hongselectronics.github.io/ew_toolbox/lab/)**: the package itself on Pyodide. Make
 or open a signal, name its mode, read its bits, or run any offline `ew-toolbox` command; nothing to install and
 nothing leaves your computer ([how](docs/browser_lab.md)).

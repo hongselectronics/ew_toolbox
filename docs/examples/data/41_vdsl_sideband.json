@@ -1,0 +1,59 @@
+{
+ "name": "41_vdsl_sideband",
+ "file": "41_vdsl_sideband.py",
+ "title": "VDSL2 leaking from telephone lines, and signals received on the other sideband",
+ "about": "",
+ "cells": [
+  {
+   "title": "VDSL2 leakage in a 500 kHz box at 7.1 MHz: found by its DMT symbols' cyclic extension",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.modclass import modes as M\nfrom ew_toolbox.modclass import vdsl as V\n\nx, fs, truth = V.make(7.1e6, rng=1)\nr = V.check(x, fs, 7.1e6)\nprint(r[\"detail\"])\nfor band, (on, off) in r[\"bands\"].items():\n    print(f\"  {band}: {on} tones on, {off} off\")\nprint(\"  notched:\", [f\"{lo / 1e6:g}-{hi / 1e6:g} MHz\" for lo, hi in r[\"notched_bands\"]])",
+   "key": "3d66d0948d153bbb",
+   "out": "the box repeats itself 231.9 us later at the same point of every 250 us symbol (65 times the fold's median): DMT with VDSL2's 4.312 kHz tones; tones 1594 to 1698 of the grid, 35 of 105 on\n  DS2 (downstream): 29 tones on, 12 off\n  US2 (upstream): 6 tones on, 58 off\n  notched: ['7-7.3 MHz']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.36
+  },
+  {
+   "title": "The same check on white noise: no cyclic extension",
+   "code": "rng = np.random.default_rng(2)\nz = rng.standard_normal(len(x)) + 1j * rng.standard_normal(len(x))\nprint(V.check(z, fs)[\"detail\"])",
+   "key": "534bd88b932ec9c6",
+   "out": "no VDSL2 cyclic extension (fold contrast 2.3)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "Each tone on or off, and the 40 m notch",
+   "code": "V.figure(x, fs, r)",
+   "key": "70f4221659232586",
+   "out": "",
+   "figs": [
+    "41_vdsl_sideband-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.2
+  },
+  {
+   "title": "FT8 received on the other sideband: its Costas arrays run backwards",
+   "code": "y, fsy, _ = M.make(\"ft8\", 15, np.random.default_rng(3))\ns = V.sideband(np.conj(y), fsy)\nprint(s[\"verdict\"])\nprint(M.name(np.conj(y), fsy).summary().splitlines()[0])",
+   "key": "b53c212c73418e57",
+   "out": "inverted: the signal was received on the other sideband\nFT8 (inverted sideband): proved (94%; names like this were right 97% of the time in tests)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.05
+  },
+  {
+   "title": "SITOR-B mirrored: its tones swap, and its code reads either way",
+   "code": "y, fsy, _ = M.make(\"sitor-b\", 15, np.random.default_rng(4))\nprint(V.sideband(np.conj(y), fsy)[\"verdict\"])\nplt.show()",
+   "key": "8b79181fc8ddea20",
+   "out": "either way (the mode is symmetric)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.33
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

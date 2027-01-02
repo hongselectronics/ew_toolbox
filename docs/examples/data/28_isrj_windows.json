@@ -1,0 +1,43 @@
+{
+ "name": "28_isrj_windows",
+ "file": "28_isrj_windows.py",
+ "title": "Interrupted-sampling repeater jamming with shaped slices: a flat-top slice spreads the false targets wider and",
+ "about": "more evenly than a square one, at a cost in strength.",
+ "cells": [
+  {
+   "title": "The comparison",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.drfm import core as D\nfrom ew_toolbox.drfm import demos\n\nlines, figs, data = demos.run_isrj_windows(period_us=5.0, width_us=1.0, js_db=20.0)\nprint(\"\\n\".join(lines))\nplt.show()",
+   "key": "aede8ce207455ee4",
+   "out": "Linear-FM pulse 10 MHz in 50 us; repeater samples 1 us of every 5 us; false targets every 150 m\n  window     strongest (dB re full repeat)  within 3 dB  within 6 dB  adjacent step (dB)\n  rect          -14.0                         5            7         1.98\n  hann          -20.0                         7            9         0.94\n  blackman      -21.5                         9           11         0.90\n  flattop       -27.3                        19           23         0.48\n  flattop against rect: 3.8 times as many false targets within 3 dB of the strongest, each 13.3 dB weaker at the same peak power (the window's mean is below 1)\n",
+   "figs": [
+    "28_isrj_windows-00-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.33
+  },
+  {
+   "title": "Your own slice: try a longer one, or a different window",
+   "code": "ch = D.Chirp()\nfor kind in (\"rect\", \"flattop\"):\n    fts = D.false_targets(ch, 5e-6, 2e-6, orders=10, window=kind)\n    print(kind, [f\"{q['range_m']:+.0f} m {q['db']:+.1f} dB\" for q in fts if q[\"db\"] > -40][:8])",
+   "key": "ee7f1a16dff7e001",
+   "out": "rect ['+1649 m -29.5 dB', '+1499 m -32.6 dB', '+1349 m -31.5 dB', '+1199 m -25.9 dB', '+899 m -22.4 dB', '+749 m -24.1 dB', '+600 m -20.6 dB', '+450 m -10.4 dB']\nflattop ['+1499 m -38.8 dB', '+1349 m -32.7 dB', '+1199 m -28.3 dB', '+1049 m -25.1 dB', '+899 m -23.1 dB', '+749 m -21.9 dB', '+600 m -21.4 dB', '+450 m -21.3 dB']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The jammer's output itself",
+   "code": "p = ch.samples()\njam = D.isrj(p, ch.fs_hz, 5e-6, 1e-6, window=\"flattop\")\nplt.plot(np.arange(len(jam)) / ch.fs_hz * 1e6, np.abs(jam))\nplt.xlabel(\"time (us)\")\nplt.title(\"flat-top slices, each sent back one slice later\")\nplt.show()",
+   "key": "c3a6977668ffbf15",
+   "out": "",
+   "figs": [
+    "28_isrj_windows-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.06
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

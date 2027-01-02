@@ -1,0 +1,61 @@
+{
+ "name": "07_satcom",
+ "file": "07_satcom.py",
+ "title": "Satellite links: a link budget with rain, an uplink jammer, and finding the jammer through two satellites",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import numpy as np\n\nfrom ew_toolbox import satcom\nfrom ew_toolbox.satcom import demos",
+   "key": "9e80f9fdf225aff7",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "Building blocks: dish gain and beamwidth, free-space loss to GEO",
+   "code": "for dish in (0.6, 1.2, 2.4):\n    print(f\"{dish:3.1f} m dish at 14 GHz: {satcom.dish_gain_dbi(dish, 14e9):.1f} dBi, \"\n          f\"beamwidth {satcom.dish_beamwidth_deg(dish, 14e9):.2f} deg\")\nprint(f\"free-space loss over 38 000 km at 14 GHz: {satcom.fspl_db(38_000e3, 14e9):.1f} dB\")",
+   "key": "399947b2ef75d2f5",
+   "out": "0.6 m dish at 14 GHz: 36.7 dBi, beamwidth 2.50 deg\n1.2 m dish at 14 GHz: 42.7 dBi, beamwidth 1.25 deg\n2.4 m dish at 14 GHz: 48.7 dBi, beamwidth 0.62 deg\nfree-space loss over 38 000 km at 14 GHz: 207.0 dB\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Rain: attenuation exceeded for a given share of the year (ITU-R P.618-13)",
+   "code": "# 12 GHz at 30 deg elevation, latitude 40 deg, a rain rate of 40 mm/h exceeded 0.01 % of the year.\nfor p in (1.0, 0.1, 0.01):\n    a = float(satcom.rain_attenuation_db(12.0, 30.0, 40.0, 40.0, p))\n    print(f\"exceeded {p:g} % of the year: {a:.1f} dB\")",
+   "key": "c8796dd976cad5dc",
+   "out": "exceeded 1 % of the year: 0.6 dB\nexceeded 0.1 % of the year: 2.8 dB\nexceeded 0.01 % of the year: 8.4 dB\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The full link and a jammer on the uplink",
+   "code": "lines, figs, link = demos.run_link()\nprint(\"\\n\".join(lines))",
+   "key": "417b5ff28b0c03e9",
+   "out": "Ku-band link through a transparent transponder: 2.4 m dishes, 10 W, 2 Mbit/s\nsatellite at -30 deg seen from 40 N 35 W: azimuth 172.2, elevation 43.5 deg, 37515 km\nuplink 14.25 GHz: EIRP 58.9 dBW, path loss 207.0 dB, satellite G/T 3 dB/K -> C/N0 83.5 dB-Hz\ndownlink 11.95 GHz: the carrier's share of 50 dBW is -11.8 dB, path loss 205.5 dB, terminal G/T 25.6 dB/K -> C/N0 86.9 dB-Hz\nclear sky: C/N0 81.9 dB-Hz, Eb/N0 18.8 dB, margin 14.3 dB over the 4.5 dB needed\nrain exceeded 0.1 % of the year (40 mm/h at 0.01 %): 3.5 dB up, 2.3 dB down -> margin 10.1 dB\nionosphere on this path at 2026-12-21 15:00 UT (IRI maps, sunspot number 70):\n     14250 MHz: 37 TECU along the path, delay    0.24 ns, Faraday rotation    0.1 deg, 0.0 to 0.1 through the day\n       300 MHz: 37 TECU along the path, delay  548.08 ns, Faraday rotation  196.2 deg, 36.2 to 196.2 through the day\n  (a fixed linear polarisation fades whenever the rotation passes an odd multiple of 90 deg; circular polarisation does not)\njammer on the uplink, in the satellite's beam:\n  bandwidth      EIRP to break the link    at 70 dBW: Eb/N0   J/S    power robbed\n  barrage   36.0 MHz     66.7 dBW                        1.3 dB  11.1 dB    2.1 dB\n  spot       2.4 MHz     55.0 dBW                      -10.3 dB  11.1 dB    2.1 dB\n",
+   "figs": [
+    "07_satcom-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.66
+  },
+  {
+   "title": "Finding the jammer from the TDOA and FDOA between two satellites",
+   "code": "lines, figs, found = demos.run_locate()\nprint(\"\\n\".join(lines))\nprint(\"fix ellipse (m, m, deg):\", np.round(found[\"fix\"].summary(), 0))",
+   "key": "e9f89392dde51061",
+   "out": "Transmitter located through two satellites: 2 satellites at -30, -27 deg, 1 measurement(s), 0.5 us / 10 mHz\nat the transmitter: TDOA 0.0852 ms, FDOA -12.702 Hz at 14.25 GHz\nfix 3.3 km from the truth; 95 % ellipse 19.2 x 12.4 km, long axis 173 deg from north\n95% ellipse coverage over 300 trials: 94.7%\nthe ionosphere on the two uplinks (IRI maps, 2026-12-21 15 UT, noise left out):\n  at   14250 MHz: TDOA bias   0.001 ns, FDOA bias  -0.0005 mHz, fix moves  0.000 km\n  at     300 MHz: TDOA bias   2.812 ns, FDOA bias  -0.0227 mHz, fix moves  0.424 km\none satellite's orbit wrong by (noise left out):\n  1 km along the orbit                         fix moves    7.4 km\n  1 km in height                               fix moves   16.9 km\n  1 cm/s northward                             fix moves   18.5 km\n  1 km along the orbit and 1 cm/s              fix moves   20.5 km\n    the same, with a reference 1752 km away    fix moves    4.7 km\n    the same, with a reference 537 km away     fix moves    1.5 km\n    the same, with a reference 113 km away     fix moves    0.3 km\nfix ellipse (m, m, deg): [9607. 6185.  173.]\n",
+   "figs": [
+    "07_satcom-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.83
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

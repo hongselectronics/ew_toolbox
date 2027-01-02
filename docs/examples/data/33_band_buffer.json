@@ -1,0 +1,50 @@
+{
+ "name": "33_band_buffer",
+ "file": "33_band_buffer.py",
+ "title": "Keep the last minute of the whole band, box every signal on its waterfall, and name each, even after it ended",
+ "about": "",
+ "cells": [
+  {
+   "title": "A simulated minute of 96 kHz of band, fed into the buffer block by block as a receiver would deliver it",
+   "code": "import matplotlib.pyplot as plt\n\nfrom ew_toolbox.search import retro as R\n\nx, bursts = R.demo_band(60.0, 96000.0, seed=1)\nbuf = R.BandBuffer(96000.0, seconds=60.0)\nstep = 9600\nbuf.feed(x[i:i + step] for i in range(0, len(x), step))\nprint(f\"holding {buf.oldest_s:.1f} to {buf.now_s:.1f} s, {buf.data.nbytes / 1e6:.0f} MB\")",
+   "key": "99439f472cfbf070",
+   "out": "holding 0.0 to 60.0 s, 46 MB\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 2.26
+  },
+  {
+   "title": "Find every signal and name it",
+   "code": "boxes = R.auto_boxes(buf)\nfor b in boxes:\n    R.identify_box(buf, b, others=boxes)\n    print(f\"{b.t0:5.1f}-{b.t1:5.1f} s  {b.f_lo / 1e3:+6.1f} to {b.f_hi / 1e3:+6.1f} kHz  {b.label} {b.confidence:.0%}\")",
+   "key": "34f61702f8d44fce",
+   "out": "  2.1- 22.0 s   -40.2 to  -39.7 kHz  CW 95%\n  6.0-  9.0 s   -30.4 to  -28.6 kHz  BPSK 92%\n  8.3- 20.0 s   -21.4 to  -18.6 kHz  SSB 87%\n 12.0- 17.0 s   -14.4 to   -2.7 kHz  MFSK 91%\n 24.0- 32.0 s    +4.8 to  +10.0 kHz  FM 93%\n 27.0- 29.5 s   +13.7 to  +15.5 kHz  QPSK 77%\n 34.0- 44.0 s   +18.3 to  +39.5 kHz  Chirp 95%\n 40.1- 52.0 s   -37.5 to  -34.3 kHz  2FSK 94%\n 46.0- 58.0 s   +15.4 to  +25.4 kHz  Multicarrier 95%\n 50.0- 59.0 s    -4.1 to   +0.1 kHz  AM 91%\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 5.38
+  },
+  {
+   "title": "A box drawn now round a burst that ended long ago",
+   "code": "late = R.Box(6.0, 9.0, -31000, -28000)\nprint(R.identify_box(buf, late, pad=0.0).summary())",
+   "key": "2e5e880555594536",
+   "out": "BPSK 92%: bandwidth 1383 Hz, symbol rate 1200 Bd. The square of the signal has a line 45 dB over its spectrum: two-phase keying\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.05
+  },
+  {
+   "title": "The minute's waterfall with every box",
+   "code": "R.figure(buf, boxes, late, buf.now_s)\nplt.show()",
+   "key": "76d0d6e53227c4c6",
+   "out": "",
+   "figs": [
+    "33_band_buffer-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.44
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

@@ -1,0 +1,48 @@
+{
+ "name": "10_scenarios_and_tacview",
+ "file": "10_scenarios_and_tacview.py",
+ "title": "Scenarios: one mission on an invented coast run six ways, and a Tacview recording",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "from pathlib import Path\n\nfrom ew_toolbox.ops import invented, mission\nfrom ew_toolbox.tacview import Recording",
+   "key": "49aef6bba528f4a4",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.42
+  },
+  {
+   "title": "The mission, run six ways",
+   "code": "runs = mission(invented())[\"variants\"]\nfor name, run in runs.items():\n    s = run[\"summary\"]\n    print(f\"{name:12s} arrived {s['arrived']}, home {s['home']}, lost {s['lost']}\")",
+   "key": "12d497a8b0cddcc3",
+   "out": "alone        arrived 0, home 0, lost ['S1', 'S2', 'S3', 'S4', 'E1', 'E2']\nmasked       arrived 2, home 2, lost ['S2', 'S4', 'E1', 'E2']\njammed       arrived 4, home 5, lost ['E1']\ncut          arrived 4, home 5, lost ['E1']\nsead         arrived 4, home 6, lost []\nprotected    arrived 4, home 5, lost ['S2']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 5.13
+  },
+  {
+   "title": "What happened to each missile in the protected run",
+   "code": "for m in runs[\"protected\"][\"missiles\"]:\n    print(m[\"kind\"], m[\"outcome\"])",
+   "key": "5b6bc82eff5c7786",
+   "out": "sam unguided\narm decoy\narm memory\nsam unguided\nsam towed\nsam unguided\nsam unguided\narm memory\narm memory\nsam towed\nsam towed\nsam chaff\nsam chaff\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "A Tacview recording of two aircraft, written next to this script",
+   "code": "rec = Recording(\"Two aircraft\", ref_lat=35, ref_lon=-107)\nlead = rec.put(rec.new_id(), 35.2, -106.9, 9000.0, heading=90.0, Type=\"Air+FixedWing\", Name=\"Receiver\")\nwing = rec.put(rec.new_id(), 35.18, -106.9, 9000.0, heading=90.0, Type=\"Air+FixedWing\", Name=\"Wingman\")\nfor t in range(1, 60):\n    rec.at(t)\n    rec.put(lead, 35.2, -106.9 + 0.0024 * t, 9000.0, heading=90.0)\n    rec.put(wing, 35.18, -106.9 + 0.0024 * t, 9000.0, heading=90.0)\nrec.message(\"Half way\", lead)\nout = Path.cwd() / \"two_aircraft.acmi\"\nrec.save(out)\nprint(f\"open {out} in Tacview\")",
+   "key": "e3051756b037605a",
+   "out": "open /tmp/tmp52congvz/two_aircraft.acmi in Tacview\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.02
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

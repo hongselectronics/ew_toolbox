@@ -1,0 +1,61 @@
+{
+ "name": "17_modulation_classification",
+ "file": "17_modulation_classification.py",
+ "title": "Naming an intercepted signal's constellation from its fourth-order cumulants",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import modclass\nfrom ew_toolbox.modclass import demos",
+   "key": "c27920cf209e743d",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "A 16-QAM burst at 10 dB with an unknown carrier phase",
+   "code": "x = modclass.symbols(\"16QAM\", 1024, snr_db=10.0, rng=1)\nc = modclass.cumulants(x, noise_power=0.1)\nprint(f\"|C40| {abs(c['c40']):.3f}, C42 {c['c42']:.3f} -> {modclass.classify(x, 0.1)}\")\nfig, ax = plt.subplots(figsize=(4.5, 4.5), layout=\"constrained\")\nax.plot(x.real, x.imag, \".\", ms=2)\nax.set_aspect(\"equal\")",
+   "key": "a4cbf2e5d52634b3",
+   "out": "|C40| 0.638, C42 -0.710 -> 16QAM\n",
+   "figs": [
+    "17_modulation_classification-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.1
+  },
+  {
+   "title": "The same with a residual carrier offset, before and after removing it",
+   "code": "xo = modclass.symbols(\"QPSK\", 2048, snr_db=15.0, freq_offset=0.0123, rng=2)\ny, f = modclass.derotate(xo)\nprint(f\"offset found {f:.5f} cycles a symbol; as is: {modclass.classify(xo, 10 ** -1.5)}, \"\n      f\"corrected: {modclass.classify(y, 10 ** -1.5)}\")",
+   "key": "449778c6de2d9037",
+   "out": "offset found 0.01230 cycles a symbol; as is: 8PSK, corrected: QPSK\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.05
+  },
+  {
+   "title": "A confusion matrix at 5 dB",
+   "code": "conf = modclass.confusion(5.0, 1024, trials=100, rng=3)\nprint(np.round(conf * 100).astype(int))",
+   "key": "f59221a098af98b5",
+   "out": "[[100   0   0   0   0   0]\n [  0 100   0   0   0   0]\n [  0   0 100   0   0   0]\n [  0   0   0 100   0   0]\n [  0   0   0   0  79  21]\n [  0   0   0   0  22  78]]\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.11
+  },
+  {
+   "title": "The worked scene from docs/modclass.md",
+   "code": "lines, figs, data = demos.run_classify()\nprint(\"\\n\".join(lines))",
+   "key": "2bf7264cb2958b1b",
+   "out": "Modulation classification from fourth-order cumulants (Swami and Sadler), symbols at one sample each, unknown carrier phase, noise power known\n  theory |C40|, C42: BPSK 2.000, -2.000; 4PAM 1.360, -1.360; QPSK 1.000, -1.000; 8PSK 0.000, -1.000; 16QAM 0.680, -0.680; 64QAM 0.619, -0.619\n    256 symbols: 90 % right over the six from 10 dB; at 20 dB 93 %\n   1024 symbols: 90 % right over the six from 6 dB; at 20 dB 99 %\n   4096 symbols: 90 % right over the six from 4 dB; at 20 dB 100 %\n  at 5 dB, 1024 symbols: BPSK 100 %, 4PAM 100 %, QPSK 100 %, 8PSK 100 %, 16QAM 74 %, 64QAM 71 %\n  16-QAM against 64-QAM is the hard pair: their points are 0.086 apart\n  a carrier offset of 0.01 cycles a symbol at 10 dB: right 17 % as is (all read as 8-PSK), 91 % after removing it from the 2nd- or 4th-power line (64-QAM 53 %)\n",
+   "figs": [
+    "17_modulation_classification-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 11.38
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

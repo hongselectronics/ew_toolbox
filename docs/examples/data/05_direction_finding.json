@@ -1,0 +1,81 @@
+{
+ "name": "05_direction_finding",
+ "file": "05_direction_finding.py",
+ "title": "Direction finding: a KrakenSDR-style circle, MUSIC against the bound, Watson-Watt, a fix from a car",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import df\nfrom ew_toolbox.df import demos\n\nf = 446e6",
+   "key": "4435d7e8941b2022",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.18
+  },
+  {
+   "title": "A five-element circle, neighbours half a wavelength apart",
+   "code": "array = df.uca(5, df.uca_radius_for(f))\nprint(array.name, f\"- aperture {array.aperture_m():.2f} m, worst lookalike bearing {array.worst_ambiguity(f):.2f}\")",
+   "key": "af47fe747f5811ac",
+   "out": "5-element circle, r 0.285895 m - aperture 0.54 m, worst lookalike bearing 0.37\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "Two transmitters 20 degrees apart: three spectra",
+   "code": "x = df.snapshots(array, f, [df.Source(95, 10), df.Source(115, 4)], 1024)\naz = np.radians(np.arange(0, 360, 0.25))\nr = df.covariance(x)\nprint(\"arrivals counted by MDL:\", df.count_sources(r, x.shape[1]))\nfig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")\nfor name, s in ((\"Bartlett\", df.bartlett(r, array, f, az)), (\"Capon\", df.capon(r, array, f, az)),\n                (\"MUSIC\", df.music(r, array, f, az, 2))):\n    ax.plot(np.degrees(az), 10 * np.log10(s / s.max()), label=name)\nax.set_xlim(40, 170)\nax.set_ylim(-35, 2)\nax.set_xlabel(\"bearing (deg from north)\")\nax.set_ylabel(\"dB re peak\")\nax.legend()\nax.grid(alpha=0.3)",
+   "key": "13ac1593e626fb8f",
+   "out": "arrivals counted by MDL: 2\n",
+   "figs": [
+    "05_direction_finding-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.16
+  },
+  {
+   "title": "Bearings, and how good they can be",
+   "code": "bearings, _, _ = df.bearing(x, array, f, \"music\", sources=2)\nprint(\"MUSIC bearings:\", np.round(np.degrees(bearings), 2))\nprint(f\"Cramer-Rao bound for one source at 10 dB and 1024 samples: {np.degrees(df.crb_rad(array, f, np.radians(95), 10, 1024)):.3f} deg\")",
+   "key": "0b38143ca78e8202",
+   "out": "MUSIC bearings: [ 94.79 114.52]\nCramer-Rao bound for one source at 10 dB and 1024 samples: 0.095 deg\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Uncalibrated channels, and a calibration on a beacon at a known bearing",
+   "code": "gains = df.random_gains(5, 1.0, 40.0, seed=3)\nbeacon = df.snapshots(array, f, [df.Source(0.0, 20.0)], 2048, gains=gains, seed=1)\ntarget = df.snapshots(array, f, [df.Source(240.0, 10.0)], 1024, gains=gains, seed=2)\ncal = df.calibrate(beacon, array, f, 0.0)\nprint(\"uncalibrated:\", np.degrees(df.bearing(target, array, f)[0]),\n      \"calibrated:\", np.degrees(df.bearing(df.apply_calibration(target, cal), array, f)[0]))",
+   "key": "8ecf81f6fed9d33a",
+   "out": "uncalibrated: [239.65536102] calibrated: [240.14875777]\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Watson-Watt on an Adcock, and its octantal error",
+   "code": "lam = df.C / f\nadcock = df.adcock(0.15 * lam)\ny = df.snapshots(adcock, f, [df.Source(22.5, 30)], 4096)\nprint(f\"Watson-Watt at 22.5 deg: {np.degrees(df.watson_watt(y)):.2f} deg \"\n      f\"(octantal error {np.degrees(df.octantal_error_rad(np.radians(22.5), 0.15)):.2f} deg)\")",
+   "key": "d0067ff533bd171d",
+   "out": "Watson-Watt at 22.5 deg: 23.04 deg (octantal error 0.54 deg)\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The worked scenes from docs/df.md: each returns (lines, figures, data)",
+   "code": "for run in (demos.run_accuracy, demos.run_multipath, demos.run_fix):\n    lines, figs, data = run()\n    print(\"\\n\".join(lines))",
+   "key": "4c873006761faf0b",
+   "out": "Bearing error, 256 samples, 200 trials per point, source at 73.37 deg, 446 MHz\n   SNR dB    MUSIC    bound      W-W    bound   (deg rms; W-W on an Adcock with 0.15 wavelength baselines)\n      -10    3.615    1.895   52.077   12.015\n       -5    1.389    1.066   14.482    6.757\n        0    0.666    0.599    5.491    3.800\n        5    0.354    0.337    2.514    2.137\n       10    0.196    0.190    1.352    1.202\n       15    0.110    0.107    0.840    0.676\n       20    0.062    0.060    0.620    0.380\n       25    0.036    0.034    0.536    0.214\n       30    0.020    0.019    0.508    0.120\n  Adcock octantal error (Jenkins eq. 5.47), largest: d/lambda 0.15: 0.54 deg, d/lambda 0.3: 2.27 deg, d/lambda 0.45: 5.61 deg\nDirect path at 20 deg and a reflection at 55 deg (2 dB weaker, same signal), 8-element line at half-wavelength spacing\n  covariance eigenvalues 433, 1, 1: one signal, not two\n  MUSIC alone finds 22.8, 53.1 deg\n  with spatial smoothing over 5-element subarrays: 20.0, 55.0 deg\nMobile DF: five-element circle on a car, 21 bearings over 5 km of road, transmitter at (2.6, 3.1) km\n  SNR 12 dB at 1 km, falling 30 dB per decade; compass error 2 deg; bearing sigma used 2.22 deg\n  fix 67 m from the transmitter; 95 % ellipse 179 by 75 m, containing the transmitter\n",
+   "figs": [
+    "05_direction_finding-06-0.webp",
+    "05_direction_finding-06-1.webp",
+    "05_direction_finding-06-2.webp"
+   ],
+   "ok": true,
+   "seconds": 1.47
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

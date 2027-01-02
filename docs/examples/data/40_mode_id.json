@@ -1,0 +1,68 @@
+{
+ "name": "40_mode_id",
+ "file": "40_mode_id.py",
+ "title": "Naming the HF mode from public standards: proved, probable or unknown",
+ "about": "",
+ "cells": [
+  {
+   "title": "The library: 19 modes, each with its source and its proof test",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.modclass import modes as M\n\nfor m in M.LIBRARY:\n    print(f\"{m.name:36s} {m.proof or '(no test)':14s} {m.source}\")",
+   "key": "8de44147f2084a04",
+   "out": "CW (Morse)                           morse          ITU-R M.1677-1, International Morse code\nRTTY (ITA2 teleprinter)              ita2           ITU-T S.1 (ITA2); ITU-R F.246 (shifts)\nSITOR-B / NAVTEX (FEC)               ccir476        ITU-R M.476-5, M.625-4; NAVTEX ITU-R M.540-2\nSITOR-A (ARQ)                        arq_bursts     ITU-R M.476-5, M.625-4\nDSC (digital selective calling)      dsc            ITU-R M.493-15\nHF packet radio (AX.25, 300 Bd)      hdlc           AX.25 Link Access Protocol v2.2 (TAPR, 1998)\nPSK31                                rate           P. Martinez G3PLX, 'PSK31: a new radio-teletype mode', RadCom, Dec 1998\nFT8                                  costas         S. Franke, B. Somerville, J. Taylor, 'The FT4 and FT8 communication protocols', QEX, Jul/Aug 2020\n2G ALE (MIL-STD-188-141)             tone_grid      MIL-STD-188-141B, Appendix A (approved for public release)\nMIL-STD-188-110 serial               frame          MIL-STD-188-110C (distribution A, approved for public release)\nSTANAG 4285                          frame          STANAG 4285 (NATO unclassified), 1989\nHFDL (HF data link)                  (no test)      ARINC 635; ICAO Doc 9741, Manual on HF Data Link\nDRM (Digital Radio Mondiale)         cyclic_prefix  ETSI ES 201 980\nWeather fax (HF FAX)                 line_rate      WMO-No. 386, Manual on the Global Telecommunication System; ITU-T T.15\nStandard time signal (WWV style)     ticks          NIST Special Publication 432 (2002); ITU-R TF.460-6\nAM broadcast                         (no test)      ITU Radio Regulations; ITU-R BS.560\nSSB voice                            (no test)      ITU-R SM.1138 (J3E)\nVDSL2 leaking from telephone lines   dmt_grid       ITU-T G.993.2 (VDSL2)\nChirp sounder or FMCW radar          (no test)      see ew-toolbox hf-radar-analyser\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "A NAVTEX-style SITOR-B broadcast, named and proved by its character code",
+   "code": "x, fs, _ = M.make(\"sitor-b\", 15, np.random.default_rng(1))\nprint(M.name(x, fs).summary())",
+   "key": "a77eae7322f3b5dc",
+   "out": "SITOR-B / NAVTEX (FEC): proved (99%; names like this were right 97% of the time in tests)\nproof: 100% of the seven-bit words have four marks (random: 27 %), sent without a break: 'ZCZC SECURITE NAVIGATIONAL WARNING NR 12'\nfit: 2FSK; rate 100 against 100 Bd; shift 176.7 against 170 Hz; 305 Hz wide (150 to 450)\n  also RTTY (ITA2 teleprinter): probable, 27% (63% of the characters framed as ITA2 start-stop at 50 Bd (1 stop bits, 20 different characters): 'FBWUHFLISTC\nRRJSIPN JODQGHRLUT\nASCGSISE')\n  also SITOR-A (ARQ): probable, 27% (bursts of nan ms repeating every 450 ms (correlation 0.00))\n  also DSC (digital selective calling): probable, 27% (24% of the ten-bit words count their zeros right (random: 13 %))\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.16
+  },
+  {
+   "title": "STANAG 4285 and MIL-STD-188-110 look alike; their frames tell them apart",
+   "code": "for key in (\"stanag-4285\", \"mil-110\"):\n    x, fs, _ = M.make(key, 10, np.random.default_rng(2))\n    print(M.name(x, fs).summary().splitlines()[:2])",
+   "key": "da83d234d8fa592e",
+   "out": "['STANAG 4285: proved (100%; names like this were right 97% of the time in tests)', 'proof: the signal repeats itself after 106.7 ms (correlation 0.42, 19 times the lags around it)']\n['MIL-STD-188-110 serial: proved (96%; names like this were right 97% of the time in tests)', 'proof: the signal repeats itself after 200.0 ms (correlation 0.28, 24 times the lags around it)']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.15
+  },
+  {
+   "title": "FT8 at 3 dB in its 50 Hz: the Costas arrays",
+   "code": "x, fs, _ = M.make(\"ft8\", 3, np.random.default_rng(3))\nprint(M.name(x, fs).summary().splitlines()[:2])",
+   "key": "bcded7e0b5d72154",
+   "out": "['Unknown: unknown', 'fit: FM: bandwidth 48 Hz, peak deviation about 35 Hz']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.02
+  },
+  {
+   "title": "Through a fading channel: the namer would rather say unknown than guess",
+   "code": "x, fs, _ = M.make(\"sitor-b\", 20, np.random.default_rng(4), channel=\"poor\")\nprint(M.name(x, fs).summary())",
+   "key": "ae008327977d0682",
+   "out": "Unknown: unknown\nfit: Unknown (best guess CW): bandwidth 324 Hz, speed 343 wpm, dit 4 ms\n  also CW (Morse): probable, 18% (324 Hz wide (5 to 400))\n  also SITOR-A (ARQ): probable, 18% (324 Hz wide (150 to 450))\n  also Standard time signal (WWV style): probable, 18% (324 Hz wide (20 to 12000))\n  also RTTY (ITA2 teleprinter): probable, 12% (324 Hz wide (100 to 1400))\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 2.19
+  },
+  {
+   "title": "Every mode once, and the figure",
+   "code": "lines, figs, _ = M.run()\nprint(\"\\n\".join(lines[:1]))\nplt.show()",
+   "key": "863a68b0d75f828f",
+   "out": "19 modes, one test signal each at 15 dB: 19 named right, 15 of them proved\n\n",
+   "figs": [
+    "40_mode_id-05-0.webp"
+   ],
+   "ok": true,
+   "seconds": 4.57
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

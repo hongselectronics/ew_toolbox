@@ -1,0 +1,68 @@
+{
+ "name": "24_hf_radar_analyser",
+ "file": "24_hf_radar_analyser.py",
+ "title": "HF radar analyser: find the radar signals in a band, measure each, name it from the radar list, and see its",
+ "about": "paths through the ionosphere. The idea comes from uhf_satcom's HF Radar Analyser (https://x.com/uhf_satcom). The radar list is built from open sources, each entry naming its own (print it in the last cell). The signals here are synthetic, with the published rates and widths; swap in your own recording in the \"Your own recording\" cell.",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\n\nfrom ew_toolbox.hfradar import app, band, library, plots, synth\n\nradars = library.load()\nprint(f\"{len(radars)} radars in the list\")",
+   "key": "b1e9a381fd5a1421",
+   "out": "17 radars in the list\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.2
+  },
+  {
+   "title": "A band with four radars in it",
+   "code": "# 500 kHz around 6.5 MHz for 10 s: swept pulses on two frequencies (one radar), plain pulses, and a continuous sweep.\nx, fs, tuned = app.demo_band()\nsignals = band.analyse(x, fs, tuned, radars)\nprint(band.headline(signals))\nprint(plots.table_text(signals))",
+   "key": "cf2ddf9a36b594dc",
+   "out": "4 radar signals: 2 x 29B6 Contayner, 1 x like PLUTO / PLUTO II?, 1 x not in the list\n#  Middle MHz  Width kHz  Rate / s  Period ms  Pulse ms  Sweep kHz/s  Waveform                 SNR dB  Heard  Probable type         \n1      6.3502       17.5   40.0000    25.0000      4.07        +3519  swept pulses (FMOP)           9      1  29B6 Contayner        \n2      6.4200        5.7  122.1000     8.1900      0.30               plain pulses                  8      1  not in the list       \n3      6.5600       18.4   40.0000    25.0000      4.17        +3502  swept pulses (FMOP)          11      1  29B6 Contayner        \n4      6.6701       21.5   50.0000    20.0000     20.00        +1000  continuous sweep (FMCW)       8      1  like PLUTO / PLUTO II?\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 10.14
+  },
+  {
+   "title": "One signal in detail",
+   "code": "# One period folded, the paths in delay and Doppler, and each period's arrival against an even clock.\nsig = signals[0]\nprint(\"\\n\".join(sig.m.lines()))\nplots.plot_signal(sig)\nplt.show()",
+   "key": "dec850b004fb1eca",
+   "out": "Waveform        swept pulses (FMOP), up\nOccupies        6341.5 - 6358.9 kHz\nRate            40.00000 / s  +-0.000001\nPeriod          25.00000 ms\nTiming scatter  0.9 us, the path's included\nPulse           4.072 ms, on 16 % of the time\nSweep           +3519.3 kHz/s\nSweeps          from 6342.4 to 6356.7 kHz\nPhase           goes on from period to period\nWidth 3/20/40 dB 12.6 / noise / noise kHz\nSNR             8.8 dB in its bandwidth\n\nWhat that means for the radar\nRange cell      10.5 km\nRange up to     3747 km without ambiguity\nSpeed up to     +-472 m/s (1700 km/h)\nCompression     18 dB\nDistance, rough 1 and 2 hops: 2309 km\n                2 and 3 hops: 3852 km\n                if the first two paths are hops off\n                a layer 250 - 350 km up\n\nPaths: delay after the first, strength, Doppler against the strongest\n     0.00 ms      0 km    -0 dB   -0.2 Hz\n     0.51 ms    153 km     0 dB   +0.0 Hz\n     1.19 ms    358 km    -3 dB   -0.7 Hz\n",
+   "figs": [
+    "24_hf_radar_analyser-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.86
+  },
+  {
+   "title": "One radar on its own, with paths you choose",
+   "code": "# Change the paths (extra delay, strength, Doppler) and see them come back in the paths list.\nscene = synth.Scene(synth.preset(\"fmop40\"),\n                    [synth.Path(), synth.Path(0.52e-3, 0.0, 0.2), synth.Path(1.2e-3, -3.0, -0.5)], snr_db=5)\nfs1 = 62_500.0\nfrom ew_toolbox.hfradar.measure import measure  # noqa: E402\n\nm = measure(synth.received(scene, fs1, 10.0), fs1, tuned_hz=6.337e6)\nfor p in m.paths:\n    print(f\"{p.delay_s * 1e3:5.2f} ms  {p.gain_db:5.1f} dB  {p.doppler_hz:+.2f} Hz\")\nprint(library.match(m, radars).label)",
+   "key": "de355cdad4b183ca",
+   "out": " 0.00 ms    0.0 dB  +0.00 Hz\n 0.53 ms   -0.1 dB  +0.20 Hz\n 1.20 ms   -3.0 dB  -0.50 Hz\n29B6 Contayner\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.48
+  },
+  {
+   "title": "Your own recording",
+   "code": "# SigMF carries its own tuning and rate; for WAV or raw files give them (see ew_toolbox.recordings).\n# from ew_toolbox import recordings\n# rec = recordings.read(r\"C:\\Users\\you\\Documents\\band.sigmf-meta\")\n# signals = band.analyse(rec.x[0][: int(20 * rec.sample_rate)], rec.sample_rate, rec.center_freq, radars)\n# print(band.headline(signals))",
+   "key": "958629ce46303a98",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The radar list and where its numbers come from",
+   "code": "print(app.radar_list_text(radars))",
+   "key": "3c0a1ef3b2306ce3",
+   "out": "29B6 Contayner (RUS, OTH, 6.1-32 MHz): FMOP 40 /s, 12, 14 kHz; FMOP 50, 25, 100 /s, 12, 14 kHz\n    site: Kovylkino (receiver; transmitter now nearby)  53.9841, 43.8427\n    site: Gorodets (old transmitter, dismantled 2018-19)  56.6933, 43.4862\n    site: Zeya (second station, built from about 2021)  53.7206, 127.0742\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\n    source: Signal Identification Wiki: 29B6 'Kontayner' OTH Radar  https://www.sigidwiki.com/wiki/29B6_'Kontayner'_OTH_Radar\n    source: Wikipedia: Container radar  https://en.wikipedia.org/wiki/Container_radar\n29B6 Contayner sounder (RUS, sounder, 6.1-32 MHz): FMOP 10 /s, 10, 14 kHz\n    source: Signal Identification Wiki: 29B6 'Kontayner' OTH Radar  https://www.sigidwiki.com/wiki/29B6_'Kontayner'_OTH_Radar\nPLUTO / PLUTO II (G, OTH, 8-38 MHz): FMCW 50, 25 /s, 20 kHz; FMCW 12.5 /s, 40, 20 kHz; FMCW 50, 25, 12.5 /s, 40, 80 kHz\n    site: Akrotiri, Cyprus (transmitter, near the salt lake)  34.6200, 32.9600  (approx)\n    site: Ayios Nikolaos, Cyprus (receiver, reported likely)  35.0931, 33.8867  (approx)\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\n    source: Signal Identification Wiki: PLUTO II OTH Radar  https://sigidwiki.com/wiki/PLUTO_II_OTH_Radar\n    source: I-56578 blog: PLUTO, UK RAF FMCW OTH radar  https://i56578-swl.blogspot.com/2015/02/uk-oth-radar-pluto.html\n    source: Wikipedia: Ayios Nikolaos Station  https://en.wikipedia.org/wiki/Ayios_Nikolaos_Station\nJORN (AUS, OTH, 5.7-33 MHz): FMCW 7, 5, 4 /s, 10, 12, 15, 30 kHz; FMCW 67 /s, 8, 10 kHz; FMCW various /s, 10, 3, 12, 15, 30, 35, 40, 50, 60 kHz\n    site: Alice Springs (1RSU)  -22.9687, 134.4480\n    site: Laverton  -28.3267, 122.0072\n    site: Longreach  -23.6587, 144.1465\n    source: Signal Identification Wiki: Jindalee Operational Radar Network (JORN)  https://www.sigidwiki.com/wiki/Jindalee_Operational_Radar_Network_(JORN)\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nROTHR (USA, OTH, 5-28 MHz): FMCW 25, 32, 42 /s, 8, 4, 16, 50, 100 kHz\n    source: Signal Identification Wiki: Relocatable Over-the-Horizon Radar (ROTHR)  https://www.sigidwiki.com/wiki/Relocatable_Over-the-Horizon_Radar_(ROTHR)\nCHN Foghorn (CHN, OTH, 7-25 MHz): FMCW 66.66, 50, 42, 83.3 /s, 10 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nCHN OTHR, 10 kHz, 50 sps (CHN, OTH, 14-21.5 MHz): FMCW 50 /s, 10 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nCHN OTHR, 10 kHz, 66.66 sps (CHN, OTH, 14-14.4 MHz): FMCW 66.66 /s, 10 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nCHN OTHR, 40 kHz (CHN, OTH, 14-21.5 MHz): FMCW 10, 20 /s, 40 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nCHN wideband OTHR (CHN, OTH, 7-25 MHz): FMCW 10 /s, 160 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nIranian OTHR (IRN, OTH, 28-29.7 MHz): AMOP 150, 313, 226, 333, 307, 870 /s, 45 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nCODAR SeaSonde (-, ocean, 4.4-50 MHz): FMCW 1, 2 /s, 25, 50, 100, 150, 200 kHz\n    source: Signal Identification Wiki: CODAR  https://sigidwiki.com/wiki/CODAR\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\n    source: Hydro International: proliferation of SeaSonde coastal current-mapping radars  https://www.hydro-international.com/content/article/proliferation-seasonde-coastal-current-mapping-radars\nWERA (-, ocean, 4-48 MHz): FMCW 2, 3.33, 4, 5, 10 /s, 50, 100, 150, 250, 500 kHz\n    source: Radartutorial: OTH oceanography radar WERA  https://www.radartutorial.eu/19.kartei/10.weather/karte012.en.html\n    source: Helzel: FMcw radar WERA (FCC filing)  https://fcc.report/ELS/South-Florida-University-of-College-of-Marine-Science/0061-EX-ML-2007/85546.pdf\nSuperDARN (-, research, 8-20 MHz): PULSE various /s, 5 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nUnidentified, 10 kHz at 100 a second (-, unknown, 3-30 MHz): FMCW 100 /s, 10 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nUnidentified, 60 kHz at 86 a second (-, unknown, 3-30 MHz): FMCW 86 /s, 60 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\nUnidentified, 4 kHz at 25 a second (-, unknown, 3-30 MHz): FMCW 25 /s, 4 kHz\n    source: IARU R1 Monitoring System: radars  https://www.iaru-r1.org/spectrum/monitoring-system/iarums-wiki/radars/\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

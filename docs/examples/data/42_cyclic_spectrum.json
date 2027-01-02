@@ -1,0 +1,61 @@
+{
+ "name": "42_cyclic_spectrum",
+ "file": "42_cyclic_spectrum.py",
+ "title": "The cyclic spectrum: spectral coherence by the FFT accumulation method, and the check it lets the identifier make",
+ "about": "",
+ "cells": [
+  {
+   "title": "BPSK: features at the symbol rate (non-conjugate), and at twice the carrier and a symbol rate either side",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.modclass import cyclo as C\nfrom ew_toolbox.modclass import identify as I\nfrom ew_toolbox.modclass import signals as S\n\nx, fs, truth = S.make(\"BPSK\", 20, np.random.default_rng(3))\nprint(truth)\nprint(C.features(x, fs).summary())\nC.figure(x, fs, \"BPSK, 1200 Bd\", alpha_max_hz=3000, f_max_hz=1500)",
+   "key": "a2e8c4f6253de81e",
+   "out": "{'class': 'BPSK', 'baud': 1200.0, 'rolloff': 0.35, 'bandwidth99_hz': 1401.2}\nnon-conjugate: strongest cycle frequency 1200.0 Hz, coherence 0.81 (6.1 times the floor); conjugate: a feature at -393.8 Hz, coherence 0.94 (7.0 times): a constellation that is not circular, carrier at -196.9 Hz, with side features a symbol rate either side (6.7 times): BPSK-like\n",
+   "figs": [
+    "42_cyclic_spectrum-00-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.96
+  },
+  {
+   "title": "QPSK: the symbol rate, and a flat conjugate plane (its constellation is circular)",
+   "code": "x, fs, _ = S.make(\"QPSK\", 20, np.random.default_rng(3))\nprint(C.features(x, fs).summary())\nC.figure(x, fs, \"QPSK, 1200 Bd\", alpha_max_hz=3000, f_max_hz=1500)",
+   "key": "b2c3c1cef9acc416",
+   "out": "non-conjugate: strongest cycle frequency 1200.0 Hz, coherence 0.80 (6.1 times the floor); conjugate: none above the floor (1.8 times): a circular constellation (QPSK, 8PSK, QAM, FM, FSK)\n",
+   "figs": [
+    "42_cyclic_spectrum-01-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.86
+  },
+  {
+   "title": "Through the poor HF channel: the features survive where the power-of-the-signal lines smear",
+   "code": "for cls in (\"BPSK\", \"QPSK\", \"MSK\", \"2FSK\", \"4FSK\"):\n    x, fs, _ = S.make(cls, 20, np.random.default_rng(4), channel=\"poor\")\n    f = C.features(x, fs)\n    print(f\"{cls:5s} conjugate {f.conj_snr:.1f}x, sides {f.conj_sides:.1f}x\")",
+   "key": "31d1fc4aad31076f",
+   "out": "BPSK  conjugate 6.0x, sides 4.3x\nQPSK  conjugate 1.7x, sides 1.4x\nMSK   conjugate 5.8x, sides 5.5x\n2FSK  conjugate 5.9x, sides 5.8x\n4FSK  conjugate 6.4x, sides 5.8x\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 4.31
+  },
+  {
+   "title": "The identifier's cyclic check: a faded 4FSK no longer comes out as 8PSK",
+   "code": "x, fs, _ = S.make(\"4FSK\", 20, np.random.default_rng([7, 0]), channel=\"poor\")\nprint(\"without:\", I.identify(x, fs, cyclic=False).summary())\nprint(\"with:   \", I.identify(x, fs).summary())",
+   "key": "6291133cbf433cb6",
+   "out": "without: 8PSK 83%: bandwidth 5103 Hz, symbol rate 1200 Bd. Only the eighth power has a line (22 dB, the fourth 21 dB): eight phases\nwith:    Unknown (best guess BPSK) 8%: bandwidth 5103 Hz, symbol rate 1200 Bd. No class is clear; closest is BPSK (8%): the square of the signal has a line 20 dB over its spectrum: two-phase keying; not 8PSK: its constellation is circular, but the conjugate cyclic spectrum has a feature at -295 Hz (6.1 times the floor); not OQPSK: the conjugate cyclic spectrum has features a symbol rate either side of twice the carrier (4.1 times the floor), as MSK and FSK have and OQPSK does not\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 1.33
+  },
+  {
+   "title": "The whole demo, as the command prints it",
+   "code": "lines, figs, _ = C.run(plots=False)\nprint(\"\\n\".join(lines))\nplt.show()",
+   "key": "4ff24f3e57b066b2",
+   "out": "Cyclic features at 20 dB, in white noise and through the poor channel (conjugate features count from 3.5 times the floor; noise gives 1.5 to 1.8):\n  white noise BPSK  rate   1200 Hz (6.1x), conjugate 7.0x, sides 6.7x; identifier: BPSK\n  white noise QPSK  rate   1200 Hz (6.0x), conjugate 1.8x, sides 1.6x; identifier: QPSK\n  white noise MSK   rate   1200 Hz (5.7x), conjugate 6.6x, sides 5.2x; identifier: MSK\n  white noise 2FSK  rate   1200 Hz (7.4x), conjugate 7.3x, sides 7.1x; identifier: 2FSK\n  white noise AM    rate    205 Hz (4.0x), conjugate 6.9x, sides 4.1x; identifier: AM\n  poor        BPSK  rate   1200 Hz (4.1x), conjugate 5.7x, sides 4.7x; identifier: BPSK\n  poor        QPSK  rate   1200 Hz (4.4x), conjugate 1.7x, sides 1.3x; identifier: Unknown\n  poor        MSK   rate   1200 Hz (4.0x), conjugate 5.4x, sides 4.6x; identifier: Unknown\n  poor        2FSK  rate   2400 Hz (6.2x), conjugate 6.9x, sides 6.3x; identifier: Unknown\n  poor        AM    rate    205 Hz (3.0x), conjugate 6.0x, sides 3.0x; identifier: CW\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 9.46
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

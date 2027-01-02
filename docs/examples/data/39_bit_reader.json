@@ -1,0 +1,68 @@
+{
+ "name": "39_bit_reader",
+ "file": "39_bit_reader.py",
+ "title": "Reading bits from an unknown signal: symbol rate, bits, frame length and the character code, found blind",
+ "about": "",
+ "cells": [
+  {
+   "title": "A SITOR signal nobody has named: read it with only the box given",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox.modclass import bits as B\n\nx, fs, truth = B.make(\"sitor\", \"CQ CQ DE TEST STATION \", repeats=4, snr_db=15, rng=1)\nr = B.read(x, fs)\nprint(r.summary())",
+   "key": "9b19b2fa6d939671",
+   "out": "FSK at 100.00 Bd, eye 95% open, 623 bits, shift 172 Hz\nbits repeat best at 154 bits (+0.99), 175 bits (+0.33), 21 bits (+0.32)\ncode: CCIR 476 (SITOR), most significant bit first: 100% valid (chance 27%), English 100%; words start at bit 0\ntext: CQ CQ DE TEST STATION CQ CQ DE TEST STATION CQ CQ DE TEST STATION CQ CQ DE TEST STATION \n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.11
+  },
+  {
+   "title": "Every code it tried, best first",
+   "code": "for d in r.decodes[:6]:\n    print(f\"{d.valid:5.0%} valid, English {d.english:4.0%}  {d.code}\")",
+   "key": "4cdd24e81853d73f",
+   "out": " 100% valid, English 100%  CCIR 476 (SITOR), most significant bit first\n 100% valid, English   0%  CCIR 476 (SITOR), least significant bit first\n  66% valid, English  54%  ITA2 start-stop, 1 stop bits\n  81% valid, English  13%  ASCII start-stop, 7 bits\n  54% valid, English  33%  ASCII start-stop, 8 bits, inverted\n  59% valid, English   0%  ASCII start-stop, 8 bits\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The same signal on the other sideband: the tones swap and the reader says so",
+   "code": "print(B.read(np.conj(x), fs).summary().splitlines()[2])",
+   "key": "0c63fb9834baf520",
+   "out": "code: CCIR 476 (SITOR), most significant bit first, inverted: 100% valid (chance 27%), English 100%; words start at bit 0\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.08
+  },
+  {
+   "title": "RTTY: the rate line shows 90.9 Bd, the run lengths halve it to 45.45",
+   "code": "x, fs, _ = B.make(\"rtty\", repeats=2, snr_db=15, rng=2)\nprint(B.read(x, fs).summary())",
+   "key": "d96c4f43af6489f6",
+   "out": "FSK at 45.45 Bd, eye 66% open, 863 bits, shift 172 Hz\nbits repeat best at 180 bits (+0.39), 285 bits (+0.40), 210 bits (+0.38)\ncode: ITA2 start-stop, 1.5 stop bits: 100% valid (chance 50%), English 90%; stop length from the shortest gaps between characters\ntext: THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 \n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.34
+  },
+  {
+   "title": "Text strings from a mixed stream",
+   "code": "print(B.strings(\"\\ufffd\\ufffdHELLO WORLD\\ufffdab\\ufffdCQ CQ DE\"))",
+   "key": "cd06a473cf55d545",
+   "out": "['HELLO WORLD', 'CQ CQ DE']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "The five test signals and the figure",
+   "code": "lines, figs, _ = B.run()\nprint(\"\\n\".join(lines))\nplt.show()",
+   "key": "2d500d79b35977a1",
+   "out": "RTTY: ITA2, 45.45 Bd, 170 Hz, 15 dB:\n  FSK at 45.45 Bd, eye 65% open, 1290 bits, shift 172 Hz\n  bits repeat best at 285 bits (+0.40), 315 bits (+0.41), 360 bits (+0.40)\n  code: ITA2 start-stop, 1.5 stop bits: 100% valid (chance 50%), English 90%; stop length from the shortest gaps between characters\n  text: THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 \n\nSITOR: CCIR 476, 100 Bd, 170 Hz, 15 dB:\n  FSK at 100.01 Bd, eye 94% open, 1197 bits, shift 173 Hz\n  bits repeat best at 399 bits (+1.00), 159 bits (+0.14), 240 bits (+0.14)\n  code: CCIR 476 (SITOR), most significant bit first: 100% valid (chance 27%), English 90%; words start at bit 0\n  text: THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 \n\nDSC: ten-bit words, 100 Bd, 170 Hz, 15 dB:\n  FSK at 100.00 Bd, eye 95% open, 1920 bits, shift 173 Hz\n  bits repeat best at 8 bits (+0.09), 30 bits (+0.09), 28 bits (+0.07)\n  code: DSC ten-bit code: 94% valid (chance 12%), English 0%; words start at bit 0\n  text: 120 103 111 113 127 100 058 027 057 090 122 006 072 042 061 050 087 072 049 029 089 030 040 094 035 080 036 090 072 018 109 007 008 120 039 088 080 005 018 105\n\nASCII 8N1, 300 Bd FSK, 200 Hz, 15 dB:\n  FSK at 300.00 Bd, eye 88% open, 1658 bits, shift 203 Hz\n  bits repeat best at 20 bits (+0.37), 40 bits (+0.40), 60 bits (+0.38)\n  code: ASCII start-stop, 8 bits: 100% valid (chance 50%), English 89%\n  text: THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789\n\nASCII 8N1 on differential BPSK, 300 Bd, 15 dB:\n  BPSK at 307.69 Bd, eye 78% open, 1657 bits\n  bits repeat best at 20 bits (+0.37), 40 bits (+0.41), 60 bits (+0.38)\n  code: ASCII start-stop, 8 bits: 100% valid (chance 50%), English 89%\n  text: THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789\n\n",
+   "figs": [
+    "39_bit_reader-05-0.webp"
+   ],
+   "ok": true,
+   "seconds": 1.38
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

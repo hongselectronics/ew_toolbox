@@ -1,0 +1,83 @@
+{
+ "name": "08_sar",
+ "file": "08_sar.py",
+ "title": "Synthetic aperture radar: focus a point by backprojection, then ships at sea",
+ "about": "",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import matplotlib.pyplot as plt\nimport numpy as np\n\nfrom ew_toolbox import sar\nfrom ew_toolbox.sar import demos, maritime",
+   "key": "b1d9337d570b3cb1",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.01
+  },
+  {
+   "title": "How much aperture for 5 m along the track, from orbit at C band",
+   "code": "lam, slant = 0.0555, 768e3\naperture = sar.aperture_for(lam, slant, 5.0)\nprint(f\"aperture for 5 m: {aperture / 1e3:.1f} km; range resolution at 50 MHz: {sar.range_resolution(50e6):.1f} m\")",
+   "key": "2d8b4718a740401f",
+   "out": "aperture for 5 m: 4.3 km; range resolution at 50 MHz: 3.0 m\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  },
+  {
+   "title": "Echoes of one reflector, and the image formed from them",
+   "code": "x = np.linspace(-aperture / 2, aperture / 2, 224)\ntrack = np.c_[x, np.zeros_like(x), np.full_like(x, 600e3)]\nechoes = sar.echoes([[0, 480e3, 0]], [1.0], track, lam, bandwidth_hz=50e6)\ngrid = np.arange(-100, 100, 2.0)\nimage = sar.backproject(echoes, grid, 480e3 + grid)\nfig, ax = plt.subplots(figsize=(5, 5), layout=\"constrained\")\nax.imshow(20 * np.log10(np.abs(image) / np.abs(image).max() + 1e-6), extent=[grid[0], grid[-1], grid[0], grid[-1]],\n          origin=\"lower\", cmap=\"gray\", vmin=-40, vmax=0)\nax.set_xlabel(\"along track (m)\")\nax.set_ylabel(\"ground range (m)\")\nax.set_title(\"One reflector, focused\")",
+   "key": "0217d70f1963dae3",
+   "out": "",
+   "figs": [
+    "08_sar-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.28
+  },
+  {
+   "title": "Along-track interferometry: a moving ship put back on its wake",
+   "code": "lines, figs, ati = demos.run_ati()\nprint(\"\\n\".join(lines))",
+   "key": "214df09ec2f44a07",
+   "out": "Along-track interferometry: C-band pass at 600 km, slant range 750 km, receive baseline 5 m\n  ship 15 kn on a heading 60 deg from the track: range rate 4.01 m/s\n  expected phase 2 pi B v_r / (lambda V) = 0.303 rad; measured 0.302 rad -> range rate 4.01 m/s\n  drawn 401 m along the track from where it is (R v_r / V); the brightest pixel is 416 m from the ship's centre\n  moved back by the measured range rate: 28 m from the ship's centre (the ship is 120 m long)\n  sea: phase spread 0.025 rad (orbital motion 0.6 m/s) -> minimum detectable range rate (3 sigma) 0.98 m/s; blind speed 83 m/s\n  SIMP metric: ship 227.1, sea 99.9th percentile 0.01 (more than 150 m from the ship)\n",
+   "figs": [
+    "08_sar-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 27.17
+  },
+  {
+   "title": "Azimuth ghosts, told from the ship by their drift between looks",
+   "code": "lines, figs, ghosts = demos.run_ghosts()\nprint(\"\\n\".join(lines))",
+   "key": "8c1d3407ac3cbed8",
+   "out": "Azimuth ambiguities: PRF 1875 Hz for a 10 m antenna at 7.5 km/s (Doppler band 1500 Hz)\n  ghosts 5.20 km along the track either side (lambda R PRF / 2V)\n  ghost energy per side -23.3 dB re the ship; azimuth-ambiguity-to-signal ratio per side -27.3 dB (the sea in each chip adds a little)\n  range drift across the sub-aperture looks (a ghost is expected to drift about 40 m):\n    ship    drift   -4.9 m   entropy drop when aligned -0.048   -> real\n    ghost+  drift   37.1 m   entropy drop when aligned  0.108   -> ghost\n    ghost-  drift  -25.6 m   entropy drop when aligned  0.081   -> ghost\n",
+   "figs": [
+    "08_sar-04-0.webp"
+   ],
+   "ok": true,
+   "seconds": 34.14
+  },
+  {
+   "title": "A smeared ship refocused by searching for the sharpest image",
+   "code": "lines, figs, refocus = demos.run_refocus()\nprint(\"\\n\".join(lines))",
+   "key": "649e9a52f821be5c",
+   "out": "Refocusing a moving ship: 14 kn, heading 15 deg from the track (along-track 6.96 m/s, range rate 1.12 m/s), 24 m/s searched\n  image entropy 6.98 as imaged for still ground, 5.31 refocused\n  along-track speed found 7.00 m/s (true 6.96); with the range rate: 14.1 kn on a heading of 14.9 deg\n",
+   "figs": [
+    "08_sar-05-0.webp"
+   ],
+   "ok": true,
+   "seconds": 21.87
+  },
+  {
+   "title": "Working with the pieces: the pass geometry",
+   "code": "p = maritime.Pass()\nprint(f\"slant range {p.slant_m / 1e3:.0f} km, PRF {p.prf_hz:.0f} Hz, ghosts {p.ghost_offset_m() / 1e3:.2f} km away, \"\n      f\"ATI blind speed with a 5 m baseline {p.blind_speed_ms(5.0):.0f} m/s\")",
+   "key": "71939c26df649a4c",
+   "out": "slant range 750 km, PRF 1875 Hz, ghosts 5.20 km away, ATI blind speed with a 5 m baseline 83 m/s\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  }
+ ],
+ "slow": true,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

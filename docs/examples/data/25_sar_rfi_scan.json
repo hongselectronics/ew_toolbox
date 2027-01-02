@@ -1,0 +1,61 @@
+{
+ "name": "25_sar_rfi_scan",
+ "file": "25_sar_rfi_scan.py",
+ "title": "Find interference emitters from free Sentinel-1 images: search an area, read each image's reduced copy straight",
+ "about": "from the cloud archive, find the stripes, and see where lines from several passes cross. The first cells use synthetic images of two invented emitters, so they run anywhere. The \"Live archive\" cell searches Microsoft's Planetary Computer (no account needed) and reads real images: set LIVE = True and pick your own area and dates. It downloads a megabyte or two per image and caches them in ~/.ew_toolbox/sentinel1.",
+ "cells": [
+  {
+   "title": "Imports",
+   "code": "import tempfile\n\nimport matplotlib.pyplot as plt\n\nfrom ew_toolbox.sar import products as sp\nfrom ew_toolbox.sar import scan\nfrom ew_toolbox.sources import sentinel1 as s1",
+   "key": "f8c869e9621961a0",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.03
+  },
+  {
+   "title": "Synthetic images of two invented emitters",
+   "code": "# 50.0 N 100.0 W is imaged three times each way, 50.6 N 99.2 W twice each way. Each image has one stripe.\nproducts = scan.demo_products(tempfile.mkdtemp(), decimate=2)\nfound = [sp.find_stripes(p) for p in products]\nfor p, (st, _) in zip(products, found):\n    print(p.name, p.pass_dir, [f\"+{s.strength_db:.1f} dB\" for s in st])",
+   "key": "b19544ea3d7559d5",
+   "out": "S1X_IW_GRDH_1SDV_SYNTHETICA_ASC0.SAFE Ascending ['+17.0 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICA_DSC1.SAFE Descending ['+16.2 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICA_ASC2.SAFE Ascending ['+15.6 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICA_DSC3.SAFE Descending ['+16.8 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICA_ASC4.SAFE Ascending ['+16.9 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICA_DSC5.SAFE Descending ['+16.0 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICB_ASC0.SAFE Ascending ['+15.7 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICB_DSC1.SAFE Descending ['+16.8 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICB_ASC2.SAFE Ascending ['+16.7 dB']\nS1X_IW_GRDH_1SDV_SYNTHETICB_DSC3.SAFE Descending ['+16.2 dB']\n",
+   "figs": [],
+   "ok": true,
+   "seconds": 6.43
+  },
+  {
+   "title": "Where the lines cross",
+   "code": "# A candidate needs lines from at least three passes, both directions, meeting more tightly than chance would give.\ncands = scan.candidates(products, found, min_passes=3)\nprint(\"\\n\".join(scan.report(products, found, cands)))\nscan.plot(products, found, cands)\nplt.show()",
+   "key": "35b7cf299349f4c2",
+   "out": "10 images from 10 passes: 5 ascending, 5 descending\n   0 S1X_IW_GRDH_1SDV_SYNTHETICA_ASC0.SAFE                          asc   1 stripes, strongest +17.0 dB\n   1 S1X_IW_GRDH_1SDV_SYNTHETICA_DSC1.SAFE                          desc  1 stripes, strongest +16.2 dB\n   2 S1X_IW_GRDH_1SDV_SYNTHETICA_ASC2.SAFE                          asc   1 stripes, strongest +15.6 dB\n   3 S1X_IW_GRDH_1SDV_SYNTHETICA_DSC3.SAFE                          desc  1 stripes, strongest +16.8 dB\n   4 S1X_IW_GRDH_1SDV_SYNTHETICA_ASC4.SAFE                          asc   1 stripes, strongest +16.9 dB\n   5 S1X_IW_GRDH_1SDV_SYNTHETICA_DSC5.SAFE                          desc  1 stripes, strongest +16.0 dB\n   6 S1X_IW_GRDH_1SDV_SYNTHETICB_ASC0.SAFE                          asc   1 stripes, strongest +15.7 dB\n   7 S1X_IW_GRDH_1SDV_SYNTHETICB_DSC1.SAFE                          desc  1 stripes, strongest +16.8 dB\n   8 S1X_IW_GRDH_1SDV_SYNTHETICB_ASC2.SAFE                          asc   1 stripes, strongest +16.7 dB\n   9 S1X_IW_GRDH_1SDV_SYNTHETICB_DSC3.SAFE                          desc  1 stripes, strongest +16.2 dB\n\n #   latitude  longitude  passes  asc/desc  ellipse (1 sigma)  by chance  chance of that many\n 1    49.9999  -100.0042     6      3/3       4.3 x  1.0 km       0.05       2e-07\n 2    50.5998   -99.2029     4      2/2       5.3 x  1.2 km       0.05       1e-03\n'by chance': how many lines would pass as close to that point as its own do, if they were scattered evenly over the area; the last column is the chance of all but two of its lines doing so (any two cross somewhere).\n",
+   "figs": [
+    "25_sar_rfi_scan-02-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.18
+  },
+  {
+   "title": "One image and its stripes",
+   "code": "# The image averaged down, stripes marked on the left edge.\nsp.plot(products[:1], found[:1])\nplt.show()",
+   "key": "cea661f81caf644f",
+   "out": "",
+   "figs": [
+    "25_sar_rfi_scan-03-0.webp"
+   ],
+   "ok": true,
+   "seconds": 0.13
+  },
+  {
+   "title": "Live archive (set LIVE = True)",
+   "code": "# Change the area and dates. N images are read, newest first, ascending and descending in turn.\nLIVE = False\nAREA = s1.area(at=(54.7, 20.5), radius_km=150)          # or s1.area(bbox=(west, south, east, north))\nSTART, END = s1.default_dates(24)                         # or \"2026-12-01\", \"2026-12-25\"\nN = 12\nif LIVE:\n    scenes = s1.search(AREA, START, END, mode=\"IW\")\n    print(f\"{len(scenes)} images found\")\n    pick = s1.choose(scenes, N)\n    signer = s1.Signer()\n    live = []\n    for sc in pick:\n        p, note = s1.read_scene(sc, \"vv\", 16, signer=signer)\n        print(sc.label(), note)\n        live.append(p)\n    live_found = [sp.find_stripes(p) for p in live]\n    live_cands = scan.candidates(live, live_found, centre=(54.7, 20.5), radius_km=150)\n    print(\"\\n\".join(scan.report(live, live_found, live_cands)))\n    scan.plot(live, live_found, live_cands, centre=(54.7, 20.5), radius_km=150)\n    plt.show()",
+   "key": "76d7ecbbea3e6823",
+   "out": "",
+   "figs": [],
+   "ok": true,
+   "seconds": 0.0
+  }
+ ],
+ "slow": false,
+ "browser": true,
+ "why": null,
+ "outputs_from": "0.10.0"
+}

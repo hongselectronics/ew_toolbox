@@ -1,0 +1,31 @@
+/* The examples gallery: a list of scripts, and one script as a column of cells. */
+main.exg { grid-template-columns: 300px minmax(0, 1fr); }
+.ex-list { border-left: 0; border-right: 1px solid var(--rule); padding: 12px 10px 24px; overflow-y: auto; max-height: calc(100vh - 60px); position: sticky; top: 0; }
+.ex-list input { width: 100%; background: #050f24; color: var(--bone); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 8px; font: 14px var(--ui); margin-bottom: 8px; }
+.ex-list ol { list-style: none; margin: 0; padding: 0; }
+.ex-list a { display: block; padding: 6px 8px; border-radius: 4px; color: var(--bone-2); text-decoration: none; font-size: 14px; line-height: 1.3; }
+.ex-list a:hover { background: rgba(189,239,255,.06); color: var(--bone); }
+.ex-list a[aria-current=page] { background: var(--shelf); color: var(--bone); }
+.ex-list .n { color: var(--bone-3); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.ex-list .tag { display: inline-block; font-size: 11px; color: var(--sodium); margin-left: 6px; }
+.ex-main { padding: 16px 22px 40px; min-width: 0; max-width: 1060px; }
+.ex-main h1 { font: 600 26px/1.2 var(--fig); margin: 4px 0 6px; color: var(--bone); letter-spacing: 0; }
+.ex-main .about { color: var(--bone-2); margin: 0 0 10px; max-width: 75ch; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 6px; }
+.toolbar a.plain { text-decoration: none; }
+.note { color: var(--bone-2); font-size: 13px; margin: 6px 0; max-width: 80ch; }
+.note.warn { color: var(--sodium); }
+.cell { margin: 18px 0 0; border-left: 2px solid var(--rule); padding-left: 12px; }
+.cell.live { border-left-color: var(--ice); }
+.cell.err { border-left-color: var(--magenta); }
+.cell h3 { font: 500 15px/1.35 var(--ui); color: var(--bone); margin: 0 0 6px; text-transform: none; letter-spacing: 0; }
+.cell .bar2 { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.cell .bar2 .when { color: var(--bone-3); font-size: 12px; }
+.cell textarea { width: 100%; background: #050f24; color: var(--bone); border: 1px solid var(--rule); border-radius: 4px;
+  font: 13px/1.5 ui-monospace, "SF Mono", Consolas, monospace; padding: 8px 10px; resize: vertical; tab-size: 4; white-space: pre; overflow-x: auto; }
+.cell .out img { max-width: 100%; }
+.cell .out .saved { color: var(--bone-3); font-size: 12px; margin: 6px 0 0; }
+@media (max-width: 980px) {
+  main.exg { grid-template-columns: 1fr; }
+  .ex-list { position: static; max-height: 260px; border-right: 0; border-bottom: 1px solid var(--rule); }
+}
