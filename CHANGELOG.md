@@ -9,6 +9,8 @@
   first) and downloads as its `.py`. `tests/test_examples_gallery.py` keeps the code shown equal to the scripts;
   outputs are refreshed with each release. The lab's Python gained `reset()`, and `plt.show()` no longer prints
   Matplotlib's non-interactive warning there.
+- `sar.rfi` ran only on 64-bit NumPy: its pulse counts went to `np.repeat` as int64, which a 32-bit build (Pyodide)
+  refuses. Found by running every example in the browser; the other 40 that can run there all did.
 
 - **The toolbox in the browser** ([lab](https://hongselectronics.github.io/ew_toolbox/lab/), `docs/lab/`,
   `docs/browser_lab.md`, `tools/build_lab.py`): the package on Pyodide (Python 3.14, NumPy, Matplotlib) in a Web
